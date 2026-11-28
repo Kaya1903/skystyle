@@ -8,7 +8,8 @@
 //
 // Input (all English field names, see normalizeCatalog for the item fields):
 //   { catalog: [...items], weather: { feelsLike, wind, rain, uv, sky, evening },
-//     customer: { fit: 'women'|'men'|'unisex', style, occasion }, count, date }
+//     customer: { fit: 'women'|'men'|'unisex', style, occasion }, count, date,
+//     include: an item id every outfit must contain (optional) }
 // Output:
 //   { outfits: [{ items: [{ slot, id, name, kind, color }], gaps: [{ code, id? }] }], warnings: [...] }
 // `gaps` say what the catalog lacks for today's weather (see GAP_CODES).
@@ -151,6 +152,11 @@ export function buildOutfits(input = {}) {
   if (!items.length) return { outfits: [], warnings: warnings.concat('the catalog has no usable items') };
 
   const byId = new Map(items.map(i => [i.id, i]));
+  // `include`: a piece every outfit must contain (the product a shopper is looking at).
+  const include = input.include == null ? null : String(input.include);
+  const pinned = include ? byId.get(include) : null;
+  if (include && !pinned) return { outfits: [], warnings: warnings.concat(`include "${include}" is not in the catalog (or not in stock)`) };
+  const locks = pinned ? { [pinned.category]: pinned.id } : {};
   const outfits = [];
   const seen = new Set();
   for (let roll = 0; roll < count * 3 + 4 && outfits.length < count; roll++) {
@@ -158,9 +164,10 @@ export function buildOutfits(input = {}) {
       feelsLike, wind: num(w.wind), rainMax: num(w.rain), uv: w.uv == null ? null : num(w.uv), kind: sky,
       gender: fit, lang: 'en', vibe: style, seed: date, late: !!w.evening, occasion, wardrobeOnly: true,
       adjust: roll ? { reroll: roll } : null,
-    }, items);
+    }, items, locks);
     const rows = o.rows.filter(r => r.fromWardrobe && byId.has(r.itemId));
     if (!rows.length) continue;
+    if (pinned && !rows.some(r => r.itemId === pinned.id)) continue;
     const sig = rows.map(r => r.itemId).join('|');
     if (seen.has(sig)) continue;
     seen.add(sig);
@@ -173,6 +180,15 @@ export function buildOutfits(input = {}) {
       gaps: (o.tips || []).map(t => gapOf(t, rows, byId)).filter(Boolean),
     });
   }
+  // The piece doesn't belong in today's weather (a coat on a hot day, sandals in snow).
+  if (pinned && !outfits.length) warnings.push(`include "${include}" does not suit today's weather`);
+  // Open shoes in the cold are a no: better no outfit than sandals under a puffer.
+  if (pinned && outfits.length && outfits.every(o => o.gaps.some(g => g.id === pinned.id && g.code === 'open_shoe'))) {
+    return { outfits: [], warnings: warnings.concat(`include "${include}" does not suit today's weather`) };
+  }
+  // It fits in, but the engine flags it for today (not rain-proof, doesn't block the wind ...).
+  const flagged = pinned && outfits.length && outfits.every(o => o.gaps.some(g => g.id === pinned.id));
+  if (flagged) warnings.push(`include "${include}" is not ideal for today's weather: ${outfits[0].gaps.filter(g => g.id === pinned.id).map(g => g.code).join(', ')}`);
   return { outfits, warnings };
 }
 

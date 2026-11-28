@@ -11,6 +11,8 @@ cp index.html dist/
 cp stats.html dist/
 # The outfit review page (engine output from the sample boutique catalogs, no AI, nothing sent).
 cp review.html dist/
+# The boutique demo page (sample store, outfits from the engine).
+cp demo.html dist/
 for f in *.css *.js; do
   case "$f" in
     *[!A-Za-z0-9_.-]*) continue ;;  # same naming rule as server.py's allowlist

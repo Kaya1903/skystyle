@@ -572,6 +572,7 @@ export function onRequestGet({ params }) {
       weather: '{ feelsLike (required, °C), wind (km/h), rain (chance %), uv, sky: clear|partly|cloudy|rain|snow|storm|fog, evening: true|false }',
       customer: '{ fit: women|men|unisex, style: casual|elegant|sporty|minimal|bold, occasion?: work|school|date|event|sport|walk, taste? }',
       count: '1-6 outfits (default 3)', date: 'YYYY-MM-DD (optional, sets the day-to-day variety)',
+      include: 'an item id every outfit must contain (optional, for a product page)',
       stylist: 'true to let the AI stylist pick the best outfit and write a note', lang: 'language of the note (en, tr, de, ...)',
     },
     returns: '{ version, outfits: [{ items: [{ slot, id, name, kind, color }], gaps: [{ code, id? }] }], warnings, stylist?: { pick, note } }',
