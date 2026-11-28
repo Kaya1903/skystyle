@@ -13,6 +13,8 @@ cp stats.html dist/
 cp review.html dist/
 # The boutique demo page (sample store, outfits from the engine).
 cp demo.html dist/
+# Its product photos (AI-generated studio shots of the made-up items).
+[ -d demo_img ] && mkdir -p dist/demo_img && cp demo_img/*.jpg dist/demo_img/
 for f in *.css *.js; do
   case "$f" in
     *[!A-Za-z0-9_.-]*) continue ;;  # same naming rule as server.py's allowlist

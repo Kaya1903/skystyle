@@ -6,127 +6,182 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Örnek Butik · Kombin Demosu</title>
 <link rel="icon" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f6f4f0; --card: #ffffff; --ink: #1e2128; --muted: #6d7280; --line: #e6e2da; --soft: #f1ede6;
-    --accent: #1e2128; --accent-ink: #ffffff; --pick: #b0743a; --warn-bg: #fdf1e4; --warn: #9a5a1c; --good: #2f7d57;
+    --bg: #faf9f7; --paper: #ffffff; --ink: #191919; --muted: #77736c; --faint: #a7a29a; --line: #e7e3dc; --sand: #f2efe9;
+    --accent: #8a6a48; --serif: 'Cormorant Garamond', 'Times New Roman', serif; --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  button { font: inherit; cursor: pointer; color: inherit; }
-  .demo-bar { background: #1e2128; color: #e9e6df; font-size: 13px; padding: 8px 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: center; text-align: center; }
-  .demo-bar b { color: #fff; }
-  header { background: var(--card); border-bottom: 1px solid var(--line); }
-  .head { max-width: 1120px; margin: 0 auto; padding: 14px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .logo { font-weight: 700; letter-spacing: .08em; font-size: 18px; flex: 1 1 auto; }
-  .seg { display: inline-flex; background: var(--soft); border-radius: 999px; padding: 3px; }
-  .seg button { border: 0; background: transparent; padding: 6px 14px; border-radius: 999px; font-size: 14px; }
-  .seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
-  .cart { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
-  main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; }
-  .product { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 22px; align-items: start; }
-  .photo { background: var(--card); border: 1px solid var(--line); border-radius: 18px; aspect-ratio: 1 / 1; display: grid; place-items: center; padding: 12%; }
-  .photo .garment { width: 100%; height: 100%; }
-  .info h1 { font-size: 22px; margin: 14px 0 4px; }
-  .price { font-size: 20px; font-weight: 600; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.6 var(--sans); letter-spacing: .01em; }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+  img { display: block; max-width: 100%; }
+  .caps { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; }
   .muted { color: var(--muted); }
-  .btn { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 12px; padding: 11px 18px; font-weight: 600; }
-  .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
-  .box { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
-  .box h2 { font-size: 18px; margin: 0 0 2px; }
-  .controls { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 14px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chips button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
-  .chips button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-  .weather { background: var(--soft); border-radius: 12px; padding: 9px 12px; font-size: 14px; }
-  .warn { background: var(--warn-bg); color: var(--warn); border-radius: 12px; padding: 9px 12px; font-size: 14px; margin-bottom: 10px; }
-  .outfits { display: flex; flex-direction: column; gap: 12px; }
-  .outfit { border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
-  .outfit.pick { border-color: var(--pick); box-shadow: 0 0 0 1px var(--pick) inset; }
-  .tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--pick); margin-bottom: 6px; }
-  .note { font-size: 14px; margin: 0 0 10px; font-style: italic; }
-  .pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-  .piece { background: var(--soft); border-radius: 12px; padding: 8px; text-align: center; font-size: 12px; position: relative; }
-  .piece.this { outline: 2px solid var(--ink); }
-  .piece .garment { width: 54px; height: 54px; display: block; margin: 0 auto 4px; }
-  .piece .pp { color: var(--muted); }
-  .total { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; text-align: left; }
-  .card.on { outline: 2px solid var(--ink); }
-  .card .garment { width: 100%; height: 110px; display: block; }
-  .card .n { font-size: 13px; margin-top: 6px; }
-  section h3 { font-size: 17px; margin: 30px 0 0; }
-  .panel { margin-top: 26px; background: #22262e; color: #ecebe7; border-radius: 18px; padding: 18px; }
-  .panel h3 { margin: 0 0 4px; color: #fff; }
-  .panel .muted { color: #a9acb5; }
-  .panel ul { margin: 10px 0 0; padding-left: 18px; }
-  .panel li { margin: 4px 0; }
-  .panel .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 10px; }
-  .empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
-  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 10px 16px 30px; }
-  @media (max-width: 760px) {
-    .product { grid-template-columns: 1fr; }
-    .photo { aspect-ratio: 4 / 3; padding: 8%; }
-    .info h1 { font-size: 20px; }
-    .box { padding: 12px; }
-    .pieces { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-    .piece { padding: 6px 4px; font-size: 11px; }
-    .piece .garment { width: 42px; height: 42px; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+
+  .demo-bar { background: var(--sand); color: var(--muted); text-align: center; padding: 8px 16px; font-size: 12px; }
+  .demo-bar b { color: var(--ink); font-weight: 600; }
+  header { background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+  .nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 64px; }
+  .nav .left { display: flex; gap: 22px; }
+  .nav .left button { padding: 4px 0; border-bottom: 1px solid transparent; }
+  .nav .left button.on { border-bottom-color: var(--ink); }
+  .logo { font-family: var(--serif); font-size: 26px; letter-spacing: .32em; font-weight: 500; text-align: center; padding-left: .32em; }
+  .nav .right { justify-self: end; }
+
+  .pdp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 56px; padding: 36px 0 64px; }
+  .shot { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; }
+  .shot img, .shot svg { width: 100%; height: 100%; object-fit: cover; }
+  .shot svg { padding: 14%; }
+  .details { padding-top: 12px; position: sticky; top: 96px; align-self: start; }
+  .details h1 { font-family: var(--serif); font-weight: 500; font-size: 38px; line-height: 1.1; margin: 10px 0 12px; }
+  .details .price { font-size: 16px; }
+  .details .desc { color: var(--muted); margin: 20px 0 24px; max-width: 46ch; }
+  .sizes { display: flex; gap: 8px; margin: 10px 0 24px; }
+  .sizes button { width: 46px; height: 40px; border: 1px solid var(--line); font-size: 13px; }
+  .sizes button.on { border-color: var(--ink); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 28px; background: var(--ink); color: #fff; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
+  .btn.full { width: 100%; }
+  .btn.line { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
+  .meta { margin-top: 22px; border-top: 1px solid var(--line); }
+  .meta div { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .meta b { color: var(--ink); font-weight: 500; }
+
+  .looks { border-top: 1px solid var(--line); padding: 56px 0 24px; }
+  .looks-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; }
+  .looks h2 { font-family: var(--serif); font-weight: 500; font-size: 34px; line-height: 1.1; margin: 8px 0 6px; }
+  .wx { font-size: 13px; color: var(--muted); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+  .tabs button { padding: 6px 0; color: var(--muted); border-bottom: 1px solid transparent; font-size: 13px; }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
+  .controls { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: baseline; margin-top: 26px; }
+  .notice { margin-top: 26px; padding: 14px 18px; background: var(--sand); color: #6b5232; font-size: 13px; }
+
+  .look { margin-top: 34px; padding-top: 28px; border-top: 1px solid var(--line); }
+  .look-top { display: flex; justify-content: space-between; gap: 18px; align-items: baseline; flex-wrap: wrap; margin-bottom: 16px; }
+  .look-title { font-family: var(--serif); font-size: 24px; }
+  .pick-tag { color: var(--accent); margin-left: 10px; }
+  .note { font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.45; max-width: 64ch; margin: 0 0 18px; color: #3a3631; }
+  .strip { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 12px; }
+  .tile .img { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; position: relative; }
+  .tile .img img, .tile .img svg { width: 100%; height: 100%; object-fit: cover; }
+  .tile .img svg { padding: 16%; }
+  .tile.this .img::after { content: 'Bu ürün'; position: absolute; left: 8px; top: 8px; background: var(--paper); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; padding: 3px 7px; }
+  .tile .n { margin-top: 8px; font-size: 13px; line-height: 1.35; }
+  .tile .p { color: var(--muted); font-size: 13px; }
+  .look-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 18px; flex-wrap: wrap; }
+  .look-foot .sum { font-size: 15px; }
+
+  .collection { border-top: 1px solid var(--line); padding: 56px 0; }
+  .collection h2 { font-family: var(--serif); font-weight: 500; font-size: 30px; margin: 6px 0 22px; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 16px; }
+  .prod { text-align: left; }
+  .prod .img { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; }
+  .prod .img img, .prod .img svg { width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
+  .prod .img svg { padding: 16%; }
+  .prod:hover .img img { transform: scale(1.03); }
+  .prod.on .img { outline: 1px solid var(--ink); outline-offset: 4px; }
+  .prod .n { margin-top: 10px; font-size: 13px; }
+  .prod .p { color: var(--muted); font-size: 13px; }
+
+  .owner { background: var(--sand); padding: 48px 0 56px; }
+  .owner h2 { font-family: var(--serif); font-weight: 500; font-size: 30px; margin: 6px 0 4px; }
+  .owner .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 26px; }
+  .owner h3 { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; margin: 0 0 10px; }
+  .owner ul { margin: 0; padding: 0; list-style: none; }
+  .owner li { padding: 10px 0; border-bottom: 1px solid #e1dcd3; }
+  .owner .mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .owner .mini .img { background: var(--paper); aspect-ratio: 4 / 5; overflow: hidden; }
+  .owner .mini img, .owner .mini svg { width: 100%; height: 100%; object-fit: cover; }
+  .owner .mini .n { font-size: 12px; margin-top: 6px; }
+  footer { text-align: center; color: var(--faint); font-size: 12px; padding: 28px 16px 40px; }
+
+  @media (max-width: 900px) {
+    .pdp { grid-template-columns: 1fr; gap: 24px; padding-top: 0; }
+    .wrap.pdp-wrap { padding: 0; }
+    .details { position: static; padding: 0 24px; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .owner .cols { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 0 16px; }
+    .details { padding: 0 16px; }
+    .logo { font-size: 20px; letter-spacing: .26em; }
+    .nav .left { gap: 14px; }
+    .details h1 { font-size: 30px; }
+    .looks h2 { font-size: 28px; }
+    .controls { grid-template-columns: 1fr; gap: 2px; }
+    .controls .caps { margin-top: 10px; }
+    .note { font-size: 17px; }
+    .strip { gap: 8px; }
   }
 </style>
 </head>
 <body>
-<div class="demo-bar"><span><b>Demo:</b> uydurma bir butik ve uydurma ürünler. Kombinleri SkyStyle kombin motoru, stoktaki ürünlerden bugünün havasına göre kuruyor.</span></div>
+<div class="demo-bar"><b>Demo</b> · Uydurma bir butik. Kombinleri SkyStyle kombin motoru, stoktaki ürünlerden bugünün havasına göre kuruyor. Ürün görselleri yapay zekâyla üretildi.</div>
 <header>
-  <div class="head">
-    <div class="logo">ÖRNEK BUTİK</div>
-    <div class="seg" id="store-seg"><button data-store="womens">Kadın</button><button data-store="mens">Erkek</button></div>
-    <button class="cart" id="cart">Sepet · 0</button>
+  <div class="wrap nav">
+    <div class="left" id="store-seg"><button data-store="womens">Kadın</button><button data-store="mens">Erkek</button></div>
+    <div class="logo">ÖRNEK</div>
+    <button class="right" id="cart">Sepet (0)</button>
   </div>
 </header>
+
 <main>
-  <div class="product">
-    <div>
-      <div class="photo" id="photo"></div>
-    </div>
-    <div>
-      <div class="info">
-        <div class="muted" id="crumb"></div>
+  <div class="wrap pdp-wrap">
+    <div class="pdp">
+      <div class="shot" id="photo"></div>
+      <div class="details">
+        <div class="caps muted" id="crumb"></div>
         <h1 id="pname"></h1>
         <div class="price" id="pprice"></div>
-        <div style="margin:12px 0 18px; display:flex; gap:8px; flex-wrap:wrap">
-          <button class="btn" id="add-one">Sepete ekle</button>
+        <p class="desc" id="pdesc"></p>
+        <div class="caps">Beden</div>
+        <div class="sizes" id="sizes"></div>
+        <button class="btn full" id="add-one">Sepete ekle</button>
+        <div class="meta">
+          <div><span>Renk</span><b id="pcolor"></b></div>
+          <div><span>Kargo</span><b>2-4 iş günü</b></div>
         </div>
-      </div>
-      <div class="box">
-        <h2>Bugün bununla ne giyilir?</h2>
-        <div class="muted" style="font-size:14px">Bu ürünle, mağazadaki diğer ürünlerden bugünün havasına uygun kombinler.</div>
-        <div class="controls">
-          <div class="label">Hava</div>
-          <div class="chips" id="wx"></div>
-          <div class="label">Plan</div>
-          <div class="chips" id="plans"></div>
-        </div>
-        <div class="weather" id="wxline">Hava yükleniyor...</div>
-        <div style="height:12px"></div>
-        <div id="warn"></div>
-        <div class="outfits" id="outfits"></div>
       </div>
     </div>
   </div>
 
-  <section>
-    <h3>Mağazadaki ürünler</h3>
-    <div class="muted" style="font-size:14px">Bir ürüne dokun, onunla kurulan kombinleri gör.</div>
-    <div class="grid" id="grid"></div>
+  <section class="looks">
+    <div class="wrap">
+      <div class="looks-head">
+        <div>
+          <div class="caps muted">Stilistten</div>
+          <h2>Bugün bununla nasıl giyilir</h2>
+          <div class="wx" id="wxline">Hava yükleniyor...</div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="caps muted">Hava</div><div class="tabs" id="wx"></div>
+        <div class="caps muted">Plan</div><div class="tabs" id="plans"></div>
+      </div>
+      <div id="warn"></div>
+      <div id="outfits"></div>
+    </div>
   </section>
 
-  <div class="panel" id="panel"></div>
+  <section class="collection">
+    <div class="wrap">
+      <div class="caps muted">Koleksiyon</div>
+      <h2>Mağazadaki ürünler</h2>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+
+  <section class="owner"><div class="wrap" id="panel"></div></section>
 </main>
-<footer>SkyStyle kombin motoru · demo</footer>
+<footer>Örnek Butik · SkyStyle kombin motoru ile · demo</footer>
 
 <script type="module">
 import { buildOutfits, stylistCandidates } from '/engine.js';
@@ -188,63 +243,89 @@ const catalog = () => items().map(i => ({
 }));
 const art = (it, cls = '') => { const look = itemLook(it); return garmentArt(look.art, look.color, look, `flat ${cls}`); };
 
+// Product photo (AI studio shot) with the drawing as a fallback if a photo is missing.
+const pic = it => `<img src="/demo_img/${it.id}.jpg" alt="${esc(nameOf(it))}" loading="lazy" data-fallback="${it.id}">`;
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || !img.dataset.fallback) return;
+  const it = byId(img.dataset.fallback);
+  if (it) img.outerHTML = art(it);
+}, true);
+const COLOR_TR = c => (c ? colorName(c, 'tr') : '');
+const DESC = {
+  top: 'Gün boyu rahat, sade kesimli bir parça. Tek başına ya da katmanların altında giyilir.',
+  mid: 'Serin günlerde ilk katman. Gömleğin ya da tişörtün üstüne, montun altına kolayca girer.',
+  outer: 'Dış giyim koleksiyonumuzdan. Havaya göre kombinlenmesi için aşağıdaki stil önerilerine göz at.',
+  bottom: 'Her gün giyilecek temel bir alt. Üst ve ayakkabıya göre günlükten şıka kolayca geçer.',
+  shoes: 'Gün boyu rahat bir taban ve kolay eşleşen bir renk.',
+  accessory: 'Kombini tamamlayan küçük detay.',
+};
+const SIZES = { top: ['XS', 'S', 'M', 'L'], mid: ['XS', 'S', 'M', 'L'], outer: ['XS', 'S', 'M', 'L'], bottom: ['34', '36', '38', '40'], shoes: ['37', '38', '39', '40'], accessory: ['Tek'] };
+const MEN_SIZES = { top: ['S', 'M', 'L', 'XL'], mid: ['S', 'M', 'L', 'XL'], outer: ['S', 'M', 'L', 'XL'], bottom: ['30', '32', '34', '36'], shoes: ['41', '42', '43', '44'], accessory: ['Tek'] };
+
 function weather() {
   if (state.preset === 'live' && state.live) return state.live;
   const p = PRESETS.find(x => x[0] === state.preset);
   return (p && p[2]) || PRESETS[3][2];
 }
 function weatherLine(w) {
-  const bits = [`Hissedilen ${w.feelsLike}°`, SKY_TR[w.sky] || ''];
+  const bits = [`hissedilen ${w.feelsLike}°`, SKY_TR[w.sky] || ''];
   if (w.rain >= 40) bits.push(`yağmur ihtimali %${w.rain}`);
-  if (w.wind >= 20) bits.push(`rüzgâr ${w.wind} km/sa`);
+  if (w.wind >= 20) bits.push(`rüzgârlı`);
   if (state.plan === 'date') bits.push('akşam');
-  const where = state.preset === 'live' ? (state.live ? 'İstanbul, şu an: ' : 'Canlı hava alınamadı, örnek hava: ') : 'Örnek hava: ';
-  return where + bits.filter(Boolean).join(' · ');
+  const where = state.preset === 'live' ? (state.live ? 'İstanbul, şu an' : 'Örnek hava') : 'Örnek hava';
+  return `${where}: ${bits.filter(Boolean).join(', ')}`;
 }
+const styleFor = plan => (plan === 'work' || plan === 'event' ? 'elegant' : 'casual');
 
 function render() {
   document.querySelectorAll('#store-seg button').forEach(b => b.classList.toggle('on', b.dataset.store === state.store));
   const p = byId(state.productId);
-  $('photo').innerHTML = art(p);
-  $('crumb').textContent = `${state.store === 'womens' ? 'Kadın' : 'Erkek'} · ${SLOT_TR[SLOT[p.category]]}`;
+  const slot = SLOT[p.category];
+  $('photo').innerHTML = pic(p);
+  $('crumb').textContent = `${state.store === 'womens' ? 'Kadın' : 'Erkek'} / ${SLOT_TR[slot]}`;
   $('pname').textContent = nameOf(p);
   $('pprice').textContent = tl(price(p));
+  $('pdesc').textContent = DESC[slot];
+  $('pcolor').textContent = COLOR_TR(p.color);
+  const sizes = (state.store === 'womens' ? SIZES : MEN_SIZES)[slot];
+  $('sizes').innerHTML = sizes.map((s, i) => `<button data-size class="${i === 1 % sizes.length ? 'on' : ''}">${s}</button>`).join('');
   $('wx').innerHTML = PRESETS.map(([k, label]) => `<button data-wx="${k}" class="${state.preset === k ? 'on' : ''}">${esc(label)}</button>`).join('');
   $('plans').innerHTML = PLANS.map(([k, label]) => `<button data-plan="${k || ''}" class="${state.plan === k ? 'on' : ''}">${esc(label)}</button>`).join('');
-  $('grid').innerHTML = items().map(i => `<button class="card ${i.id === state.productId ? 'on' : ''}" data-id="${i.id}">${art(i)}<div class="n">${esc(nameOf(i))}</div><div class="muted" style="font-size:13px">${tl(price(i))}</div></button>`).join('');
-  $('cart').textContent = `Sepet · ${state.cart.length}${state.cart.length ? ' · ' + tl(state.cart.reduce((s, id) => s + price(byId(id) || { id, category: 'ust' }), 0)) : ''}`;
+  $('grid').innerHTML = items().map(i => `<button class="prod ${i.id === state.productId ? 'on' : ''}" data-id="${i.id}"><div class="img">${pic(i)}</div><div class="n">${esc(nameOf(i))}</div><div class="p">${tl(price(i))}</div></button>`).join('');
+  const total = state.cart.reduce((s, id) => s + price(byId(id) || STORES.womens.items.concat(STORES.mens.items).find(x => x.id === id)), 0);
+  $('cart').textContent = `Sepet (${state.cart.length})${state.cart.length ? ' · ' + tl(total) : ''}`;
   renderOutfits();
   renderPanel();
 }
 
+const WHY = { wind: 'rüzgârı tam kesmiyor', wet_shoe: 'yağmura dayanıklı değil', thin_shoe: 'bu soğuk için ince', thin_top: 'bu soğuk için ince', thin_bottom: 'bu hava için ince', too_warm: 'bugün için biraz kalın kalabilir' };
 let stylistTicket = 0;
 function renderOutfits() {
   const w = weather();
   $('wxline').textContent = weatherLine(w);
-  const input = { catalog: catalog(), weather: { ...w, evening: state.plan === 'date' }, customer: { fit: fit(), style: state.plan === 'work' || state.plan === 'event' ? 'elegant' : 'casual', occasion: state.plan }, include: state.productId, count: 3 };
+  const input = { catalog: catalog(), weather: { ...w, evening: state.plan === 'date' }, customer: { fit: fit(), style: styleFor(state.plan), occasion: state.plan }, include: state.productId, count: 3 };
   const res = buildOutfits(input);
   const unsuited = res.warnings.find(x => /does not suit/.test(x));
   const notIdeal = res.warnings.find(x => /not ideal/.test(x));
-  const WHY = { wind: 'rüzgârı tam kesmiyor', wet_shoe: 'yağmura dayanıklı değil', open_shoe: 'soğuk için açık kalıyor', thin_shoe: 'bu soğuk için ince', thin_top: 'bu soğuk için ince', thin_bottom: 'bu hava için ince', too_warm: 'bugün için fazla kalın' };
   const why = notIdeal ? [...new Set((notIdeal.split(':')[1] || '').split(',').map(c => WHY[c.trim()]).filter(Boolean))].join(' ve ') : '';
-  $('warn').innerHTML = unsuited ? '<div class="warn">Bu ürün bugünkü havaya uygun değil, o yüzden onunla kombin önermiyoruz. Havayı değiştirip tekrar bak.</div>'
-    : notIdeal ? `<div class="warn">Not: bu ürün bugün ${esc(why || 'hava için ideal değil')}. Yine de onunla kombin kurduk.</div>` : '';
-  if (!res.outfits.length) { $('outfits').innerHTML = unsuited ? '' : '<div class="empty">Bu ürünle bugün için kombin kurulamadı.</div>'; return; }
-  const cards = res.outfits.map((o, n) => {
+  $('warn').innerHTML = unsuited ? '<div class="notice">Bu ürün bugünkü hava için uygun değil, o yüzden onunla görünüm önermiyoruz. Farklı bir hava seçerek nasıl giyildiğini görebilirsin.</div>'
+    : notIdeal && why ? `<div class="notice">Küçük bir not: bu ürün bugün ${esc(why)}. Yine de onunla şöyle giyilebilir.</div>` : '';
+  if (!res.outfits.length) { $('outfits').innerHTML = ''; return; }
+  $('outfits').innerHTML = res.outfits.map((o, n) => {
     const pieces = o.items.map(x => byId(x.id));
     const total = pieces.reduce((s, it) => s + price(it), 0);
-    return `<div class="outfit" data-n="${n}">
-      <div class="tag" hidden>Stilistin seçimi</div>
+    return `<article class="look" data-n="${n}">
+      <div class="look-top"><div class="look-title">Görünüm ${n + 1}<span class="pick-tag caps" hidden>Stilistin seçimi</span></div><div class="muted">${pieces.length} parça</div></div>
       <p class="note" hidden></p>
-      <div class="pieces">${pieces.map(it => `<div class="piece ${it.id === state.productId ? 'this' : ''}">${art(it)}<div>${esc(nameOf(it))}</div><div class="pp">${tl(price(it))}</div></div>`).join('')}</div>
-      <div class="total"><span><b>Kombin: ${tl(total)}</b> <span class="muted">· ${pieces.length} parça</span></span><button class="btn" data-add="${pieces.map(it => it.id).join(',')}">Kombini sepete ekle</button></div>
-    </div>`;
-  });
-  $('outfits').innerHTML = cards.join('');
+      <div class="strip" style="--n:${pieces.length}">${pieces.map(it => `<div class="tile ${it.id === state.productId ? 'this' : ''}"><div class="img">${pic(it)}</div><div class="n">${esc(nameOf(it))}</div><div class="p">${tl(price(it))}</div></div>`).join('')}</div>
+      <div class="look-foot"><div class="sum">Görünümün toplamı <b>${tl(total)}</b></div><button class="btn line" data-add="${pieces.map(it => it.id).join(',')}">Görünümü sepete ekle</button></div>
+    </article>`;
+  }).join('');
   askStylist(res.outfits, input, ++stylistTicket);
 }
 
-// The AI stylist picks the best of the outfits and writes a short note for the shopper.
+// The AI stylist picks the best look and writes a short note for the shopper.
 async function askStylist(outfits, input, ticket) {
   const w = input.weather;
   const body = { lang: 'tr', store: true, occasion: input.customer.occasion, recent: [],
@@ -255,13 +336,13 @@ async function askStylist(outfits, input, ticket) {
     const r = await fetch('/api/stylist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok || ticket !== stylistTicket) return;
     const j = await r.json();
-    const card = document.querySelector(`.outfit[data-n="${Number(j.pick)}"]`);
+    const card = document.querySelector(`.look[data-n="${Number(j.pick)}"]`);
     if (!card) return;
-    card.classList.add('pick');
-    card.querySelector('.tag').hidden = false;
-    if (j.note) { const n = card.querySelector('.note'); n.textContent = j.note; n.hidden = false; }
+    card.querySelector('.pick-tag').hidden = false;
+    if (j.note) { const n = card.querySelector('.note'); n.textContent = `“${j.note}”`; n.hidden = false; }
     card.parentElement.prepend(card);
-  } catch { /* no stylist: the outfits still show */ }
+    [...card.parentElement.children].forEach((c, i) => { c.querySelector('.look-title').firstChild.textContent = `Görünüm ${i + 1}`; });
+  } catch { /* no stylist: the looks still show */ }
 }
 
 // For the shop owner: what today's weather asks for that the stock can't cover,
@@ -271,7 +352,7 @@ function renderPanel() {
   const gaps = new Map();
   const used = new Map();
   for (const [plan] of PLANS) {
-    const res = buildOutfits({ catalog: catalog(), weather: { ...w, evening: plan === 'date' }, customer: { fit: fit(), style: plan === 'work' || plan === 'event' ? 'elegant' : 'casual', occasion: plan }, count: 4 });
+    const res = buildOutfits({ catalog: catalog(), weather: { ...w, evening: plan === 'date' }, customer: { fit: fit(), style: styleFor(plan), occasion: plan }, count: 4 });
     for (const o of res.outfits) {
       for (const g of o.gaps) gaps.set(g.code, (gaps.get(g.code) || 0) + 1);
       for (const x of o.items) used.set(x.id, (used.get(x.id) || 0) + 1);
@@ -279,11 +360,12 @@ function renderPanel() {
   }
   const gapList = [...gaps.entries()].sort((a, b) => b[1] - a[1]).map(([code]) => GAP_TR[code]).filter(Boolean);
   const top = [...used.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => byId(id));
-  $('panel').innerHTML = `<h3>Mağaza sahibi görünümü</h3>
-    <div class="muted">${esc(weatherLine(w))} · tüm planlar için kurulan kombinlere göre</div>
+  $('panel').innerHTML = `<div class="caps muted">Mağaza sahibi için</div>
+    <h2>Bugünün özeti</h2>
+    <div class="muted">${esc(weatherLine(w))}. Tüm planlar için kurulan görünümlere göre.</div>
     <div class="cols">
-      <div><b>Bugün stokta eksik olanlar</b>${gapList.length ? `<ul>${gapList.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="muted">Bugünkü hava için stok tam, eksik görünmüyor.</p>'}</div>
-      <div><b>Bugün en çok öne çıkan ürünler</b><ul>${top.map(it => `<li>${esc(nameOf(it))}</li>`).join('')}</ul></div>
+      <div><h3>Stokta eksik olanlar</h3>${gapList.length ? `<ul>${gapList.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="muted">Bugünkü hava için stok tam görünüyor.</p>'}</div>
+      <div><h3>Bugün en çok önerilen ürünler</h3><div class="mini">${top.map(it => `<div><div class="img">${pic(it)}</div><div class="n">${esc(nameOf(it))}</div></div>`).join('')}</div></div>
     </div>`;
 }
 
@@ -295,6 +377,7 @@ document.addEventListener('click', e => {
   else if (b.dataset.plan !== undefined && b.closest('#plans')) { state.plan = b.dataset.plan || null; render(); }
   else if (b.dataset.id) { state.productId = b.dataset.id; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   else if (b.dataset.add) { state.cart.push(...b.dataset.add.split(',')); render(); }
+  else if (b.hasAttribute('data-size')) { b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
   else if (b.id === 'add-one') { state.cart.push(state.productId); render(); }
 });
 
@@ -306,6 +389,7 @@ fetchForecast(41.01, 28.98).then(raw => {
   state.live = { feelsLike: Math.round(c.apparent_temperature), wind: Math.round(c.wind_speed_10m), rain: Math.max(c.precipitation_probability ?? 0, raw.daily?.precipitation_probability_max?.[0] ?? 0), uv: raw.daily?.uv_index_max?.[0] ?? null, sky: skyKind(c.weather_code), evening: h >= 18 };
   render();
 }).catch(() => { state.preset = 'cool'; render(); });
+
 </script>
 </body>
 </html>
