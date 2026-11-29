@@ -117,6 +117,7 @@ export const STORES = {
       P('mn49', 'Silver wraparound sunglasses', 'yanina', 'sunglasses', 'gri', 1, 2, 'erkek'),
       P('mn50', 'Black leather vest', 'dis', 'vest', 'siyah', 2, 2, 'erkek'),
       P('mn51', 'Wide denim shorts', 'alt', 'shorts', 'denim', 1, 1, 'erkek', { silhouette: 'wide' }),
+      P('mn52', 'Black leather crossbody bag', 'yanina', 'crossbody', 'siyah', 2, 2, 'erkek'),
     ],
   },
 };

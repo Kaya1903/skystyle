@@ -2,7 +2,7 @@ import { pickWardrobeOutfit, slotOptionIds, BAND_WARMTH, itemFormality, isFormal
 import { garmentVariant, itemLook, garmentDefaultColor, shade, ONE_PIECE, accessoryArts } from './visuals.js';
 import { VARIANTS, EXTRAS, GENDERED, INTENSITY, LAYER_SPLIT } from './outfit_variants.js';
 import { REASONS } from './outfit_catalog.js';
-import { COLORS, isValidColor, pairScore, colorName } from './colors.js';
+import { COLORS, isValidColor, pairScore, colorName, outfitColorScore } from './colors.js';
 import { t } from './i18n.js';
 import { tx, fillTemplate } from './outfit_i18n.js';
 
@@ -877,6 +877,26 @@ export function generateOutfit({ feelsLike, wind, rainMax, gender, lang, comfort
     if (r.stripLead) reason = reason.replace(/^[^.]*\{t\}°\.\s*/, '');
     reason = fillTemplate(reason, ctx);
     output.push({ slotKey: key, art, look, icon: SLOT_ICON[key], label: slotLabel(key, outLang), item, reason, fromWardrobe, color, patterned, itemId, options, colorRule, locked: !!(match && locks[key] === match.id), swappable: !match && !!r.swappable });
+  }
+
+  // From the user's own clothes or a store's stock: when the accessory is a weather
+  // piece (scarf, beanie, umbrella, sun gear), a bag, watch or belt still finishes the
+  // look, so a second accessory joins it, the one whose color sits best with the rest.
+  if (onlyMine && picks.yanina) {
+    const WEATHER_ACC = ['scarf', 'beanie', 'umbrella', 'sunglasses', 'catglasses', 'cap', 'bucket', 'strawhat'];
+    const STYLE_ACC = ['bag', 'tote', 'crossbody', 'watch', 'belt'];
+    if (WEATHER_ACC.includes(itemLook(picks.yanina).art)) {
+      const extras = wardrobeItems.filter(i => i.category === 'yanina' && i.id !== picks.yanina.id && STYLE_ACC.includes(itemLook(i).art) && (!planFit || planFit(i)));
+      let best = null, bestScore = -Infinity;
+      for (const it of extras) {
+        const sc = outfitColorScore(pickedItems.concat(it)) + ((hashStr(`${seed}|${it.id}|${adj.reroll || 0}`) % 100) / 1000);
+        if (sc > bestScore) { bestScore = sc; best = it; }
+      }
+      if (best) {
+        const look = itemLook(best);
+        output.push({ slotKey: 'yanina', art: look.art, look, icon: SLOT_ICON.yanina, label: slotLabel('yanina', outLang), item: best.name, reason: '', fromWardrobe: true, color: look.color, patterned: best.pattern === 'desenli', itemId: best.id, options: [], colorRule: 'fixed', locked: false, swappable: false, extra: true });
+      }
+    }
   }
 
   const labelKey = coldWeather >= 2 ? 'extreme_cold' : coldWeather === 1 ? 'very_cold' : feltWeather >= 35 ? 'extreme_hot' : getBand(feltWeather);
