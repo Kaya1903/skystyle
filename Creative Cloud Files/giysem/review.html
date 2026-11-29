@@ -7,142 +7,140 @@
 <title>Kombin İnceleme</title>
 <link rel="icon" href="/favicon.png">
 <style>
-  :root {
-    --bg: #f4f5f8; --card: #ffffff; --ink: #1d2230; --muted: #6b7385; --line: #e3e6ee;
-    --accent: #3e6ff0; --good: #1f9d61; --good-bg: #e4f6ec; --bad: #d4483b; --bad-bg: #fbe8e6; --chip: #eef1f7;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #12151d; --card: #1b1f2b; --ink: #e9ecf3; --muted: #9aa2b4; --line: #2b3142; --accent: #7b9cff;
-      --good: #4fd08f; --good-bg: #183327; --bad: #ff7b6e; --bad-bg: #3a1f1d; --chip: #252a39; }
-  }
+  :root { --bg: #faf9f7; --card: #fff; --ink: #191919; --muted: #77736c; --line: #e7e3dc; --sand: #f2efe9;
+    --good: #2f7d57; --good-bg: #e6f3ec; --bad: #b4473b; --bad-bg: #f8e7e4; --pick: #8a6a48; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 16px; }
-  .head-row { max-width: 1100px; margin: 0 auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .head { max-width: 1100px; margin: 0 auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   h1 { font-size: 18px; margin: 0; flex: 1 1 auto; }
-  .progress { color: var(--muted); font-size: 14px; }
+  .muted { color: var(--muted); }
   button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 7px 12px; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
   main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-  .intro { color: var(--muted); margin: 0 0 18px; }
-  .scenario { margin: 0 0 26px; }
+  .intro { color: var(--muted); margin: 0 0 18px; max-width: 70ch; }
+  .scenario { margin: 0 0 34px; }
   .scenario h2 { font-size: 16px; margin: 0 0 2px; }
-  .cond { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .cond { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
   .card.up { border-color: var(--good); box-shadow: 0 0 0 1px var(--good) inset; }
   .card.down { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad) inset; }
-  .look { display: flex; gap: 10px; align-items: flex-start; }
-  .fig { flex: 0 0 150px; }
-  .fig .figure { width: 150px; height: auto; display: block; }
-  .pieces { list-style: none; margin: 0; padding: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .pieces li { display: flex; gap: 8px; align-items: center; font-size: 13px; }
-  .pieces .garment { width: 34px; height: 34px; flex: 0 0 34px; }
-  .pieces .slot { color: var(--muted); font-size: 11px; display: block; }
-  .vote { display: flex; gap: 8px; }
+  .tag { font-size: 12px; font-weight: 600; color: var(--pick); margin-bottom: 6px; }
+  .note { font-style: italic; color: #3a3631; margin: 0 0 10px; }
+  .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+  .tile .img { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; border-radius: 6px; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .n { font-size: 12px; margin-top: 4px; line-height: 1.3; }
+  .vote { display: flex; gap: 8px; margin-top: 10px; }
   .vote button { flex: 1; }
   .vote .on-up { background: var(--good-bg); border-color: var(--good); color: var(--good); font-weight: 600; }
   .vote .on-down { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); font-weight: 600; }
-  .reasons { display: none; flex-wrap: wrap; gap: 6px; }
+  .reasons { display: none; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .card.down .reasons { display: flex; }
-  .reasons button { font-size: 13px; padding: 4px 9px; border-radius: 999px; background: var(--chip); border-color: transparent; }
+  .reasons button { font-size: 13px; padding: 4px 9px; border-radius: 999px; background: var(--sand); border-color: transparent; }
   .reasons button.on { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
-  .note { display: none; width: 100%; font: inherit; font-size: 13px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
-  .card.up .note, .card.down .note { display: block; }
+  .note-in { display: none; width: 100%; margin-top: 8px; font: inherit; font-size: 13px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+  .card.up .note-in, .card.down .note-in { display: block; }
   .copied { color: var(--good); font-size: 13px; }
-  @media (max-width: 480px) { .grid { grid-template-columns: 1fr; } h1 { font-size: 16px; } }
+  @media (max-width: 520px) { .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>
 </head>
 <body>
 <header>
-  <div class="head-row">
-    <h1>Kombin İnceleme</h1>
-    <span class="progress" id="progress"></span>
+  <div class="head">
+    <h1>Kombin İnceleme · 2. tur</h1>
+    <span class="muted" id="progress"></span>
     <button id="copy" class="primary">Sonuçları kopyala</button>
     <span class="copied" id="copied"></span>
   </div>
 </header>
 <main>
-  <p class="intro">Motorun iki örnek butik kataloğundan (kadın ve erkek) kurduğu kombinler. Her senaryoda motorun ilk iki önerisi var; stilist yok, sadece motor. Her kombin için 👍 ya da 👎 seç, 👎 ise sebebini işaretle, istersen kısa bir not yaz. Seçimlerin bu cihazda saklanır. Bitince "Sonuçları kopyala"ya basıp sohbete yapıştır.</p>
-  <div id="list"></div>
+  <p class="intro">Örnek butik stoklarından kurulan kombinler. Her senaryoda iki görünüm var: biri stilistin seçimi (işaretli), diğeri motorun bir sonraki adayı. Bir butiğin sitesinde görsen ne derdin, ona göre 👍 ya da 👎 ver; 👎 ise sebebini işaretle. Seçimlerin bu cihazda saklanır. Bitince "Sonuçları kopyala"ya basıp sohbete yapıştır.</p>
+  <div id="list"><p class="muted">Kombinler ve stilist seçimleri hazırlanıyor...</p></div>
 </main>
 <script type="module">
-import { generateOutfit } from '/outfit.js';
-import { outfitFigure, figurePartsFromRows, garmentArt } from '/visuals.js';
+import { buildOutfits, stylistCandidates } from '/engine.js';
 import { STORES } from '/eval_data.js';
+import { colorName } from '/colors.js';
+import { NAME_TR } from '/demo_names.js';
 
-// [label, feelsLike, uv, rain%, wind, store, vibe, sky, occasion, evening]
+const SLOT = { ust: 'top', ustune: 'mid', dis: 'outer', alt: 'bottom', ayak: 'shoes', yanina: 'accessory' };
+// [label, store, feelsLike, wind, rain, uv, sky, plan, evening]
 const SCENARIOS = [
-  ['Kadın · soğuk iş günü', 3, 1, 10, 14, 'womens', 'elegant', 'cloudy', 'work', false],
-  ['Kadın · yağmurlu serin gün', 11, 1, 80, 16, 'womens', 'minimal', 'rain', null, false],
-  ['Kadın · ılık randevu akşamı', 18, 3, 0, 8, 'womens', 'casual', 'clear', 'date', true],
-  ['Kadın · sıcak hafta sonu, bütün gün gezme', 29, 9, 0, 7, 'womens', 'casual', 'clear', 'walk', false],
-  ['Kadın · karlı dondurucu gün', -4, 1, 70, 15, 'womens', 'casual', 'snow', null, false],
-  ['Kadın · ılık güneşli günlük', 21, 6, 0, 8, 'womens', 'casual', 'clear', null, false],
-  ['Kadın · serin rüzgârlı gün', 13, 3, 10, 30, 'womens', 'casual', 'partly', null, false],
-  ['Erkek · dondurucu iş günü', -3, 1, 20, 15, 'mens', 'elegant', 'cloudy', 'work', false],
-  ['Erkek · serin hafta sonu', 13, 3, 0, 10, 'mens', 'casual', 'partly', null, false],
-  ['Erkek · sıcak düğün', 24, 6, 0, 6, 'mens', 'elegant', 'clear', 'event', false],
-  ['Erkek · yağmurlu rüzgârlı gün', 8, 1, 90, 30, 'mens', 'casual', 'rain', null, false],
-  ['Erkek · sıcak günlük', 30, 9, 0, 8, 'mens', 'casual', 'clear', null, false],
-  ['Erkek · ılık randevu akşamı', 17, 2, 0, 8, 'mens', 'casual', 'clear', 'date', true],
-  ['Erkek · soğuk güneşli hafta sonu', 4, 2, 0, 10, 'mens', 'minimal', 'clear', null, false],
+  ['Kadın · soğuk iş günü', 'womens', 3, 16, 10, 1, 'cloudy', 'work', false],
+  ['Kadın · yağmurlu serin gün', 'womens', 10, 18, 85, 1, 'rain', null, false],
+  ['Kadın · ılık randevu akşamı', 'womens', 18, 8, 0, 2, 'clear', 'date', true],
+  ['Kadın · sıcak hafta sonu gezmesi', 'womens', 29, 7, 0, 9, 'clear', 'walk', false],
+  ['Kadın · serin güneşli günlük', 'womens', 14, 10, 5, 4, 'partly', null, false],
+  ['Kadın · karlı gün', 'womens', -4, 15, 70, 1, 'snow', null, false],
+  ['Erkek · serin hafta sonu', 'mens', 12, 10, 5, 3, 'partly', null, false],
+  ['Erkek · soğuk günlük', 'mens', 5, 12, 10, 1, 'cloudy', null, false],
+  ['Erkek · dondurucu iş günü', 'mens', -2, 15, 20, 1, 'cloudy', 'work', false],
+  ['Erkek · sıcak günlük', 'mens', 28, 8, 0, 8, 'clear', null, false],
+  ['Erkek · ılık randevu akşamı', 'mens', 17, 8, 0, 2, 'clear', 'date', true],
+  ['Erkek · yağmurlu rüzgârlı gün', 'mens', 8, 30, 90, 1, 'rain', null, false],
 ];
 const PLAN_TR = { work: 'iş', date: 'randevu', walk: 'gezme', event: 'davet' };
-const STYLE_TR = { casual: 'günlük', elegant: 'şık', minimal: 'sade', bold: 'iddialı', sporty: 'sportif' };
 const SKY_TR = { clear: 'açık', partly: 'parçalı bulutlu', cloudy: 'bulutlu', rain: 'yağmurlu', snow: 'karlı' };
-const SLOT_TR = { ust: 'Üst', ustune: 'Ara katman', dis: 'Dış', alt: 'Alt', ayak: 'Ayakkabı', yanina: 'Aksesuar' };
-const REASONS = ['Renkler', 'Katmanlar', 'Havaya uymuyor', 'Plana uymuyor', 'Sıkıcı', 'Bir parça uymuyor', 'Satın almazdım'];
-const KEY = 'skystyle_review_v2';
+const REASONS = ['Renkler', 'Katmanlar', 'Siluet / oran', 'Havaya uymuyor', 'Plana uymuyor', 'Güvenli / sıkıcı', 'Bir parça uymuyor', 'Aksesuar', 'Satın almazdım'];
+const KEY = 'skystyle_review_v3';
 const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let votes = {};
 try { votes = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { votes = {}; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(votes)); } catch { /* fine */ } };
+const allItems = STORES.womens.items.concat(STORES.mens.items);
+const byId = id => allItems.find(i => i.id === id);
+const nameOf = it => NAME_TR[it.id] || it.name;
 
-// The engine's first two different outfits for each scenario, only from the store's stock.
-const cases = [];
-for (const [label, feelsLike, uv, rain, wind, store, vibe, sky, occasion, late] of SCENARIOS) {
-  const items = STORES[store].items;
-  const gender = store === 'womens' ? 'kadin' : 'erkek';
-  const seen = new Set();
-  const outs = [];
-  for (let roll = 0; roll < 8 && outs.length < 2; roll++) {
-    const o = generateOutfit({ feelsLike, wind, rainMax: rain, uv, kind: sky, gender, lang: 'en', vibe, seed: '2026-12-03', late, occasion, wardrobeOnly: true, adjust: roll ? { reroll: roll } : null }, items);
-    const sig = o.rows.map(r => r.itemId).join('|');
-    if (seen.has(sig)) continue;
-    seen.add(sig);
-    outs.push({ id: `${label} #${outs.length + 1}`, rows: o.rows });
-  }
-  const cond = [`hissedilen ${feelsLike}°`, SKY_TR[sky], rain >= 50 ? `yağmur %${rain}` : '', wind >= 20 ? `rüzgâr ${wind} km/sa` : '', late ? 'akşam' : '', `tarz: ${STYLE_TR[vibe]}`, occasion ? `plan: ${PLAN_TR[occasion]}` : ''].filter(Boolean).join(' · ');
-  cases.push({ label, cond, outs });
+async function buildCase([label, store, feelsLike, wind, rain, uv, sky, plan, evening]) {
+  const fit = store === 'womens' ? 'women' : 'men';
+  const catalog = STORES[store].items.map(i => ({ id: i.id, name: i.name, slot: SLOT[i.category], kind: i.art, color: colorName(i.color, 'en'),
+    warmth: i.warmth, formality: i.formality, fit, rainproof: i.rainOk, windproof: i.windproof, pattern: i.patternType, silhouette: i.silhouette }));
+  const style = plan === 'work' ? 'elegant' : 'casual';
+  const weather = { feelsLike, wind, rain, uv, sky, evening };
+  const res = buildOutfits({ catalog, weather, customer: { fit, style, occasion: plan }, count: 4, date: '2026-12-05' });
+  const outs = res.outfits;
+  let pick = 0, note = '';
+  try {
+    const r = await fetch('/api/stylist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      lang: 'tr', store: true, occasion: plan, recent: [], weather: { feelsLike, wind, rain, uv, sky, late: evening },
+      person: { gender: fit === 'women' ? 'kadin' : 'erkek', styleVibe: style, comfort: 'normal', learned: '', taste: '' },
+      candidates: stylistCandidates(outs) }) });
+    if (r.ok) { const j = await r.json(); if (Number.isInteger(j.pick) && outs[j.pick]) { pick = j.pick; note = j.note || ''; } }
+  } catch { /* the stylist may be unavailable locally */ }
+  const other = outs.findIndex((_, i) => i !== pick);
+  const shown = [{ o: outs[pick], isPick: true, note }].concat(other >= 0 ? [{ o: outs[other], isPick: false, note: '' }] : []);
+  const cond = [`hissedilen ${feelsLike}°`, SKY_TR[sky], rain >= 50 ? `yağmur %${rain}` : '', wind >= 20 ? 'rüzgârlı' : '', evening ? 'akşam' : '', plan ? `plan: ${PLAN_TR[plan]}` : ''].filter(Boolean).join(' · ');
+  return { label, cond, shown: shown.map((s, n) => ({ ...s, id: `${label} #${n + 1}`, ids: s.o.items.map(x => x.id) })) };
 }
 
-function card(o) {
-  const v = votes[o.id] || {};
-  const pieces = o.rows.map(r => `<li>${garmentArt(r.art, r.look && r.look.color, r.look || {}, 'flat')}<span><span class="slot">${SLOT_TR[r.slotKey]}</span>${esc(r.item)}</span></li>`).join('');
-  return `<div class="card ${v.vote || ''}" data-id="${esc(o.id)}">
-    <div class="look"><div class="fig">${outfitFigure(figurePartsFromRows(o.rows))}</div><ul class="pieces">${pieces}</ul></div>
+function card(c, s) {
+  const v = votes[s.id] || {};
+  const tiles = s.ids.map(id => byId(id)).map(it => `<div class="tile"><div class="img"><img src="/demo_img/${it.id}.jpg" alt="" loading="lazy"></div><div class="n">${esc(nameOf(it))}</div></div>`).join('');
+  return `<div class="card ${v.vote || ''}" data-id="${esc(s.id)}">
+    ${s.isPick ? '<div class="tag">Stilistin seçimi</div>' : '<div class="tag muted" style="color:var(--muted)">Diğer aday</div>'}
+    ${s.note ? `<p class="note">“${esc(s.note)}”</p>` : ''}
+    <div class="strip">${tiles}</div>
     <div class="vote"><button data-v="up" class="${v.vote === 'up' ? 'on-up' : ''}">👍 İyi</button><button data-v="down" class="${v.vote === 'down' ? 'on-down' : ''}">👎 Kötü</button></div>
     <div class="reasons">${REASONS.map(r => `<button data-r="${esc(r)}" class="${(v.reasons || []).includes(r) ? 'on' : ''}">${esc(r)}</button>`).join('')}</div>
-    <input class="note" placeholder="Kısa not (isteğe bağlı)" value="${esc(v.note || '')}">
+    <input class="note-in" placeholder="Kısa not (isteğe bağlı)" value="${esc(v.note || '')}">
   </div>`;
 }
+let cases = [];
 function render() {
-  document.getElementById('list').innerHTML = cases.map(c => `<section class="scenario"><h2>${esc(c.label)}</h2><p class="cond">${esc(c.cond)}</p><div class="grid">${c.outs.map(card).join('')}</div></section>`).join('');
+  document.getElementById('list').innerHTML = cases.map(c => `<section class="scenario"><h2>${esc(c.label)}</h2><p class="cond">${esc(c.cond)}</p>${c.shown.map(s => card(c, s)).join('')}</section>`).join('');
   progress();
 }
 function progress() {
-  const all = cases.flatMap(c => c.outs);
-  const done = all.filter(o => votes[o.id] && votes[o.id].vote).length;
-  const up = all.filter(o => (votes[o.id] || {}).vote === 'up').length;
-  document.getElementById('progress').textContent = `${done} / ${all.length} işaretlendi · ${up} 👍`;
+  const all = cases.flatMap(c => c.shown);
+  const done = all.filter(s => votes[s.id] && votes[s.id].vote).length;
+  document.getElementById('progress').textContent = `${done} / ${all.length} işaretlendi`;
 }
 document.getElementById('list').addEventListener('click', e => {
-  const btn = e.target.closest('button');
-  const cardEl = e.target.closest('.card');
+  const btn = e.target.closest('button'); const cardEl = e.target.closest('.card');
   if (!btn || !cardEl) return;
-  const id = cardEl.dataset.id;
-  const v = votes[id] || (votes[id] = {});
+  const v = votes[cardEl.dataset.id] || (votes[cardEl.dataset.id] = {});
   if (btn.dataset.v) {
     v.vote = v.vote === btn.dataset.v ? null : btn.dataset.v;
     if (v.vote !== 'down') v.reasons = [];
@@ -150,35 +148,38 @@ document.getElementById('list').addEventListener('click', e => {
     cardEl.querySelectorAll('.vote button').forEach(b => { b.className = b.dataset.v === v.vote ? `on-${v.vote}` : ''; });
     cardEl.querySelectorAll('.reasons button').forEach(b => b.classList.toggle('on', (v.reasons || []).includes(b.dataset.r)));
   } else if (btn.dataset.r) {
-    const list = v.reasons || (v.reasons = []);
-    const i = list.indexOf(btn.dataset.r);
+    const list = v.reasons || (v.reasons = []); const i = list.indexOf(btn.dataset.r);
     if (i >= 0) list.splice(i, 1); else list.push(btn.dataset.r);
     btn.classList.toggle('on', i < 0);
   }
   save(); progress();
 });
 document.getElementById('list').addEventListener('input', e => {
-  if (!e.target.classList.contains('note')) return;
+  if (!e.target.classList.contains('note-in')) return;
   const id = e.target.closest('.card').dataset.id;
-  (votes[id] || (votes[id] = {})).note = e.target.value.slice(0, 300);
-  save();
+  (votes[id] || (votes[id] = {})).note = e.target.value.slice(0, 300); save();
 });
-// A plain-text summary to paste into the chat: every rated outfit with its pieces.
 document.getElementById('copy').addEventListener('click', async () => {
   const lines = [];
-  for (const c of cases) for (const o of c.outs) {
-    const v = votes[o.id];
-    if (!v || !v.vote) continue;
-    lines.push(`${v.vote === 'up' ? '👍' : '👎'} ${o.id} (${c.cond}): ${o.rows.map(r => r.item).join(' + ')}` +
+  for (const c of cases) for (const s of c.shown) {
+    const v = votes[s.id]; if (!v || !v.vote) continue;
+    lines.push(`${v.vote === 'up' ? '👍' : '👎'} ${s.id}${s.isPick ? ' [stilist]' : ''} (${c.cond}): ${s.ids.map(id => byId(id).name).join(' + ')}` +
       (v.reasons && v.reasons.length ? ` | sebep: ${v.reasons.join(', ')}` : '') + (v.note ? ` | not: ${v.note}` : ''));
   }
-  const all = cases.flatMap(c => c.outs).length;
-  const text = `Kombin inceleme: ${lines.length}/${all} işaretli, ${lines.filter(l => l.startsWith('👍')).length} iyi\n` + lines.join('\n');
+  const all = cases.flatMap(c => c.shown).length;
+  const text = `Kombin inceleme 2. tur: ${lines.length}/${all} işaretli, ${lines.filter(l => l.startsWith('👍')).length} iyi\n` + lines.join('\n');
   const out = document.getElementById('copied');
-  try { await navigator.clipboard.writeText(text); out.textContent = 'Kopyalandı'; }
-  catch { window.prompt('Bu metni kopyala:', text); out.textContent = ''; }
+  try { await navigator.clipboard.writeText(text); out.textContent = 'Kopyalandı'; } catch { window.prompt('Bu metni kopyala:', text); }
   setTimeout(() => { out.textContent = ''; }, 2500);
 });
+
+// The stylist picks once per scenario; keep them for the day so a reload shows the same looks.
+const CACHE = 'skystyle_review_v3_cases';
+try { const c = JSON.parse(localStorage.getItem(CACHE) || 'null'); if (c && c.day === new Date().toDateString() && c.cases.length === SCENARIOS.length) cases = c.cases; } catch { /* fine */ }
+if (!cases.length) {
+  cases = await Promise.all(SCENARIOS.map(buildCase));
+  try { localStorage.setItem(CACHE, JSON.stringify({ day: new Date().toDateString(), cases: cases.map(c => ({ ...c, shown: c.shown.map(({ o, ...rest }) => rest) })) })); } catch { /* fine */ }
+}
 render();
 </script>
 </body>
