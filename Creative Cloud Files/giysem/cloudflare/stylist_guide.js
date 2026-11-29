@@ -168,6 +168,7 @@ The short note that comes with a chosen outfit is where most mistakes happen. Be
 - It must work in today's weather. When it is cold (feels like about 12°C or less), windy, raining or snowing, never suggest wearing a coat or jacket open, unzipping it, pushing up or rolling sleeves, or going without the scarf; say how to close it, belt it or layer it instead. Open coats and rolled sleeves are for mild, dry days.
 - It must be physically possible: a pullover knit vest or a sweater cannot be worn open; a tuck is pointless when a vest, a sweater or a buttoned cardigan covers the waist; a dress or jumpsuit has nothing to tuck; cuffs only show under a jacket.
 - In the cold, a skirt or dress needs a word about tights or warm legwear only if the outfit has nothing else covering the legs; say it as part of the trick.
+- The trick must not contradict itself: if you tell them to zip, button or belt the outer layer all the way, do not also ask them to show a collar, a layer or a color underneath it. Pick one: closed for the weather, or open to show something.
 - One trick, said once. Do not describe what the outfit already shows.
 
 # Store stock

@@ -435,6 +435,13 @@ const MATERIALS = [
   ['knit', /knit|triko|örgü|mohair|tiftik|cardigan|hırka|sweater|kazak/i], ['denim', /denim|jean|kot\b/i],
   ['shearling', /shearling|sherpa|post|kürk/i], ['jersey', /tee|t-shirt|tişört|hoodie|sweatshirt|jersey/i],
 ];
+const LEATHER_GOODS = ['bag', 'tote', 'crossbody', 'belt'];
+const LEATHER_TONE = { siyah: 'black', kahve: 'brown', bej: 'brown' };
+export function leatherClash(acc, shoes) {
+  if (!acc || !shoes || !LEATHER_GOODS.includes(itemLook(acc).art)) return false;
+  const a = LEATHER_TONE[acc.color], s = LEATHER_TONE[shoes.color];
+  return !!(a && s && a !== s && /leather|deri|suede|süet/i.test((acc.name || '') + ' ' + (shoes.name || '')));
+}
 export function houseTaste(items) {
   const by = {};
   for (const i of items) if (i) by[i.category] = i;
@@ -452,6 +459,9 @@ export function houseTaste(items) {
   const mats = new Set();
   for (const i of items) if (i && i.category !== 'yanina') for (const [m, re] of MATERIALS) if (re.test(i.name || '')) { mats.add(m); break; }
   if (mats.size >= 3) t += 0.4;
+  // Leather goods follow the shoes: a black bag or belt with brown shoes (or the
+  // other way round) reads as a slip.
+  if (by.yanina && leatherClash(by.yanina, by.ayak)) t -= 1;
   // Knitted vests as the mid layer read twee to this taste: only when nothing else works.
   if (by.ustune && itemLook(by.ustune).art === 'vest') t -= 1.2;
   return t;

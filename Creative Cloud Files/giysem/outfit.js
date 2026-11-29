@@ -1,4 +1,4 @@
-import { pickWardrobeOutfit, slotOptionIds, BAND_WARMTH, itemFormality, isFormality } from './wardrobe.js';
+import { pickWardrobeOutfit, slotOptionIds, BAND_WARMTH, itemFormality, isFormality, leatherClash } from './wardrobe.js';
 import { garmentVariant, itemLook, garmentDefaultColor, shade, ONE_PIECE, accessoryArts } from './visuals.js';
 import { VARIANTS, EXTRAS, GENDERED, INTENSITY, LAYER_SPLIT } from './outfit_variants.js';
 import { REASONS } from './outfit_catalog.js';
@@ -682,7 +682,8 @@ export function generateOutfit({ feelsLike, wind, rainMax, gender, lang, comfort
   // From the user's own clothes or a store's stock, an accessory finishes the look
   // on any day: a bag, a watch or a belt (and a scarf or beanie in the cold) join
   // whatever the weather asks for. The weather piece still wins when there is one.
-  const weatherAcc = accKinds || [];
+  // Near-freezing or windy cold: a scarf or beanie is the weather's piece even before the freezing band.
+  const weatherAcc = accKinds || (COLD_BANDS.includes(bandKey) && (feltWeather <= 5 || wind >= 20) ? ['scarf', 'beanie'] : []);
   if (onlyMine) {
     const style = ['bag', 'tote', 'crossbody', 'watch', 'belt'].concat(COLD_BANDS.includes(bandKey) || bandKey === 'serin' ? ['scarf', 'beanie'] : []);
     accKinds = [...new Set(weatherAcc.concat(style))];
@@ -889,10 +890,10 @@ export function generateOutfit({ feelsLike, wind, rainMax, gender, lang, comfort
       const extras = wardrobeItems.filter(i => i.category === 'yanina' && i.id !== picks.yanina.id && STYLE_ACC.includes(itemLook(i).art) && (!planFit || planFit(i)));
       let best = null, bestScore = -Infinity;
       for (const it of extras) {
-        const sc = outfitColorScore(pickedItems.concat(it)) + ((hashStr(`${seed}|${it.id}|${adj.reroll || 0}`) % 100) / 1000);
+        const sc = outfitColorScore(pickedItems.concat(it)) - (leatherClash(it, picks.ayak) ? 5 : 0) + ((hashStr(`${seed}|${it.id}|${adj.reroll || 0}`) % 100) / 1000);
         if (sc > bestScore) { bestScore = sc; best = it; }
       }
-      if (best) {
+      if (best && !leatherClash(best, picks.ayak)) {
         const look = itemLook(best);
         output.push({ slotKey: 'yanina', art: look.art, look, icon: SLOT_ICON.yanina, label: slotLabel('yanina', outLang), item: best.name, reason: '', fromWardrobe: true, color: look.color, patterned: best.pattern === 'desenli', itemId: best.id, options: [], colorRule: 'fixed', locked: false, swappable: false, extra: true });
       }
