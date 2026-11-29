@@ -9,3 +9,9 @@
 # Demo product photos never change once made: cache them for a day.
 /demo_img/*
   Cache-Control: public, max-age=86400
+
+/demo_looks/*
+  Cache-Control: public, max-age=86400
+
+/demo_looks/*.glb
+  Content-Type: model/gltf-binary

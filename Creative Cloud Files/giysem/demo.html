@@ -77,6 +77,25 @@
   .look-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 18px; flex-wrap: wrap; }
   .look-foot .sum { font-size: 15px; }
 
+  .studio { border-top: 1px solid var(--line); padding: 56px 0; background: var(--paper); }
+  .studio h2 { font-family: var(--serif); font-weight: 500; font-size: 34px; line-height: 1.1; margin: 8px 0 6px; }
+  .studio-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }
+  .sl .ph { background: var(--sand); aspect-ratio: 3 / 4; overflow: hidden; position: relative; }
+  .sl .ph img { width: 100%; height: 100%; object-fit: cover; }
+  .sl .badge { position: absolute; left: 10px; top: 10px; background: var(--paper); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; padding: 4px 8px; }
+  .sl h3 { font-family: var(--serif); font-weight: 500; font-size: 22px; margin: 14px 0 4px; }
+  .sl .mini { display: flex; gap: 6px; margin: 10px 0; }
+  .sl .mini img { width: 44px; height: 55px; object-fit: cover; background: var(--sand); }
+  .sl .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 12px; }
+  .sl .btn { height: 42px; padding: 0 18px; }
+  .modal { position: fixed; inset: 0; background: rgba(20, 18, 15, .55); z-index: 50; display: grid; place-items: center; padding: 16px; }
+  .modal-box { background: var(--bg); width: min(720px, 100%); height: min(88vh, 860px); display: flex; flex-direction: column; }
+  .modal-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); gap: 12px; }
+  .modal-top .t { font-family: var(--serif); font-size: 22px; }
+  .modal .stage { flex: 1; position: relative; min-height: 0; }
+  .modal model-viewer { position: absolute; inset: 0; width: 100%; height: 100%; background: radial-gradient(circle at 50% 35%, #ffffff, #ebe7e0); }
+  .modal .loading { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: var(--muted); font-size: 13px; letter-spacing: .08em; pointer-events: none; }
+  .modal .hint { font-size: 12px; color: var(--muted); padding: 10px 18px; border-top: 1px solid var(--line); }
   .collection { border-top: 1px solid var(--line); padding: 56px 0; }
   .collection h2 { font-family: var(--serif); font-weight: 500; font-size: 30px; margin: 6px 0 22px; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 16px; }
@@ -106,6 +125,7 @@
     .wrap.pdp-wrap { padding: 0; }
     .details { position: static; padding: 0 24px; }
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .studio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .owner .cols { grid-template-columns: 1fr; }
   }
@@ -120,6 +140,7 @@
     .controls .caps { margin-top: 10px; }
     .note { font-size: 17px; }
     .strip { gap: 8px; }
+    .studio-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -168,6 +189,15 @@
       </div>
       <div id="warn"></div>
       <div id="outfits"></div>
+    </div>
+  </section>
+
+  <section class="studio">
+    <div class="wrap">
+      <div class="caps muted">Görünüm stüdyosu</div>
+      <h2>Giyilmiş hâliyle, her açıdan</h2>
+      <div class="muted">Stilistin seçtiği görünümler, mağazanın ürün fotoğraflarından yapay zekâyla giydirildi. 3D'de çevirip her açıdan inceleyebilirsin.</div>
+      <div class="studio-grid" id="studio"></div>
     </div>
   </section>
 
@@ -294,6 +324,7 @@ function render() {
   const total = state.cart.reduce((s, id) => s + price(byId(id) || STORES.womens.items.concat(STORES.mens.items).find(x => x.id === id)), 0);
   $('cart').textContent = `Sepet (${state.cart.length})${state.cart.length ? ' · ' + tl(total) : ''}`;
   renderOutfits();
+  renderStudio();
   renderPanel();
 }
 
@@ -367,6 +398,61 @@ function renderPanel() {
     </div>`;
 }
 
+// The look studio: a few outfits with an AI-made worn photo and a 3D figure (demo_looks/).
+const LOOKS = [
+  { id: 'w_trench', store: 'womens', title: 'Yağmurlu gün, rahat ama düzgün', items: ['wb46', 'wb15', 'wb43', 'wb28', 'wb42'] },
+  { id: 'w_snow', store: 'womens', title: 'Karda sıcak, sade ve şık', items: ['wb1', 'wb10', 'wb14', 'wb43', 'wb28', 'wb36'] },
+  { id: 'w_date', store: 'womens', title: 'Akşam yemeği, tek dikkat çekici parça', items: ['wb3', 'wb17', 'wb40', 'wb45', 'wb35'] },
+  { id: 'm_street', store: 'mens', title: 'Hafta sonu, deri ve kot', items: ['mn46', 'mn37', 'mn39', 'mn40'] },
+  { id: 'm_work', store: 'mens', title: 'Dondurucu iş günü, şık ama sıcak', items: ['mn42', 'mn41', 'mn43', 'mn30', 'mn32'] },
+  { id: 'm_summer', store: 'mens', title: 'Sıcak gün, bol ve rahat', items: ['mn7', 'mn51', 'mn28', 'mn49'] },
+];
+const LOOKS_3D = new Set(['w_trench', 'w_date', 'm_street', 'm_summer']);
+function renderStudio() {
+  const list = LOOKS.filter(l => l.store === state.store);
+  $('studio').innerHTML = list.map(l => {
+    const pieces = l.items.map(byId).filter(Boolean);
+    const total = pieces.reduce((s, it) => s + price(it), 0);
+    return `<article class="sl"><div class="ph"><img src="/demo_looks/${l.id}.jpg" alt="${esc(l.title)}" loading="lazy">${LOOKS_3D.has(l.id) ? '<span class="badge">3D</span>' : ''}</div>
+      <h3>${esc(l.title)}</h3>
+      <div class="mini">${pieces.map(it => `<img src="/demo_img/${it.id}.jpg" alt="${esc(nameOf(it))}" title="${esc(nameOf(it))}" loading="lazy">`).join('')}</div>
+      <div class="muted" style="font-size:13px">${pieces.map(it => esc(nameOf(it))).join(' · ')}</div>
+      <div class="row"><b>${tl(total)}</b><span style="display:flex;gap:8px">${LOOKS_3D.has(l.id) ? `<button class="btn line" data-3d="${l.id}">3D incele</button>` : ''}<button class="btn" data-add="${l.items.join(',')}">Sepete ekle</button></span></div>
+    </article>`;
+  }).join('');
+}
+// The 3D viewer is loaded only when someone opens it.
+let viewerLoading = null;
+function loadViewer() {
+  if (!viewerLoading) viewerLoading = new Promise((resolve, reject) => {
+    const sc = document.createElement('script'); sc.type = 'module';
+    sc.src = 'https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js';
+    sc.onload = resolve; sc.onerror = reject; document.head.appendChild(sc);
+  });
+  return viewerLoading;
+}
+async function open3d(id) {
+  const look = LOOKS.find(l => l.id === id);
+  const wrap = document.createElement('div');
+  wrap.className = 'modal';
+  wrap.innerHTML = `<div class="modal-box"><div class="modal-top"><span class="t">${esc(look.title)}</span><button class="btn line" data-close>Kapat</button></div>
+    <div class="stage"><div class="loading">3D figür yükleniyor...</div><model-viewer src="/demo_looks/${id}.glb" camera-controls auto-rotate auto-rotate-delay="400" rotation-per-second="22deg" camera-orbit="-60deg 85deg auto" shadow-intensity="1" exposure="0.95" environment-image="legacy" touch-action="pan-y" alt="${esc(look.title)}"></model-viewer></div>
+    <div class="hint">Sürükleyerek çevir, iki parmakla ya da tekerlekle yakınlaştır. Figür, ürün fotoğraflarından yapay zekâyla üretildi; küçük ayrıntılar üründen farklı olabilir.</div></div>`;
+  document.body.appendChild(wrap);
+  wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) wrap.remove(); });
+  await loadViewer();
+  const mv = wrap.querySelector('model-viewer');
+  // Fabric should look like fabric: drop the generated gloss map, fully matte.
+  mv.addEventListener('load', () => {
+    const l = wrap.querySelector('.loading'); if (l) l.remove();
+    for (const m of mv.model.materials) {
+      const pr = m.pbrMetallicRoughness;
+      try { pr.metallicRoughnessTexture.setTexture(null); } catch { /* none */ }
+      pr.setMetallicFactor(0); pr.setRoughnessFactor(1);
+    }
+  });
+}
+
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -374,6 +460,7 @@ document.addEventListener('click', e => {
   else if (b.dataset.wx) { state.preset = b.dataset.wx; render(); }
   else if (b.dataset.plan !== undefined && b.closest('#plans')) { state.plan = b.dataset.plan || null; render(); }
   else if (b.dataset.id) { state.productId = b.dataset.id; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  else if (b.dataset['3d']) { open3d(b.dataset['3d']); return; }
   else if (b.dataset.add) { state.cart.push(...b.dataset.add.split(',')); render(); }
   else if (b.hasAttribute('data-size')) { b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
   else if (b.id === 'add-one') { state.cart.push(state.productId); render(); }
