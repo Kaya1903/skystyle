@@ -68,7 +68,7 @@ const W_TEXT = {
     sold: 'Sold out', restock: 'Restock all', soldStatus: '{name} sold out. Rebuilt without it in <b>{ms} ms</b>.', soldStart: 'Tap “Sold out” on any piece',
     swap: '↻ Swap', swapStatus: 'Only the {slot} changed, in <b>{ms} ms</b>. The rest stays.', swapNone: 'Nothing else in stock fits there, so the {slot} is left out.', swapStart: 'Tap “Swap” on the piece you don\'t like',
     askPh: 'Type a wish', ask: 'Ask', understood: 'The AI understood', asking: 'Reading the wish...', askFail: "Couldn't reach the AI right now. Try one of the examples.",
-    u_lighter: 'lighter', u_warmer: 'warmer', u_avoid: 'no {k}', u_want: 'wants {k}', u_vibe: 'style: {k}', u_change: 'change the {k}',
+    u_lighter: 'lighter', u_warmer: 'warmer', u_avoid: 'no {k}', u_want: 'wants {k}', u_vibe: 'style: {k}', u_change: 'change the {k}', u_tone_dark: 'dark tones', u_tone_light: 'light tones', u_tone_bright: 'bright colours',
     readBtn: 'Upload your own photo', reading: 'The AI is reading the photo...', readDone: 'Read from the photo', inStock: 'In stock and already in a look. {b}', readFail: "The AI couldn't read that photo right now.",
     f_type: 'Type', f_kind: 'Kind', f_color: 'Colour', f_warmth: 'Warmth', newTag: 'New', ownTag: 'Yours', ownStatus: 'A look around their own piece. {b}', toBuy: 'They buy only <b>{p}</b>',
     sample: 'Sample photo', own: 'Their own piece',
@@ -93,7 +93,7 @@ const W_TEXT = {
     sold: 'Tükendi', restock: 'Hepsini stoğa koy', soldStatus: '{name} tükendi. Onsuz <b>{ms} ms</b> içinde yeniden kuruldu.', soldStart: 'Bir parçada "Tükendi"ye dokun',
     swap: '↻ Değiştir', swapStatus: 'Sadece {slot} değişti, <b>{ms} ms</b> içinde. Gerisi aynı kaldı.', swapNone: 'Stokta oraya uyan başka parça yok, {slot} çıkarıldı.', swapStart: 'Beğenmediğin parçada "Değiştir"e dokun',
     askPh: 'Bir istek yaz', ask: 'Sor', understood: 'Yapay zekânın anladığı', asking: 'İstek okunuyor...', askFail: 'Şu an yapay zekâya ulaşılamadı. Örneklerden birini dene.',
-    u_lighter: 'daha ince', u_warmer: 'daha sıcak', u_avoid: '{k} olmasın', u_want: '{k} istiyor', u_vibe: 'tarz: {k}', u_change: '{k} değişsin',
+    u_lighter: 'daha ince', u_warmer: 'daha sıcak', u_avoid: '{k} olmasın', u_want: '{k} istiyor', u_vibe: 'tarz: {k}', u_change: '{k} değişsin', u_tone_dark: 'koyu tonlar', u_tone_light: 'açık tonlar', u_tone_bright: 'canlı renkler',
     readBtn: 'Kendi fotoğrafını yükle', reading: 'Yapay zekâ fotoğrafı okuyor...', readDone: 'Fotoğraftan okunanlar', inStock: 'Stokta ve şimdiden bir görünümde. {b}', readFail: 'Yapay zekâ bu fotoğrafı şu an okuyamadı.',
     f_type: 'Tür', f_kind: 'Çeşit', f_color: 'Renk', f_warmth: 'Kalınlık', newTag: 'Yeni', ownTag: 'Onun', ownStatus: 'Onun parçasının etrafında bir görünüm. {b}', toBuy: 'Sadece <b>{p}</b> tutarında alır',
     sample: 'Örnek fotoğraf', own: 'Müşterinin kendi parçası',
@@ -130,8 +130,10 @@ export function mountFeatures(ctx) {
   function catalog(store, o = {}) {
     const sold = o.sold || new Set();
     const avoid = o.avoid || [];
-    return STORES[store].items.concat(extra.filter(x => x.store === store))
+    // A new arrival or a shopper's own piece only joins the looks of the widget that added it.
+    return STORES[store].items.concat(extra.filter(x => x.store === store && (o.include || []).includes(x.id)))
       .filter(i => !sold.has(i.id) && (!avoid.includes(i.art) || (o.include || []).includes(i.id)))
+      .filter(i => !o.colors || o.colors.includes(i.color) || (o.include || []).includes(i.id))
       .map(i => ({ id: i.id, name: i.name, slot: SLOT[i.category], kind: i.art, color: colorName(i.color, 'en'), color2: i.color2 ? colorName(i.color2, 'en') : undefined,
         warmth: i.warmth, formality: i.formality, fit: fitOf(store), rainproof: i.rainOk, windproof: i.windproof, pattern: i.patternType, silhouette: i.silhouette }));
   }
@@ -337,6 +339,8 @@ export function mountFeatures(ctx) {
 
   // ---------- 5. Shoppers say what they want ----------
   const cache = {};
+  // A colour wish keeps the rest of the look to those tones (the liked piece stays as it is).
+  const TONES = { dark: ['siyah', 'lacivert', 'bordo', 'kahve'], light: ['beyaz', 'bej', 'gri', 'pembe', 'denim', 'mavi'], bright: ['kirmizi', 'sari', 'turuncu', 'yesil', 'mavi', 'pembe', 'mor', 'beyaz', 'denim'] };
   const askDef = {
     reset(w) { const r = build('womens', { include: ['wb40'] }); w.s = { look: r.look, changed: [], html: '', reply: '', chips: [] }; this.draw(w); },
     draw(w) {
@@ -357,16 +361,19 @@ export function mountFeatures(ctx) {
       for (const k of j.avoid || []) chips.push(tx('u_avoid', { k: kindTr(k) }));
       for (const k of j.want || []) chips.push(tx('u_want', { k: kindTr(k) }));
       if (j.vibe) chips.push(tx('u_vibe', { k: W_TEXT[lang()].vibes[j.vibe] || j.vibe }));
+      const colors = TONES[j.tone] || null;
+      if (colors) chips.push(tx('u_tone_' + j.tone));
       const before = s.look;
       const dropSlots = new Set((j.change || []).map(c => SLOT[c]));
       const sold = new Set(before.filter(id => dropSlots.has(SLOT[byId(id).category])));
       const want = (j.want || []).map(k => STORES.womens.items.find(i => i.art === k && !sold.has(i.id))).filter(Boolean).map(i => i.id);
       // Only some slots to change: keep the rest of the look as it is.
-      const keepRest = dropSlots.size && !j.vibe && !j.warmth;
+      const keepRest = dropSlots.size && !j.vibe && !j.warmth && !colors;
       const base = keepRest ? before.filter(id => !dropSlots.has(SLOT[byId(id).category])) : ['wb40'];
-      const opts = { sold, avoid: j.avoid || [], style: j.vibe || undefined, warmShift: j.warmth === -1 ? 7 : j.warmth === 1 ? -7 : 0 };
+      const opts = { sold, colors, avoid: j.avoid || [], style: j.vibe || undefined, warmShift: j.warmth === -1 ? 7 : j.warmth === 1 ? -7 : 0 };
       let r = build('womens', { ...opts, include: [...new Set([...base, ...want])] });
       if (!r.look.length) r = build('womens', { ...opts, include: ['wb40', ...want] });
+      if (!r.look.length && colors) r = build('womens', { ...opts, colors: null, include: ['wb40', ...want] });
       if (r.look.length) { s.look = r.look; s.changed = r.look.filter(x => !before.includes(x)); }
       s.chips = chips; s.reply = j.reply || '';
       s.html = `<span class="dot"></span><span>${builtText(r)}</span>`;
