@@ -29,6 +29,7 @@ PORT = int(os.environ.get('PORT', 8420))
 # Signals and errors from this run, for the local /stats page (Cloudflare keeps them in KV).
 _signals = []
 _errors = []
+_leads = []
 STATS_KEY = os.environ.get('STATS_KEY') or 'local'
 
 # AI requests per IP in the last hour (same limit as the Cloudflare functions).
@@ -176,7 +177,7 @@ def extract_json_object(text):
 # Only the app's own front-end files are served: the root page and top-level
 # .html/.css/.js files. Everything else in the folder (this server's source,
 # dotfiles, spreadsheets, directory listings) gets a 404.
-PUBLIC_FILE = re.compile(r'^/(?:(?:demo_img|demo_looks)/)?[A-Za-z0-9_-]+\.(?:html|css|js|png|jpg|glb|webmanifest)$')
+PUBLIC_FILE = re.compile(r'^/(?:(?:demo_img|demo_looks|demo_new)/)?[A-Za-z0-9_-]+\.(?:html|css|js|png|jpg|glb|webmanifest)$')
 PRIVATE_FILES = {'/server.py'}
 
 
@@ -440,6 +441,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == '/api/worn':
             self._handle_worn()
             return
+        if self.path == '/api/lead':
+            body = self._read_json()
+            _leads.append({k: str(body.get(k) or '')[:300] for k in ('brand', 'name', 'email', 'site', 'message', 'lang')} | {'tried': body.get('tried') or [], 'at': time.strftime('%Y-%m-%dT%H:%M:%S')})
+            print('[lead]', json.dumps({k: str(body.get(k) or '')[:200] for k in ('brand', 'name', 'email', 'site', 'message')}, ensure_ascii=False), flush=True)
+            self._send_json(200, {'ok': True})
+            return
         if self.path in ('/api/analyze-photo', '/api/style-tip', '/api/adjust-outfit', '/api/stylist') \
                 and over_limit(self.client_address[0]):
             self._send_json(429, {'error': 'too many requests, try again in a while'})
@@ -547,7 +554,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         signals = [{'key': x['key'], **x['meta']} for x in _signals]
         errors = [{'key': x['key'], **x['meta']} for x in _errors][-200:]
         downs = [x['entry'] for x in _signals if x['meta']['t'] == 'rate' and x['meta']['r'] == 'down'][-25:]
-        self._send_json(200, {'signals': signals, 'errors': errors, 'examples': downs})
+        self._send_json(200, {'signals': signals, 'errors': errors, 'examples': downs, 'leads': _leads})
 
     def _check_api_key(self):
         """Returns True if the key is usable. Otherwise writes the error response and returns False."""

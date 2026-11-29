@@ -98,6 +98,7 @@
     </div>
 
     <div class="card" style="margin-bottom:12px"><h2>Son 👎 alan öneriler</h2><div id="examples"></div></div>
+    <div class="card" style="margin-bottom:12px"><h2>Pilot talepleri (pazarlama sitesi)</h2><div id="leads"></div></div>
     <div class="card"><h2>Uygulama hataları</h2><div id="errors"></div></div>
     <div class="card" style="margin-top:12px" id="pilot-card">
       <h2>Stilist kalite testi (pilot)</h2>
@@ -272,6 +273,9 @@ function draw() {
   $('by-occasion').innerHTML = groupTable(m.byOccasion, OCC);
   $('by-band').innerHTML = groupTable(m.byBand, BAND);
   $('examples').innerHTML = examples();
+  const L = (data.leads || []).slice().reverse();
+  const e = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  $('leads').innerHTML = L.length ? L.map(x => `<div style="padding:8px 0;border-bottom:1px solid #eee"><b>${e(x.brand)}</b> · ${e(x.name)} · <a href="mailto:${e(x.email)}">${e(x.email)}</a>${x.site ? ` · ${e(x.site)}` : ''}<div style="color:#6b7385;font-size:13px">${e((x.at || '').slice(0, 16).replace('T', ' '))} · ${e(x.lang)} · denediği: ${e((x.tried || []).join(', ') || '-')}</div>${x.message ? `<div>${e(x.message)}</div>` : ''}</div>`).join('') : '<div style="color:#6b7385">Henüz talep yok.</div>';
   $('errors').innerHTML = errors();
 }
 

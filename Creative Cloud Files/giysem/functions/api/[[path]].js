@@ -421,6 +421,24 @@ async function wornImage(env, key) {
   return new Response(value, { headers: { 'Content-Type': (metadata && metadata.type) || 'image/webp', 'Cache-Control': 'public, max-age=86400' } });
 }
 
+// A pilot request from the marketing page (demo.html): kept in KV under leads/ for a year.
+async function lead(request, env, ip) {
+  if (overLimit('lead', ip, 5)) return json(429, { error: 'too many requests, try again in a while' });
+  const raw = await request.text();
+  if (raw.length > 6000) return json(413, { error: 'request too large' });
+  let b;
+  try { b = JSON.parse(raw || '{}'); } catch { return json(400, { error: 'body must be JSON' }); }
+  if (b.company_url) return json(200, { ok: true }); // a bot filled the hidden field
+  const clipS = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const entry = { brand: clipS(b.brand, 120), name: clipS(b.name, 120), email: clipS(b.email, 200), site: clipS(b.site, 200),
+    message: clipS(b.message, 1500), lang: clipS(b.lang, 5), tried: (Array.isArray(b.tried) ? b.tried : []).slice(0, 5).map(x => clipS(x, 10)), at: new Date().toISOString() };
+  if (!entry.brand || !entry.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry.email)) return json(400, { error: 'brand, name and email are required' });
+  const kv = env.DATA;
+  if (!kv) return json(503, { error: 'storage not set up' });
+  await kv.put(`leads/${entry.at}-${Math.random().toString(36).slice(2, 8)}`, JSON.stringify(entry), { expirationTtl: 365 * 24 * 3600, metadata: { b: entry.brand.slice(0, 60), e: entry.email.slice(0, 80) } });
+  return json(200, { ok: true });
+}
+
 // The outfit engine as a service (engine.js): a store's catalog and today's
 // conditions in, weather-safe outfits from that catalog out. With "stylist": true
 // the AI stylist also picks the best one and writes a short note for the customer.
@@ -501,7 +519,7 @@ const AI_HOURLY_LIMIT = 120;
 const ERROR_HOURLY_LIMIT = 20;
 const HOUR = 3600 * 1000;
 const SIGNAL_HOURLY_LIMIT = 200;
-const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map() };
+const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map(), lead: new Map() };
 const KEEP_SECONDS = 90 * 24 * 3600;
 async function keep(env, prefix, entry, metadata) {
   const kv = env.DATA || env.ERRORS;
@@ -615,7 +633,9 @@ async function stats(request, env, ip) {
   const errors = (await listAll(kv, 'errors/')).slice(-200);
   const downs = signals.filter(x => x.t === 'rate' && x.r === 'down').slice(-25);
   const examples = (await Promise.all(downs.map(x => kv.get(x.key, 'json').catch(() => null)))).filter(Boolean);
-  return json(200, { signals, errors, examples });
+  const leadKeys = (await listAll(kv, 'leads/')).slice(-50);
+  const leads = (await Promise.all(leadKeys.map(x => kv.get(x.key, 'json').catch(() => null)))).filter(Boolean);
+  return json(200, { signals, errors, examples, leads });
 }
 
 export async function onRequestPost({ request, env, params }) {
@@ -626,6 +646,7 @@ export async function onRequestPost({ request, env, params }) {
   if (route === 'stats') return stats(request, env, ip);
   if (route === 'engine') return engine(request, env, ip);
   if (route === 'worn') return worn(request, env, ip);
+  if (route === 'lead') return lead(request, env, ip);
   if (!['analyze-photo', 'style-tip', 'adjust-outfit', 'stylist', 'judge'].includes(route)) return json(404, { error: 'not found' });
   const body = await request.json().catch(() => ({}));
   // Quality tests with the owner's key aren't counted against the hourly limit.

@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Örnek Butik · Kombin Demosu</title>
+<title>SkyStyle · Live AI stylist for fashion stores</title>
+<meta name="description" content="SkyStyle builds complete outfits live from a store's stock, around the piece a shopper likes, the moment they like it.">
 <link rel="icon" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,107 +13,184 @@
 <style>
   :root {
     --bg: #faf9f7; --paper: #ffffff; --ink: #191919; --muted: #77736c; --faint: #a7a29a; --line: #e7e3dc; --sand: #f2efe9;
-    --accent: #8a6a48; --serif: 'Cormorant Garamond', 'Times New Roman', serif; --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --accent: #8a6a48; --live: #2f7d4f; --dark: #141414;
+    --serif: 'Cormorant Garamond', 'Times New Roman', serif; --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.6 var(--sans); letter-spacing: .01em; }
   button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { font: inherit; color: inherit; }
   img { display: block; max-width: 100%; }
+  a { color: inherit; }
   .caps { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; }
   .muted { color: var(--muted); }
   .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+  .serif { font-family: var(--serif); font-weight: 500; }
+  h2.big { font-family: var(--serif); font-weight: 500; font-size: 44px; line-height: 1.08; margin: 10px 0 12px; max-width: 22ch; }
+  .lead { font-size: 16px; color: var(--muted); max-width: 62ch; margin: 0; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 26px; background: var(--ink); color: #fff; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; text-decoration: none; }
+  .btn.full { width: 100%; }
+  .btn.line { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
+  .btn.small { height: 38px; padding: 0 16px; font-size: 11px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 0 rgba(47, 125, 79, .5); animation: pulse 2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(47, 125, 79, .45); } 70% { box-shadow: 0 0 0 8px rgba(47, 125, 79, 0); } 100% { box-shadow: 0 0 0 0 rgba(47, 125, 79, 0); } }
 
-  .demo-bar { background: var(--sand); color: var(--muted); text-align: center; padding: 8px 16px; font-size: 12px; }
-  .demo-bar b { color: var(--ink); font-weight: 600; }
-  header { background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
-  .nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 64px; }
+  /* Site header */
+  .site-head { position: sticky; top: 0; z-index: 30; background: rgba(250, 249, 247, .94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .site-nav { display: flex; align-items: center; gap: 28px; height: 64px; }
+  .brand { font-family: var(--serif); font-size: 26px; font-weight: 600; letter-spacing: .02em; text-decoration: none; }
+  .site-nav nav { display: flex; gap: 24px; margin-left: auto; }
+  .site-nav nav a { text-decoration: none; color: var(--muted); font-size: 13px; }
+  .site-nav nav a:hover { color: var(--ink); }
+  .lang { display: flex; border: 1px solid var(--line); }
+  .lang button { padding: 4px 9px; font-size: 11px; letter-spacing: .1em; color: var(--muted); }
+  .lang button.on { background: var(--ink); color: #fff; }
+
+  /* Hero */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 56px; align-items: center; padding: 64px 0 72px; }
+  .hero h1 { font-family: var(--serif); font-weight: 500; font-size: 62px; line-height: 1.02; margin: 14px 0 20px; letter-spacing: -.005em; }
+  .hero .lead { font-size: 17px; }
+  .hero .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin: 30px 0 22px; }
+  .proof-line { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+  .proof-line b { color: var(--ink); font-weight: 600; }
+  .hero-art { position: relative; }
+  .hero-art .ph { aspect-ratio: 4 / 5; background: var(--sand); overflow: hidden; }
+  .hero-art .ph img { width: 100%; height: 100%; object-fit: cover; }
+  .float { position: absolute; background: var(--paper); box-shadow: 0 12px 40px rgba(0, 0, 0, .10); padding: 12px 14px; font-size: 12px; }
+  .float.f1 { left: -28px; top: 34px; display: flex; gap: 10px; align-items: center; }
+  .float.f1 img { width: 44px; height: 55px; object-fit: cover; background: var(--sand); }
+  .float.f2 { right: -20px; bottom: 40px; max-width: 230px; }
+  .float .k { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .float .v { font-size: 14px; font-weight: 600; }
+  .heart { color: #c0392b; }
+
+  /* Why section */
+  .why { border-top: 1px solid var(--line); padding: 72px 0; }
+  .why-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin-top: 40px; }
+  .why-grid .n { font-family: var(--serif); font-size: 30px; color: var(--accent); }
+  .why-grid h3 { font-size: 16px; font-weight: 600; margin: 6px 0 8px; }
+  .why-grid p { color: var(--muted); margin: 0; }
+
+  /* Demo section */
+  .demo { background: var(--dark); color: #f3f1ec; padding: 72px 0 40px; }
+  .demo .lead { color: #b9b4aa; }
+  .demo h2.big { color: #fff; }
+  .tasks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 32px; }
+  .task { border: 1px solid #3a3835; padding: 14px; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: #d8d4cc; }
+  .task .box { flex: 0 0 18px; height: 18px; border: 1px solid #6b675f; display: grid; place-items: center; font-size: 12px; margin-top: 1px; }
+  .task.done { border-color: var(--live); color: #fff; }
+  .task.done .box { background: var(--live); border-color: var(--live); color: #fff; }
+  .tasks-count { margin-top: 14px; font-size: 13px; color: #b9b4aa; }
+  .frame { margin-top: 32px; background: var(--bg); color: var(--ink); border-radius: 10px; overflow: hidden; box-shadow: 0 30px 80px rgba(0, 0, 0, .35); }
+  .frame-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #ecE9e3; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .frame-bar i { width: 10px; height: 10px; border-radius: 50%; background: #d4cfc6; display: inline-block; }
+  .frame-bar span { margin-left: 8px; }
+
+  /* The example store inside the frame */
+  .store-head { border-bottom: 1px solid var(--line); position: sticky; top: 64px; z-index: 20; background: var(--bg); }
+  .nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 60px; }
   .nav .left { display: flex; gap: 22px; }
   .nav .left button { padding: 4px 0; border-bottom: 1px solid transparent; }
   .nav .left button.on { border-bottom-color: var(--ink); }
-  .logo { font-family: var(--serif); font-size: 26px; letter-spacing: .32em; font-weight: 500; text-align: center; padding-left: .32em; }
-  .nav .right { justify-self: end; }
+  .logo { font-family: var(--serif); font-size: 24px; letter-spacing: .32em; font-weight: 500; text-align: center; padding-left: .32em; }
+  .nav .right { justify-self: end; display: flex; gap: 18px; }
 
-  .pdp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 56px; padding: 36px 0 64px; }
-  .shot { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; }
+  .pdp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 56px; padding: 36px 0 56px; }
+  .shot { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; position: relative; }
   .shot img, .shot svg { width: 100%; height: 100%; object-fit: cover; }
-  .shot svg { padding: 14%; }
-  .details { padding-top: 12px; position: sticky; top: 96px; align-self: start; }
+  .details { padding-top: 12px; position: sticky; top: 150px; align-self: start; }
   .details h1 { font-family: var(--serif); font-weight: 500; font-size: 38px; line-height: 1.1; margin: 10px 0 12px; }
   .details .price { font-size: 16px; }
   .details .desc { color: var(--muted); margin: 20px 0 24px; max-width: 46ch; }
-  .sizes { display: flex; gap: 8px; margin: 10px 0 24px; }
-  .sizes button { width: 46px; height: 40px; border: 1px solid var(--line); font-size: 13px; }
+  .sizes { display: flex; gap: 8px; margin: 10px 0 24px; flex-wrap: wrap; }
+  .sizes button { min-width: 46px; height: 40px; padding: 0 8px; border: 1px solid var(--line); font-size: 13px; }
   .sizes button.on { border-color: var(--ink); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 28px; background: var(--ink); color: #fff; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
-  .btn.full { width: 100%; }
-  .btn.line { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
+  .buy { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .like-btn { width: 48px; height: 48px; border: 1px solid var(--ink); font-size: 20px; line-height: 1; }
+  .like-btn.on { color: #c0392b; }
   .meta { margin-top: 22px; border-top: 1px solid var(--line); }
   .meta div { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
   .meta b { color: var(--ink); font-weight: 500; }
 
-  .looks { border-top: 1px solid var(--line); padding: 56px 0 24px; }
-  .looks-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; }
-  .looks h2 { font-family: var(--serif); font-weight: 500; font-size: 34px; line-height: 1.1; margin: 8px 0 6px; }
-  .wx { font-size: 13px; color: var(--muted); }
+  .looks, .picks { border-top: 1px solid var(--line); padding: 48px 0 24px; }
+  .picks { background: #fbf8f3; }
+  .looks h2, .picks h2, .collection h2, .owner h2 { font-family: var(--serif); font-weight: 500; font-size: 32px; line-height: 1.1; margin: 8px 0 6px; }
   .tabs { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
   .tabs button { padding: 6px 0; color: var(--muted); border-bottom: 1px solid transparent; font-size: 13px; }
   .tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
-  .controls { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: baseline; margin-top: 26px; }
-  .notice { margin-top: 26px; padding: 14px 18px; background: var(--sand); color: #6b5232; font-size: 13px; }
+  .controls { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: baseline; margin-top: 22px; }
+  .notice { margin-top: 22px; padding: 14px 18px; background: var(--sand); color: #6b5232; font-size: 13px; }
 
-  .look { margin-top: 34px; padding-top: 28px; border-top: 1px solid var(--line); }
-  .look-top { display: flex; justify-content: space-between; gap: 18px; align-items: baseline; flex-wrap: wrap; margin-bottom: 16px; }
+  .trace { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; background: #eef5f0; border: 1px solid #cfe3d6; font-size: 13px; color: #24543a; }
+  .trace b { font-weight: 600; }
+  .trace .sp { flex: 1; }
+  .trace button { text-decoration: underline; font-size: 12px; color: #24543a; }
+  .trace.flash { animation: flash .9s ease; }
+  @keyframes flash { 0% { background: #c9ecd5; } 100% { background: #eef5f0; } }
+  .apicall { margin-top: 8px; background: #1b1b1b; color: #d7f0dd; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 14px 16px; overflow-x: auto; white-space: pre; max-height: 360px; }
+
+  .look { margin-top: 30px; padding-top: 26px; border-top: 1px solid var(--line); }
+  .look.fresh { animation: fresh .7s ease; }
+  @keyframes fresh { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .look-top { display: flex; justify-content: space-between; gap: 18px; align-items: baseline; flex-wrap: wrap; margin-bottom: 14px; }
   .look-title { font-family: var(--serif); font-size: 24px; }
   .pick-tag { color: var(--accent); margin-left: 10px; }
   .note { font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.45; max-width: 64ch; margin: 0 0 18px; color: #3a3631; }
   .strip { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 12px; }
   .tile .img { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; position: relative; }
   .tile .img img, .tile .img svg { width: 100%; height: 100%; object-fit: cover; }
-  .tile .img svg { padding: 16%; }
-  .tile.this .img::after { content: 'Bu ürün'; position: absolute; left: 8px; top: 8px; background: var(--paper); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; padding: 3px 7px; }
+  .tile .img[data-badge]::after { content: attr(data-badge); position: absolute; left: 8px; top: 8px; background: var(--paper); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; padding: 3px 7px; }
+  .tile.incart .img[data-badge]::after { background: var(--ink); color: #fff; }
+  .tile .so { position: absolute; right: 6px; bottom: 6px; background: rgba(255, 255, 255, .92); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 4px 7px; opacity: 0; transition: opacity .2s; }
+  .tile:hover .so, .tile .so:focus { opacity: 1; }
+  @media (hover: none) { .tile .so { opacity: 1; } }
   .tile .n { margin-top: 8px; font-size: 13px; line-height: 1.35; }
   .tile .p { color: var(--muted); font-size: 13px; }
-  .look-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 18px; flex-wrap: wrap; }
+  .look-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
   .look-foot .sum { font-size: 15px; }
-
-  .cartlooks { border-top: 1px solid var(--line); padding: 48px 0 24px; background: #fbf8f3; }
-  .cartlooks h2 { font-family: var(--serif); font-weight: 500; font-size: 34px; line-height: 1.1; margin: 8px 0 6px; }
-  .cart-items { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-  .cart-item { display: flex; gap: 10px; align-items: center; background: var(--paper); border: 1px solid var(--line); padding: 6px 10px 6px 6px; }
-  .cart-item img { width: 40px; height: 50px; object-fit: cover; background: var(--sand); }
-  .cart-item button { color: var(--muted); font-size: 12px; text-decoration: underline; }
-  .tile.incart .img::after { content: 'Sepette'; position: absolute; left: 8px; top: 8px; background: var(--ink); color: #fff; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; padding: 3px 7px; }
+  .look-foot .acts { display: flex; gap: 8px; flex-wrap: wrap; }
   .worn { margin-top: 16px; }
   .worn img { width: min(420px, 100%); aspect-ratio: 3 / 4; object-fit: cover; background: var(--sand); }
   .worn .wait { padding: 14px 16px; background: var(--sand); color: var(--muted); font-size: 13px; max-width: 420px; }
-  .studio { border-top: 1px solid var(--line); padding: 56px 0; background: var(--paper); }
-  .studio h2 { font-family: var(--serif); font-weight: 500; font-size: 34px; line-height: 1.1; margin: 8px 0 6px; }
-  .studio-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }
-  .sl .ph { background: var(--sand); aspect-ratio: 3 / 4; overflow: hidden; position: relative; }
-  .sl .ph img { width: 100%; height: 100%; object-fit: cover; }
-  .sl .badge { position: absolute; left: 10px; top: 10px; background: var(--paper); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; padding: 4px 8px; }
-  .sl h3 { font-family: var(--serif); font-weight: 500; font-size: 22px; margin: 14px 0 4px; }
-  .sl .mini { display: flex; gap: 6px; margin: 10px 0; }
-  .sl .mini img { width: 44px; height: 55px; object-fit: cover; background: var(--sand); }
-  .sl .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 12px; }
-  .sl .btn { height: 42px; padding: 0 18px; }
-  .collection { border-top: 1px solid var(--line); padding: 56px 0; }
-  .collection h2 { font-family: var(--serif); font-weight: 500; font-size: 30px; margin: 6px 0 22px; }
-  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 16px; }
-  .prod { text-align: left; }
-  .prod .img { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .chip { display: flex; gap: 10px; align-items: center; background: var(--paper); border: 1px solid var(--line); padding: 6px 10px 6px 6px; font-size: 13px; }
+  .chip img { width: 40px; height: 50px; object-fit: cover; background: var(--sand); }
+  .chip button { color: var(--muted); font-size: 12px; text-decoration: underline; }
+
+  .collection { border-top: 1px solid var(--line); padding: 48px 0; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 16px; margin-top: 22px; }
+  .prod { position: relative; }
+  .prod .open { text-align: left; width: 100%; }
+  .prod .img { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; position: relative; }
   .prod .img img, .prod .img svg { width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
-  .prod .img svg { padding: 16%; }
   .prod:hover .img img { transform: scale(1.03); }
   .prod.on .img { outline: 1px solid var(--ink); outline-offset: 4px; }
   .prod .n { margin-top: 10px; font-size: 13px; }
   .prod .p { color: var(--muted); font-size: 13px; }
+  .prod .like { position: absolute; right: 8px; top: 8px; width: 34px; height: 34px; border-radius: 50%; background: rgba(255, 255, 255, .92); font-size: 17px; line-height: 1; z-index: 2; }
+  .prod .like.on { color: #c0392b; }
+  .prod.sold .img img { filter: grayscale(1); opacity: .45; }
+  .prod .sold-tag { position: absolute; inset: auto 8px 8px 8px; background: var(--paper); padding: 6px 8px; font-size: 11px; display: flex; justify-content: space-between; align-items: center; z-index: 2; }
+  .prod .sold-tag button { text-decoration: underline; font-size: 11px; }
+  .prod .new-tag { position: absolute; left: 8px; top: 8px; background: var(--live); color: #fff; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; padding: 3px 7px; z-index: 2; }
+  .add-new { border: 1px dashed #bdb7ad; aspect-ratio: 4 / 5; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 16px; background: var(--paper); }
+  .add-new .plus { font-family: var(--serif); font-size: 46px; line-height: 1; }
+  .add-new b { font-weight: 600; }
+  .newpanel { margin-top: 22px; padding: 22px; background: var(--paper); border: 1px solid var(--line); display: grid; grid-template-columns: 200px 1fr; gap: 24px; }
+  .newpanel .pv { aspect-ratio: 4 / 5; background: var(--sand); overflow: hidden; display: grid; place-items: center; color: var(--faint); font-size: 12px; text-align: center; padding: 10px; }
+  .newpanel .pv img { width: 100%; height: 100%; object-fit: cover; }
+  .newpanel h3 { font-family: var(--serif); font-weight: 500; font-size: 26px; margin: 0 0 6px; }
+  .newpanel .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 12px; }
+  .fields label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  .fields input, .fields select { height: 40px; border: 1px solid var(--line); background: var(--paper); padding: 0 10px; color: var(--ink); font-size: 14px; }
+  .fields .wide { grid-column: 1 / -1; }
 
-  .owner { background: var(--sand); padding: 48px 0 56px; }
-  .owner h2 { font-family: var(--serif); font-weight: 500; font-size: 30px; margin: 6px 0 4px; }
-  .owner .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 26px; }
+  .owner { background: var(--sand); padding: 44px 0 52px; }
+  .owner .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 24px; }
   .owner h3 { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; margin: 0 0 10px; }
   .owner ul { margin: 0; padding: 0; list-style: none; }
   .owner li { padding: 10px 0; border-bottom: 1px solid #e1dcd3; }
@@ -120,251 +198,700 @@
   .owner .mini .img { background: var(--paper); aspect-ratio: 4 / 5; overflow: hidden; }
   .owner .mini img, .owner .mini svg { width: 100%; height: 100%; object-fit: cover; }
   .owner .mini .n { font-size: 12px; margin-top: 6px; }
-  footer { text-align: center; color: var(--faint); font-size: 12px; padding: 28px 16px 40px; }
+  .demo-foot { text-align: center; color: #8d887f; font-size: 12px; padding-top: 22px; }
 
-  @media (max-width: 900px) {
+  /* How, API, pilot, FAQ */
+  .how { padding: 80px 0; }
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; margin-top: 40px; }
+  .steps .n { font-family: var(--serif); font-size: 54px; line-height: 1; color: var(--accent); }
+  .steps h3 { font-size: 17px; font-weight: 600; margin: 12px 0 8px; }
+  .steps p { color: var(--muted); margin: 0; }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: 56px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .facts div { padding: 22px 18px; border-right: 1px solid var(--line); }
+  .facts div:last-child { border-right: 0; }
+  .facts b { display: block; font-family: var(--serif); font-size: 34px; font-weight: 500; line-height: 1.1; }
+  .facts span { color: var(--muted); font-size: 13px; }
+  .api { background: var(--paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 80px 0; }
+  .api-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 48px; align-items: start; }
+  .code { background: #1b1b1b; color: #e8e6e1; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 22px 24px; overflow-x: auto; white-space: pre; }
+  .code .c { color: #8a8780; }
+  .code .s { color: #b8dcbf; }
+  .api ul { padding-left: 18px; color: var(--muted); }
+  .api li { margin: 6px 0; }
+  .pilot { padding: 80px 0; }
+  .pilot-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 56px; }
+  .form { display: grid; gap: 12px; }
+  .form label { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
+  .form input, .form textarea { border: 1px solid var(--line); background: var(--paper); padding: 12px; font-size: 15px; color: var(--ink); }
+  .form textarea { min-height: 96px; resize: vertical; }
+  .form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .form .msg { font-size: 14px; }
+  .form .msg.ok { color: var(--live); }
+  .form .msg.err { color: #a33; }
+  .faq { border-top: 1px solid var(--line); padding: 72px 0; }
+  .faq details { border-bottom: 1px solid var(--line); padding: 16px 0; max-width: 820px; }
+  .faq summary { cursor: pointer; font-size: 16px; font-weight: 500; }
+  .faq details p { color: var(--muted); margin: 10px 0 0; max-width: 70ch; }
+  .site-foot { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--faint); font-size: 12px; }
+  .site-foot .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); background: var(--dark); color: #fff; padding: 12px 18px; font-size: 13px; opacity: 0; transition: opacity .25s, transform .25s; z-index: 50; max-width: calc(100% - 32px); display: flex; gap: 10px; align-items: center; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 1000px) {
+    .site-nav nav { display: none; }
+    .lang { margin-left: auto; }
+    .hero { grid-template-columns: 1fr; gap: 40px; padding-top: 40px; }
+    .hero h1 { font-size: 46px; }
+    .float.f1 { left: 10px; }
+    .float.f2 { right: 10px; }
+    .why-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tasks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pdp { grid-template-columns: 1fr; gap: 24px; padding-top: 0; }
     .wrap.pdp-wrap { padding: 0; }
     .details { position: static; padding: 0 24px; }
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .studio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .owner .cols { grid-template-columns: 1fr; }
+    .owner .cols, .steps, .api-grid, .pilot-grid { grid-template-columns: 1fr; }
+    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .facts div:nth-child(2) { border-right: 0; }
+    .facts div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    .newpanel { grid-template-columns: 1fr; }
+    .newpanel .pv { max-width: 200px; }
   }
-  @media (max-width: 520px) {
+  @media (max-width: 560px) {
     .wrap { padding: 0 16px; }
+    .site-nav { gap: 12px; }
+    .site-nav .btn { display: none; }
+    .hero h1 { font-size: 38px; }
+    h2.big { font-size: 34px; }
+    .why-grid, .tasks { grid-template-columns: 1fr; }
+    .frame { border-radius: 0; margin-left: -16px; margin-right: -16px; }
     .details { padding: 0 16px; }
-    .logo { font-size: 20px; letter-spacing: .26em; }
+    .logo { font-size: 18px; letter-spacing: .26em; }
     .nav .left { gap: 14px; }
+    .nav .right { gap: 12px; font-size: 13px; }
     .details h1 { font-size: 30px; }
-    .looks h2 { font-size: 28px; }
+    .looks h2, .picks h2 { font-size: 28px; }
     .controls { grid-template-columns: 1fr; gap: 2px; }
     .controls .caps { margin-top: 10px; }
     .note { font-size: 17px; }
     .strip { gap: 8px; }
-    .studio-grid { grid-template-columns: 1fr; }
+    .fields, .form .two { grid-template-columns: 1fr; }
+    .float.f2 { display: none; }
   }
 </style>
 </head>
 <body>
-<div class="demo-bar"><b>Demo</b> · Uydurma bir butik. Kombinleri SkyStyle kombin motoru, stoktaki ürünlerden bugünün havasına göre kuruyor. Ürün görselleri yapay zekâyla üretildi.</div>
-<header>
-  <div class="wrap nav">
-    <div class="left" id="store-seg"><button data-store="womens">Kadın</button><button data-store="mens">Erkek</button></div>
-    <div class="logo">ÖRNEK</div>
-    <button class="right" id="cart">Sepet (0)</button>
+<header class="site-head">
+  <div class="wrap site-nav">
+    <a class="brand" href="#top">SkyStyle</a>
+    <nav>
+      <a href="#demo" data-t="navDemo"></a>
+      <a href="#how" data-t="navHow"></a>
+      <a href="#api" data-t="navApi"></a>
+      <a href="#faq" data-t="navFaq"></a>
+    </nav>
+    <div class="lang" id="lang"><button data-lang="en">EN</button><button data-lang="tr">TR</button></div>
+    <a class="btn small" href="#pilot" data-t="navPilot"></a>
   </div>
 </header>
 
-<main>
-  <div class="wrap pdp-wrap">
-    <div class="pdp">
-      <div class="shot" id="photo"></div>
-      <div class="details">
-        <div class="caps muted" id="crumb"></div>
-        <h1 id="pname"></h1>
-        <div class="price" id="pprice"></div>
-        <p class="desc" id="pdesc"></p>
-        <div class="caps">Beden</div>
-        <div class="sizes" id="sizes"></div>
-        <button class="btn full" id="add-one">Sepete ekle</button>
-        <div class="meta">
-          <div><span>Renk</span><b id="pcolor"></b></div>
-          <div><span>Kargo</span><b>2-4 iş günü</b></div>
+<main id="top">
+  <section class="wrap hero">
+    <div>
+      <div class="caps muted" data-t="heroEyebrow"></div>
+      <h1 data-t="heroTitle"></h1>
+      <p class="lead" data-t="heroLead"></p>
+      <div class="ctas"><a class="btn" href="#demo" data-t="heroTry"></a><a class="btn line" href="#pilot" data-t="heroPilot"></a></div>
+      <div class="proof-line"><span class="dot"></span><span id="proof"></span></div>
+    </div>
+    <div class="hero-art">
+      <div class="ph"><img src="/demo_looks/w_date.jpg" alt="" id="hero-img"></div>
+      <div class="float f1"><img src="/demo_img/wb40.jpg" alt=""><div><div class="k"><span class="heart">♥</span> <span data-t="heroLiked"></span></div><div class="v" data-t="heroLikedItem"></div></div></div>
+      <div class="float f2"><div class="k" data-t="heroBuiltK"></div><div class="v" id="hero-built"></div></div>
+    </div>
+  </section>
+
+  <section class="why">
+    <div class="wrap">
+      <div class="caps muted" data-t="whyEyebrow"></div>
+      <h2 class="big" data-t="whyTitle"></h2>
+      <div class="why-grid">
+        <div><div class="n">01</div><h3 data-t="why1h"></h3><p data-t="why1p"></p></div>
+        <div><div class="n">02</div><h3 data-t="why2h"></h3><p data-t="why2p"></p></div>
+        <div><div class="n">03</div><h3 data-t="why3h"></h3><p data-t="why3p"></p></div>
+        <div><div class="n">04</div><h3 data-t="why4h"></h3><p data-t="why4p"></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="demo" id="demo">
+    <div class="wrap">
+      <div class="caps" style="color:#b9b4aa"><span class="dot"></span>&nbsp; <span data-t="demoEyebrow"></span></div>
+      <h2 class="big" data-t="demoTitle"></h2>
+      <p class="lead" data-t="demoLead"></p>
+      <div class="tasks" id="tasks"></div>
+      <div class="tasks-count" id="tasks-count"></div>
+
+      <div class="frame">
+        <div class="frame-bar"><i></i><i></i><i></i><span data-t="frameNote"></span></div>
+        <div class="store-head">
+          <div class="wrap nav">
+            <div class="left" id="store-seg"><button data-store="womens" data-t="women"></button><button data-store="mens" data-t="men"></button></div>
+            <div class="logo" data-t="storeName"></div>
+            <div class="right"><button id="liked-btn"></button><button id="cart"></button></div>
+          </div>
         </div>
-      </div>
-    </div>
-  </div>
 
-  <section class="cartlooks" id="cartlooks-sec" hidden>
-    <div class="wrap" id="cartlooks"></div>
-  </section>
-
-  <section class="looks">
-    <div class="wrap">
-      <div class="looks-head">
-        <div>
-          <div class="caps muted">Stilistten</div>
-          <h2>Bugün bununla nasıl giyilir</h2>
-          <div class="wx" id="wxline">Hava yükleniyor...</div>
+        <div class="wrap pdp-wrap">
+          <div class="pdp">
+            <div class="shot" id="photo"></div>
+            <div class="details">
+              <div class="caps muted" id="crumb"></div>
+              <h1 id="pname"></h1>
+              <div class="price" id="pprice"></div>
+              <p class="desc" id="pdesc"></p>
+              <div class="caps" data-t="size"></div>
+              <div class="sizes" id="sizes"></div>
+              <div class="buy"><button class="btn full" id="add-one" data-t="addToBag"></button><button class="like-btn" id="like-one" aria-label="Like">♡</button></div>
+              <div class="meta">
+                <div><span data-t="colour"></span><b id="pcolor"></b></div>
+                <div><span data-t="shipping"></span><b data-t="shipDays"></b></div>
+              </div>
+            </div>
+          </div>
         </div>
+
+        <section class="picks" id="picks-sec" hidden><div class="wrap" id="picks"></div></section>
+
+        <section class="looks" id="looks-sec">
+          <div class="wrap">
+            <div class="caps muted" data-t="looksEyebrow"></div>
+            <h2 data-t="looksTitle"></h2>
+            <div class="controls">
+              <div class="caps muted" data-t="season"></div><div class="tabs" id="wx"></div>
+              <div class="caps muted" data-t="occasion"></div><div class="tabs" id="plans"></div>
+            </div>
+            <div id="trace"></div>
+            <div id="warn"></div>
+            <div id="outfits"></div>
+            <div style="margin-top:26px"><button class="btn line" id="shuffle" data-t="another"></button></div>
+          </div>
+        </section>
+
+        <section class="collection" id="collection">
+          <div class="wrap">
+            <div class="caps muted" data-t="collEyebrow"></div>
+            <h2 data-t="collTitle"></h2>
+            <div id="newpanel"></div>
+            <div class="grid" id="grid"></div>
+          </div>
+        </section>
+
+        <section class="owner"><div class="wrap" id="panel"></div></section>
       </div>
-      <div class="controls">
-        <div class="caps muted">Hava</div><div class="tabs" id="wx"></div>
-        <div class="caps muted">Plan</div><div class="tabs" id="plans"></div>
+      <div class="demo-foot" data-t="demoFoot"></div>
+    </div>
+  </section>
+
+  <section class="how" id="how">
+    <div class="wrap">
+      <div class="caps muted" data-t="howEyebrow"></div>
+      <h2 class="big" data-t="howTitle"></h2>
+      <div class="steps">
+        <div><div class="n">1</div><h3 data-t="how1h"></h3><p data-t="how1p"></p></div>
+        <div><div class="n">2</div><h3 data-t="how2h"></h3><p data-t="how2p"></p></div>
+        <div><div class="n">3</div><h3 data-t="how3h"></h3><p data-t="how3p"></p></div>
       </div>
-      <div id="warn"></div>
-      <div id="outfits"></div>
+      <div class="facts">
+        <div><b id="fact-ms">&lt; 50 ms</b><span data-t="fact1"></span></div>
+        <div><b>0</b><span data-t="fact2"></span></div>
+        <div><b>13</b><span data-t="fact3"></span></div>
+        <div><b>1</b><span data-t="fact4"></span></div>
+      </div>
     </div>
   </section>
 
-  <section class="studio">
+  <section class="api" id="api">
+    <div class="wrap api-grid">
+      <div>
+        <div class="caps muted" data-t="apiEyebrow"></div>
+        <h2 class="big" data-t="apiTitle"></h2>
+        <p class="lead" data-t="apiLead"></p>
+        <ul><li data-t="api1"></li><li data-t="api2"></li><li data-t="api3"></li></ul>
+      </div>
+      <div class="code" id="code"></div>
+    </div>
+  </section>
+
+  <section class="pilot" id="pilot">
+    <div class="wrap pilot-grid">
+      <div>
+        <div class="caps muted" data-t="pilotEyebrow"></div>
+        <h2 class="big" data-t="pilotTitle"></h2>
+        <p class="lead" data-t="pilotLead"></p>
+      </div>
+      <form class="form" id="lead-form" novalidate>
+        <div class="two">
+          <label><span data-t="fBrand"></span><input name="brand" required maxlength="120" autocomplete="organization"></label>
+          <label><span data-t="fName"></span><input name="name" required maxlength="120" autocomplete="name"></label>
+        </div>
+        <div class="two">
+          <label><span data-t="fEmail"></span><input name="email" type="email" required maxlength="200" autocomplete="email"></label>
+          <label><span data-t="fSite"></span><input name="site" maxlength="200" autocomplete="url"></label>
+        </div>
+        <label><span data-t="fMsg"></span><textarea name="message" maxlength="1500" data-tp="fMsgPh"></textarea></label>
+        <label class="hp" aria-hidden="true">Company URL<input name="company_url" tabindex="-1" autocomplete="off"></label>
+        <div><button class="btn" type="submit" data-t="fSend"></button></div>
+        <div class="muted" style="font-size:12px" data-t="fPrivacy"></div>
+        <div class="msg" id="lead-msg" role="status"></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="faq" id="faq">
     <div class="wrap">
-      <div class="caps muted">Görünüm stüdyosu</div>
-      <h2>Model üzerinde görünümler</h2>
-      <div class="muted">Stilistin seçtiği görünümler, mağazanın kendi ürün fotoğraflarından yapay zekâyla bir modelin üzerine giydirildi.</div>
-      <div class="studio-grid" id="studio"></div>
+      <div class="caps muted" data-t="faqEyebrow"></div>
+      <h2 class="big" data-t="faqTitle"></h2>
+      <details><summary data-t="q1"></summary><p data-t="a1"></p></details>
+      <details><summary data-t="q2"></summary><p data-t="a2"></p></details>
+      <details><summary data-t="q3"></summary><p data-t="a3"></p></details>
+      <details><summary data-t="q4"></summary><p data-t="a4"></p></details>
+      <details><summary data-t="q5"></summary><p data-t="a5"></p></details>
     </div>
   </section>
-
-  <section class="collection">
-    <div class="wrap">
-      <div class="caps muted">Koleksiyon</div>
-      <h2>Mağazadaki ürünler</h2>
-      <div class="grid" id="grid"></div>
-    </div>
-  </section>
-
-  <section class="owner"><div class="wrap" id="panel"></div></section>
 </main>
-<footer>Örnek Butik · SkyStyle kombin motoru ile · demo</footer>
+<footer class="site-foot"><div class="wrap"><span>SkyStyle</span><span data-t="footer"></span></div></footer>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" accept="image/*" id="file" hidden>
 
 <script type="module">
 import { buildOutfits, stylistCandidates } from '/engine.js';
 import { STORES } from '/eval_data.js';
 import { garmentArt, itemLook } from '/visuals.js';
 import { colorName } from '/colors.js';
-import { fetchForecast, skyKind } from '/weather.js';
 import { NAME_TR } from '/demo_names.js';
 
-const SLOT = { ust: 'top', ustune: 'mid', dis: 'outer', alt: 'bottom', ayak: 'shoes', yanina: 'accessory' };
-const SLOT_TR = { top: 'Üst', mid: 'Ara katman', outer: 'Dış giyim', bottom: 'Alt', shoes: 'Ayakkabı', accessory: 'Aksesuar' };
-// Made-up prices (TL) by kind of piece, a little different per item.
-const BASE_PRICE = { top: 890, mid: 1290, outer: 2890, bottom: 1190, shoes: 1990, accessory: 590 };
-const price = it => Math.round((BASE_PRICE[SLOT[it.category]] * (0.8 + (parseInt(it.id.replace(/\D/g, ''), 10) % 7) * 0.08)) / 10) * 10 - 10;
-const tl = n => n.toLocaleString('tr-TR') + ' TL';
-// Product names in Turkish for the shop window (the catalog itself is in English).
-// Product names in Turkish come from demo_names.js.
-const nameOf = it => NAME_TR[it.id] || it.name;
-const GAP_TR = {
-  add_layer: 'Üst ince kalıyor ve üstüne giyilecek sıcak bir ara katman yok.',
-  add_coat: 'Bugünkü soğuk için yeterince sıcak bir mont ya da kaban yok.',
-  add_mid: 'Montun altına giyilecek sıcak bir ara katman (hırka, kazak) eksik.',
-  thin_top: 'Bu soğuk için kalın bir üst eksik.',
-  thin_bottom: 'Bu hava için kalın bir alt eksik.',
-  no_bottom: 'Bugünkü havaya uygun bir alt yok.',
-  no_shoe: 'Bugünkü havaya uygun ayakkabı yok.',
-  thin_shoe: 'Soğuk için kalın, kapalı ayakkabı ya da bot eksik.',
-  open_shoe: 'Soğukta açık ayakkabı öneriliyor, kapalı ayakkabı ya da bot eksik.',
-  too_warm: 'Bugün için fazla kalın kalan parçalar var, daha ince alternatif eksik.',
-  wet_shoe: 'Yağmura dayanıklı ayakkabı ya da bot eksik.',
-  wind: 'Rüzgârı kesen bir dış giyim eksik.',
-  umbrella: 'Yağmur var ama stokta şemsiye yok.',
-  cold_acc: 'Dondurucu soğuk için bere, atkı ya da eldiven eksik.',
+// ---------- Words (English and Turkish) ----------
+const T = {
+  en: {
+    navDemo: 'Live demo', navHow: 'How it works', navApi: 'For developers', navFaq: 'FAQ', navPilot: 'Free pilot',
+    heroEyebrow: 'AI stylist for fashion stores',
+    heroTitle: 'Every piece a shopper loves, styled live from your stock.',
+    heroLead: "SkyStyle isn't a lookbook. The moment someone likes a product, puts it in the bag or a new piece arrives, it builds complete outfits around it from what you have in stock right now. In milliseconds, on every product page.",
+    heroTry: 'Try the live demo', heroPilot: 'Get a free pilot',
+    proof: 'Just now, in your browser: <b>{n} looks</b> built in <b>{ms} ms</b>, from {items} pieces in stock.',
+    heroLiked: 'Liked', heroLikedItem: 'Leopard wide-leg trousers', heroBuiltK: 'Built around it',
+    heroBuilt: 'A full look from stock in {ms} ms, then shown on a model',
+    whyEyebrow: 'Why it is different', whyTitle: 'Lookbooks are made once. Shoppers change their mind every second.',
+    why1h: 'Built around what they like', why1p: 'A shopper likes a jacket and the looks are rebuilt around that jacket. Two pieces in the bag? Every look keeps both.',
+    why2h: 'Only what you can ship', why2p: "When something sells out, it leaves every look at once. Nobody gets styled with a piece you can't send.",
+    why3h: 'New arrivals styled on day one', why3p: 'Add a product with one photo. The AI reads it and puts it into looks straight away. No shoot, no styling hours.',
+    why4h: 'Worn on a model, on request', why4p: 'Any look can be shown on a model, made from your own product photos.',
+    demoEyebrow: 'Live demo', demoTitle: "Don't take our word for it. Try to catch it out.",
+    demoLead: 'Below is a made-up boutique. Nothing in it is prepared in advance: every look is built in your browser the moment you do something. Try these:',
+    task_like: 'Like any piece (♥)', task_sold: 'Mark a piece in a look as sold out', task_new: 'Add a new arrival from a photo', task_shuffle: 'Ask for another idea', task_worn: 'See a look on a model',
+    tasksCount: '{n} of 5 tried', tasksDone: 'All 5 tried. That is the whole engine, live. <a href="#pilot">Want it on your store?</a>',
+    frameNote: 'Example boutique, made up for this demo. Product photos made with AI.',
+    women: 'Women', men: 'Men', storeName: 'SAMPLE', bag: 'Bag ({n})', liked: '♥ {n}',
+    size: 'Size', addToBag: 'Add to bag', colour: 'Colour', shipping: 'Shipping', shipDays: '2 to 4 working days',
+    looksEyebrow: 'From the stylist', looksTitle: 'How to wear it', season: 'Season', occasion: 'Occasion', another: 'Another idea',
+    trace: 'Built live in <b>{ms} ms</b> from <b>{items}</b> pieces in stock, out of {combos} possible combinations. Nothing pre-made.',
+    traceSold: '{n} sold out', apiShow: 'See the API call', apiHide: 'Hide the API call',
+    look: 'Look {n}', pick: "Stylist's pick", pieces: '{n} pieces', total: 'Look total', addLook: 'Add the look to bag', seeWorn: 'See it on a model',
+    thisPiece: 'This piece', inBag: 'In bag', likedTag: 'Liked', soldBtn: 'Sold out?', newArrival: 'New',
+    unsuited: "This piece doesn't suit the chosen season, so there are no looks with it. Pick another season to see how it's worn.",
+    notIdeal: 'A small note: this piece is {why} for the chosen season. It can still be worn like this.',
+    why_wind: "doesn't fully block the wind", why_wet_shoe: "isn't made for rain", why_thin_shoe: 'a bit thin for the cold', why_thin_top: 'a bit thin for the cold', why_thin_bottom: 'a bit thin', why_too_warm: 'maybe a bit warm', and: ' and ',
+    picksEyebrow: 'Your picks', picksTitle: 'Looks around what you picked',
+    picksLead: 'Every look keeps all the pieces you liked or put in the bag. The rest comes from stock.',
+    remove: 'Remove', morePieces: '{n} more pieces', haveAll: 'You have it all', missing: 'Missing pieces <b>{p}</b>', addRest: 'Add the rest to bag',
+    sameSlot: 'Two of your picks are worn in the same place (two coats, say). The looks use the first one.',
+    picksUnsuited: "Your picks don't go together in the chosen season. Try another season.",
+    wornWait: 'Dressing the model. This takes about half a minute. Next time this look opens at once.',
+    wornDone: "Made with AI from the store's product photos. Small details can differ from the product.",
+    wornFail: "Couldn't make the model photo right now. Try again in a bit.", wornNew: 'Model photos work for pieces with a studio photo. Add the new arrival to a look first, then try a look without it.',
+    collEyebrow: 'The collection', collTitle: 'In stock', addNew: 'Add a new arrival', addNewSub: 'From one photo. It goes straight into looks.',
+    sold: 'Sold out', restock: 'Restock',
+    npTitle: 'Add a new arrival', npLead: 'Upload a product photo or use our sample. The AI reads the piece, then it goes straight into looks.',
+    npUpload: 'Upload a photo', npSample: 'Use the sample', npCancel: 'Cancel', npReading: 'Reading the photo...', npAdd: 'Add to stock',
+    npFail: "The AI couldn't read the photo right now. Fill in the details yourself.", npRead: 'The AI read this from the photo. Change anything that looks off.',
+    npName: 'Name', npType: 'Type', npKind: 'Kind', npColor: 'Colour', npWarmth: 'Warmth (1 light, 5 very warm)', npNoPhoto: 'No photo yet',
+    added: '{name} is in stock and already in {n} looks ({ms} ms).',
+    toastLike: 'Looks rebuilt around your {n} picks in {ms} ms.', toastSold: 'Rebuilt without {name} in {ms} ms.', toastRestock: '{name} is back, looks rebuilt in {ms} ms.',
+    toastShuffle: 'New ideas built in {ms} ms.',
+    ownerEyebrow: 'For the store owner', ownerTitle: 'What your stock is missing', ownerLead: 'From the looks built for every occasion in the chosen season.',
+    gapsH: 'Gaps the looks run into', topH: 'Most used pieces', noGaps: 'Your stock covers this season well.',
+    demoFoot: 'The store and its products are made up. The engine, the stylist and the model photos are real.',
+    howEyebrow: 'How it works', howTitle: 'Live on your store in a week. No styling team needed.',
+    how1h: 'Send your catalog', how1p: 'Your product feed or a simple spreadsheet: photos, names, colours. We read the rest from the photos.',
+    how2h: 'Add one line to your site', how2p: 'Looks show on product pages and in the bag, in your own design. Or call the API from your own code.',
+    how3h: 'It keeps up on its own', how3p: 'Stock, new arrivals and the season change the looks by themselves. You never rebuild a lookbook again.',
+    fact1: 'to build a set of looks', fact2: 'pre-made looks, ever', fact3: 'languages for looks and stylist notes', fact4: 'product photo is enough for a new arrival',
+    apiEyebrow: 'For developers', apiTitle: 'One call. Your catalog in, outfits out.',
+    apiLead: 'The same engine you just tried is a plain HTTPS API. Send your stock and what the shopper is looking at, get back complete outfits.',
+    api1: 'include: the pieces every look must keep (the product page, the likes, the bag)', api2: 'Only items you send are used, so sold-out pieces simply drop out', api3: 'Optional AI stylist: picks the best look and writes a short note for the shopper',
+    pilotEyebrow: 'Free pilot', pilotTitle: 'See your own products styled live.',
+    pilotLead: "We set SkyStyle up on your catalog for free and send you a private link with your own store's looks. We are taking on a small number of brands.",
+    fBrand: 'Brand', fName: 'Your name', fEmail: 'Email', fSite: 'Website or social page (optional)', fMsg: 'Anything else (optional)', fMsgPh: 'How many products, where you sell',
+    fSend: 'Request a pilot', fPrivacy: 'We only use this to reply to you.', fOk: "Thank you. We'll write to you within two days.", fErr: "That didn't go through. Check your email address and try again.", fNeed: 'Please fill in your brand, name and email.',
+    faqEyebrow: 'Questions', faqTitle: 'Good questions',
+    q1: 'Is this a real store?', a1: 'No. The boutique and its products are made up, and the product photos were made with AI. The engine, the stylist and the model photos are the real product.',
+    q2: 'Are any looks prepared in advance?', a2: 'No. There is no saved list of looks. Every look is put together the moment it is asked for, from the stock you send. That is why it can react to a like, a sold-out piece or a new arrival.',
+    q3: 'What do you need from us?', a3: 'Your product list with photos. We read type, colour, warmth and style from the photos, so you do not have to tag anything.',
+    q4: 'What does it cost?', a4: 'The pilot is free. After that we agree a monthly price with you based on the size of your catalog, made for small and mid-sized brands.',
+    q5: 'Which languages?', a5: 'Looks and stylist notes work in 13 languages.',
+    footer: 'Live AI stylist for fashion stores',
+    seasons: { summer: 'Summer', spring: 'Spring', autumn: 'Autumn', rain: 'Rainy day', winter: 'Winter', snow: 'Snow' },
+    plans: { null: 'Everyday', work: 'Work', date: 'Date night', walk: 'Weekend', event: 'Event' },
+    slots: { top: 'Tops', mid: 'Knits and layers', outer: 'Outerwear', bottom: 'Bottoms', shoes: 'Shoes', accessory: 'Accessories' },
+    desc: {
+      top: 'An easy everyday piece. Wear it alone or under layers.', mid: 'The first layer on cool days. Goes over a shirt or tee and under a coat.',
+      outer: 'From our outerwear. See below how it is styled for the season.', bottom: 'An everyday basic that goes from casual to smart with the right top and shoes.',
+      shoes: 'A comfortable sole and an easy colour.', accessory: 'The small detail that finishes a look.',
+    },
+    gaps: {
+      add_layer: 'A warm layer to wear over a thin top', add_coat: 'A coat warm enough for the cold', add_mid: 'A warm knit or cardigan to go under a coat',
+      thin_top: 'A thick top for the cold', thin_bottom: 'A warmer bottom', no_bottom: 'A bottom that suits the season', no_shoe: 'Shoes that suit the season',
+      thin_shoe: 'Warm closed shoes or boots', open_shoe: 'Closed shoes for the cold', too_warm: 'Lighter pieces for warm days', wet_shoe: 'Rain-proof shoes or boots',
+      wind: 'A wind-blocking jacket', umbrella: 'An umbrella', cold_acc: 'A beanie, scarf or gloves for freezing days',
+    },
+  },
+  tr: {
+    navDemo: 'Canlı demo', navHow: 'Nasıl çalışır', navApi: 'Geliştiriciler için', navFaq: 'Sorular', navPilot: 'Ücretsiz pilot',
+    heroEyebrow: 'Moda mağazaları için yapay zekâ stilist',
+    heroTitle: 'Müşterinin beğendiği her parça, stoğunuzdan anında kombinleniyor.',
+    heroLead: 'SkyStyle hazır bir görünüm kataloğu değil. Biri bir ürünü beğendiği, sepete eklediği ya da mağazaya yeni bir ürün geldiği anda, o an stokta ne varsa onunla tam kombinler kuruyor. Milisaniyeler içinde, her ürün sayfasında.',
+    heroTry: 'Canlı demoyu dene', heroPilot: 'Ücretsiz pilot iste',
+    proof: 'Az önce, senin tarayıcında: stoktaki {items} parçadan <b>{n} görünüm</b>, <b>{ms} ms</b> içinde kuruldu.',
+    heroLiked: 'Beğenildi', heroLikedItem: 'Leopar desenli bol paça pantolon', heroBuiltK: 'Etrafında kuruldu',
+    heroBuilt: 'Stoktan tam bir görünüm {ms} ms içinde, sonra model üzerinde',
+    whyEyebrow: 'Farkı ne', whyTitle: 'Görünüm katalogları bir kez hazırlanır. Müşteri her saniye fikir değiştirir.',
+    why1h: 'Beğendiği parçanın etrafında', why1p: 'Müşteri bir ceketi beğenir, görünümler o ceketin etrafında yeniden kurulur. Sepette iki parça mı var? Her görünüm ikisini de içerir.',
+    why2h: 'Sadece gönderebildikleriniz', why2p: 'Bir ürün tükendiğinde tüm görünümlerden anında çıkar. Kimseye gönderemeyeceğiniz bir parça önerilmez.',
+    why3h: 'Yeni gelenler ilk gün kombinde', why3p: 'Tek bir fotoğrafla ürünü ekleyin. Yapay zekâ fotoğrafı okur ve ürünü hemen kombinlere katar. Çekim ya da stilist mesaisi gerekmez.',
+    why4h: 'İstenince model üzerinde', why4p: 'Her görünüm, kendi ürün fotoğraflarınızdan bir modelin üzerinde gösterilebilir.',
+    demoEyebrow: 'Canlı demo', demoTitle: 'Sözümüze güvenmeyin, kendiniz zorlayın.',
+    demoLead: 'Aşağıda uydurma bir butik var. İçinde önceden hazırlanmış hiçbir şey yok: her görünüm sen bir şey yaptığın anda, senin tarayıcında kuruluyor. Şunları dene:',
+    task_like: 'Bir parçayı beğen (♥)', task_sold: 'Bir görünümdeki parçayı tükendi yap', task_new: 'Fotoğraftan yeni ürün ekle', task_shuffle: 'Başka bir fikir iste', task_worn: 'Bir görünümü model üzerinde gör',
+    tasksCount: '5 denemeden {n} tanesi yapıldı', tasksDone: 'Beşini de denedin. Motorun tamamı bu, canlı. <a href="#pilot">Kendi mağazanda ister misin?</a>',
+    frameNote: 'Örnek butik, bu demo için uyduruldu. Ürün fotoğrafları yapay zekâyla üretildi.',
+    women: 'Kadın', men: 'Erkek', storeName: 'ÖRNEK', bag: 'Sepet ({n})', liked: '♥ {n}',
+    size: 'Beden', addToBag: 'Sepete ekle', colour: 'Renk', shipping: 'Kargo', shipDays: '2-4 iş günü',
+    looksEyebrow: 'Stilistten', looksTitle: 'Bununla nasıl giyilir', season: 'Mevsim', occasion: 'Plan', another: 'Başka bir fikir',
+    trace: 'Stoktaki <b>{items}</b> parçadan, {combos} olası kombin içinden <b>{ms} ms</b> içinde canlı kuruldu. Hiçbiri önceden hazırlanmadı.',
+    traceSold: '{n} ürün tükendi', apiShow: 'API çağrısını gör', apiHide: 'API çağrısını gizle',
+    look: 'Görünüm {n}', pick: 'Stilistin seçimi', pieces: '{n} parça', total: 'Görünümün toplamı', addLook: 'Görünümü sepete ekle', seeWorn: 'Model üzerinde gör',
+    thisPiece: 'Bu ürün', inBag: 'Sepette', likedTag: 'Beğenildi', soldBtn: 'Tükendi mi?', newArrival: 'Yeni',
+    unsuited: 'Bu ürün seçilen mevsime uygun değil, o yüzden onunla görünüm önermiyoruz. Başka bir mevsim seçerek nasıl giyildiğini görebilirsin.',
+    notIdeal: 'Küçük bir not: bu ürün seçilen mevsimde {why}. Yine de şöyle giyilebilir.',
+    why_wind: 'rüzgârı tam kesmiyor', why_wet_shoe: 'yağmura dayanıklı değil', why_thin_shoe: 'soğuk için biraz ince', why_thin_top: 'soğuk için biraz ince', why_thin_bottom: 'biraz ince', why_too_warm: 'biraz kalın kalabilir', and: ' ve ',
+    picksEyebrow: 'Seçtiklerin', picksTitle: 'Seçtiklerinle görünümler',
+    picksLead: 'Her görünüm beğendiğin ve sepete eklediğin parçaların hepsini içerir. Gerisi stoktan gelir.',
+    remove: 'Çıkar', morePieces: '{n} parça daha', haveAll: 'Hepsi sende', missing: 'Eksik parçalar <b>{p}</b>', addRest: 'Eksikleri sepete ekle',
+    sameSlot: 'Seçtiklerinden ikisi aynı yere giyiliyor (örneğin iki mont). Görünümler ilkine göre kuruldu.',
+    picksUnsuited: 'Seçtiğin parçalar bu mevsimde birlikte giyilmiyor. Başka bir mevsim dene.',
+    wornWait: 'Model üzerinde hazırlanıyor. Bu yarım dakika kadar sürer. Aynı görünüm bir dahaki sefere hemen açılır.',
+    wornDone: 'Yapay zekâyla, mağazanın ürün fotoğraflarından üretildi. Küçük ayrıntılar üründen farklı olabilir.',
+    wornFail: 'Şu an model görseli hazırlanamadı. Biraz sonra tekrar dene.', wornNew: 'Model görseli stüdyo fotoğrafı olan parçalarla çalışıyor. Yeni ürünün olmadığı bir görünümü dene.',
+    collEyebrow: 'Koleksiyon', collTitle: 'Stoktaki ürünler', addNew: 'Yeni ürün ekle', addNewSub: 'Tek fotoğraftan. Hemen kombinlere girer.',
+    sold: 'Tükendi', restock: 'Stoğa geri koy',
+    npTitle: 'Yeni ürün ekle', npLead: 'Bir ürün fotoğrafı yükle ya da örneği kullan. Yapay zekâ parçayı okur, ürün hemen kombinlere girer.',
+    npUpload: 'Fotoğraf yükle', npSample: 'Örneği kullan', npCancel: 'Vazgeç', npReading: 'Fotoğraf okunuyor...', npAdd: 'Stoğa ekle',
+    npFail: 'Yapay zekâ fotoğrafı şu an okuyamadı. Bilgileri sen gir.', npRead: 'Yapay zekâ bunları fotoğraftan okudu. Yanlış görünen bir şey varsa değiştir.',
+    npName: 'Ad', npType: 'Tür', npKind: 'Çeşit', npColor: 'Renk', npWarmth: 'Kalınlık (1 ince, 5 çok sıcak)', npNoPhoto: 'Henüz fotoğraf yok',
+    added: '{name} stokta ve şimdiden {n} görünümde ({ms} ms).',
+    toastLike: 'Görünümler seçtiğin {n} parçanın etrafında {ms} ms içinde yeniden kuruldu.', toastSold: '{name} olmadan {ms} ms içinde yeniden kuruldu.', toastRestock: '{name} geri geldi, görünümler {ms} ms içinde yeniden kuruldu.',
+    toastShuffle: 'Yeni fikirler {ms} ms içinde kuruldu.',
+    ownerEyebrow: 'Mağaza sahibi için', ownerTitle: 'Stokta eksik olanlar', ownerLead: 'Seçilen mevsimde tüm planlar için kurulan görünümlere göre.',
+    gapsH: 'Görünümlerin takıldığı eksikler', topH: 'En çok kullanılan ürünler', noGaps: 'Stok bu mevsimi iyi karşılıyor.',
+    demoFoot: 'Mağaza ve ürünler uydurma. Motor, stilist ve model görselleri gerçek.',
+    howEyebrow: 'Nasıl çalışır', howTitle: 'Bir haftada mağazanızda. Stil ekibi gerekmez.',
+    how1h: 'Kataloğunuzu gönderin', how1p: 'Ürün listeniz ya da basit bir tablo yeterli: fotoğraf, ad, renk. Gerisini fotoğraflardan biz okuruz.',
+    how2h: 'Sitenize tek satır ekleyin', how2p: 'Görünümler ürün sayfalarında ve sepette, kendi tasarımınızla görünür. İsterseniz API\'yi kendi kodunuzdan çağırın.',
+    how3h: 'Kendiliğinden güncel kalır', how3p: 'Stok, yeni gelenler ve mevsim görünümleri kendiliğinden değiştirir. Bir daha görünüm kataloğu hazırlamazsınız.',
+    fact1: 'bir görünüm setini kurmak için', fact2: 'önceden hazırlanmış görünüm', fact3: 'dilde görünüm ve stilist notu', fact4: 'fotoğraf yeni bir ürün için yeterli',
+    apiEyebrow: 'Geliştiriciler için', apiTitle: 'Tek çağrı. Katalog girer, kombin çıkar.',
+    apiLead: 'Az önce denediğin motor sade bir HTTPS API. Stoğunuzu ve müşterinin baktığı ürünü gönderin, tam kombinleri geri alın.',
+    api1: 'include: her görünümün içermesi gereken parçalar (ürün sayfası, beğeniler, sepet)', api2: 'Sadece gönderdiğiniz ürünler kullanılır, tükenen ürün kendiliğinden düşer', api3: 'İsteğe bağlı yapay zekâ stilist: en iyi görünümü seçer, müşteriye kısa bir not yazar',
+    pilotEyebrow: 'Ücretsiz pilot', pilotTitle: 'Kendi ürünlerinizi canlı kombinlenirken görün.',
+    pilotLead: 'SkyStyle\'ı kataloğunuz üzerinde ücretsiz kuruyor, size kendi mağazanızın görünümleriyle özel bir bağlantı gönderiyoruz. Şu an az sayıda markayla çalışıyoruz.',
+    fBrand: 'Marka', fName: 'Adınız', fEmail: 'E-posta', fSite: 'Web sitesi ya da sosyal medya sayfası (isteğe bağlı)', fMsg: 'Eklemek istedikleriniz (isteğe bağlı)', fMsgPh: 'Kaç ürün, nerede satıyorsunuz',
+    fSend: 'Pilot iste', fPrivacy: 'Bu bilgileri yalnızca size dönmek için kullanırız.', fOk: 'Teşekkürler. İki gün içinde size yazacağız.', fErr: 'Gönderilemedi. E-posta adresini kontrol edip tekrar dene.', fNeed: 'Lütfen marka, ad ve e-postayı doldurun.',
+    faqEyebrow: 'Sorular', faqTitle: 'Sık sorulanlar',
+    q1: 'Bu gerçek bir mağaza mı?', a1: 'Hayır. Butik ve ürünleri uydurma, ürün fotoğrafları yapay zekâyla üretildi. Motor, stilist ve model görselleri ise gerçek ürünün kendisi.',
+    q2: 'Önceden hazırlanmış görünüm var mı?', a2: 'Hayır. Kayıtlı bir görünüm listesi yok. Her görünüm istendiği anda, gönderdiğiniz stoktan kuruluyor. Bu yüzden bir beğeniye, tükenen bir ürüne ya da yeni gelen bir parçaya anında tepki verebiliyor.',
+    q3: 'Bizden ne gerekiyor?', a3: 'Fotoğraflı ürün listeniz. Tür, renk, kalınlık ve tarzı fotoğraflardan okuyoruz, sizin bir şey etiketlemeniz gerekmiyor.',
+    q4: 'Ücreti ne?', a4: 'Pilot ücretsiz. Sonrasında kataloğunuzun büyüklüğüne göre, küçük ve orta ölçekli markalar için düşünülmüş aylık bir fiyatta anlaşıyoruz.',
+    q5: 'Hangi dillerde çalışıyor?', a5: 'Görünümler ve stilist notları 13 dilde çalışıyor.',
+    footer: 'Moda mağazaları için canlı yapay zekâ stilist',
+    seasons: { summer: 'Yaz', spring: 'İlkbahar', autumn: 'Sonbahar', rain: 'Yağmurlu gün', winter: 'Kış', snow: 'Kar' },
+    plans: { null: 'Günlük', work: 'İş', date: 'Akşam yemeği', walk: 'Hafta sonu', event: 'Davet' },
+    slots: { top: 'Üst', mid: 'Triko ve ara katman', outer: 'Dış giyim', bottom: 'Alt', shoes: 'Ayakkabı', accessory: 'Aksesuar' },
+    desc: {
+      top: 'Gün boyu rahat, sade kesimli bir parça. Tek başına ya da katmanların altında giyilir.', mid: 'Serin günlerde ilk katman. Gömleğin ya da tişörtün üstüne, montun altına kolayca girer.',
+      outer: 'Dış giyim koleksiyonumuzdan. Mevsime göre nasıl kombinlendiğini aşağıda gör.', bottom: 'Her gün giyilecek temel bir alt. Üst ve ayakkabıya göre günlükten şıka kolayca geçer.',
+      shoes: 'Gün boyu rahat bir taban ve kolay eşleşen bir renk.', accessory: 'Kombini tamamlayan küçük detay.',
+    },
+    gaps: {
+      add_layer: 'İnce bir üstün üstüne giyilecek sıcak bir ara katman', add_coat: 'Soğuk için yeterince sıcak bir mont ya da kaban', add_mid: 'Montun altına giyilecek sıcak bir triko ya da hırka',
+      thin_top: 'Soğuk için kalın bir üst', thin_bottom: 'Daha sıcak bir alt', no_bottom: 'Mevsime uygun bir alt', no_shoe: 'Mevsime uygun ayakkabı',
+      thin_shoe: 'Sıcak, kapalı ayakkabı ya da bot', open_shoe: 'Soğuk için kapalı ayakkabı', too_warm: 'Sıcak günler için daha ince parçalar', wet_shoe: 'Yağmura dayanıklı ayakkabı ya da bot',
+      wind: 'Rüzgârı kesen bir ceket', umbrella: 'Şemsiye', cold_acc: 'Dondurucu günler için bere, atkı ya da eldiven',
+    },
+  },
 };
-const SKY_TR = { clear: 'açık', partly: 'parçalı bulutlu', cloudy: 'bulutlu', rain: 'yağmurlu', snow: 'karlı', storm: 'fırtınalı', fog: 'sisli' };
-const PLANS = [[null, 'Günlük'], ['work', 'İş'], ['date', 'Randevu'], ['walk', 'Gezme'], ['event', 'Davet']];
-const PRESETS = [
-  ['live', 'Bugün · İstanbul'],
-  ['hot', 'Sıcak güneşli 28°', { feelsLike: 28, wind: 8, rain: 0, uv: 8, sky: 'clear' }],
-  ['mild', 'Ilık 19°', { feelsLike: 19, wind: 10, rain: 5, uv: 5, sky: 'partly' }],
-  ['cool', 'Serin rüzgârlı 12°', { feelsLike: 12, wind: 28, rain: 10, uv: 2, sky: 'partly' }],
-  ['rain', 'Yağmurlu 9°', { feelsLike: 9, wind: 18, rain: 85, uv: 1, sky: 'rain' }],
-  ['cold', 'Soğuk 2°', { feelsLike: 2, wind: 14, rain: 10, uv: 1, sky: 'cloudy' }],
-  ['snow', 'Karlı -4°', { feelsLike: -4, wind: 15, rain: 70, uv: 1, sky: 'snow' }],
+const store = (() => { try { return window.localStorage; } catch { return null; } })();
+const pickLang = () => {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q === 'tr' || q === 'en') return q;
+  try { const s = store && store.getItem('skystyle_site_lang'); if (s === 'tr' || s === 'en') return s; } catch { /* no storage */ }
+  return (navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en';
+};
+let lang = pickLang();
+const t = (k, v = {}) => String(T[lang][k] ?? T.en[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => (v[x] ?? ''));
+
+// ---------- The example store ----------
+const SLOT = { ust: 'top', ustune: 'mid', dis: 'outer', alt: 'bottom', ayak: 'shoes', yanina: 'accessory' };
+const CAT_OF = { top: 'ust', mid: 'ustune', outer: 'dis', bottom: 'alt', shoes: 'ayak', accessory: 'yanina' };
+const KINDS = {
+  ust: ['tee', 'longsleeve', 'sweater', 'sweatshirt', 'hoodie', 'shirt', 'shortshirt', 'blouse', 'polo', 'tank'],
+  ustune: ['cardigan', 'sweater', 'fleece', 'hoodie', 'sweatshirt', 'vest', 'shirt'],
+  dis: ['jacket', 'puffer', 'coat', 'trench', 'windbreaker', 'bomber', 'blazer', 'vest', 'parka', 'wrapcoat', 'pufferw', 'cropjacket', 'blazerw'],
+  alt: ['trousers', 'chinos', 'jeans', 'leggings', 'shorts', 'minishorts', 'skirt', 'dress', 'jumpsuit'],
+  ayak: ['sneaker', 'boot', 'chelsea', 'sandal', 'slide', 'espadrille', 'loafer', 'flat', 'heel'],
+  yanina: ['umbrella', 'bag', 'tote', 'crossbody', 'beanie', 'cap', 'bucket', 'strawhat', 'scarf', 'sunglasses', 'catglasses', 'belt', 'watch'],
+};
+const COLORS = ['siyah', 'beyaz', 'gri', 'lacivert', 'bej', 'kahve', 'denim', 'haki', 'yesil', 'mavi', 'kirmizi', 'bordo', 'pembe', 'mor', 'sari', 'turuncu'];
+// Made-up prices by kind of piece, a little different per item.
+const BASE = { en: { top: 45, mid: 69, outer: 149, bottom: 59, shoes: 99, accessory: 29 }, tr: { top: 890, mid: 1290, outer: 2890, bottom: 1190, shoes: 1990, accessory: 590 } };
+const price = it => {
+  const f = 0.8 + (parseInt(String(it.id).replace(/\D/g, ''), 10) % 7) * 0.08;
+  return lang === 'en' ? Math.round(BASE.en[SLOT[it.category]] * f) : Math.round((BASE.tr[SLOT[it.category]] * f) / 10) * 10 - 10;
+};
+const money = n => (lang === 'en' ? `€${n.toLocaleString('en-GB')}` : `${n.toLocaleString('tr-TR')} TL`);
+const nameOf = it => (it.custom ? it.name : (lang === 'tr' ? NAME_TR[it.id] || it.name : it.name));
+// Seasons for the shopper (the engine works from a felt temperature and the sky).
+const SEASONS = [
+  ['summer', { feelsLike: 28, wind: 8, rain: 0, uv: 8, sky: 'clear' }],
+  ['spring', { feelsLike: 19, wind: 10, rain: 5, uv: 5, sky: 'partly' }],
+  ['autumn', { feelsLike: 12, wind: 18, rain: 10, uv: 2, sky: 'partly' }],
+  ['rain', { feelsLike: 9, wind: 18, rain: 85, uv: 1, sky: 'rain' }],
+  ['winter', { feelsLike: 2, wind: 14, rain: 10, uv: 1, sky: 'cloudy' }],
+  ['snow', { feelsLike: -4, wind: 15, rain: 70, uv: 1, sky: 'snow' }],
 ];
+const seasonNow = () => ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][new Date().getMonth()];
+const PLANS = [null, 'work', 'date', 'walk', 'event'];
+const SIZES = { women: { top: ['XS', 'S', 'M', 'L'], bottom: ['34', '36', '38', '40'], shoes: ['37', '38', '39', '40'] }, men: { top: ['S', 'M', 'L', 'XL'], bottom: ['30', '32', '34', '36'], shoes: ['41', '42', '43', '44'] } };
 const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const $ = id => document.getElementById(id);
+const now = () => performance.now();
 
-const state = { store: 'womens', productId: 'wb13', preset: 'live', plan: null, live: null, cart: [] };
+const state = {
+  store: 'womens', productId: 'wb13', season: seasonNow(), plan: null,
+  cart: [], liked: [], sold: new Set(), added: { womens: [], mens: [] }, round: 0, shown: new Set(),
+  tasks: new Set(), lastCall: null, showApi: false, newp: null,
+};
 const DEFAULT_PRODUCT = { womens: 'wb13', mens: 'mn14' };
-const items = () => STORES[state.store].items;
-const byId = id => items().find(i => i.id === id);
+const items = () => STORES[state.store].items.concat(state.added[state.store]);
+const allItems = () => STORES.womens.items.concat(STORES.mens.items, state.added.womens, state.added.mens);
+const byId = id => allItems().find(i => i.id === id);
 const fit = () => (state.store === 'womens' ? 'women' : 'men');
-const catalog = () => items().map(i => ({
+const inStock = () => items().filter(i => !state.sold.has(i.id));
+const catalog = () => inStock().map(i => ({
   id: i.id, name: i.name, slot: SLOT[i.category], kind: i.art, color: colorName(i.color, 'en'), color2: i.color2 ? colorName(i.color2, 'en') : undefined,
   warmth: i.warmth, formality: i.formality, fit: fit(), rainproof: i.rainOk, windproof: i.windproof, pattern: i.patternType, silhouette: i.silhouette,
 }));
-const art = (it, cls = '') => { const look = itemLook(it); return garmentArt(look.art, look.color, look, `flat ${cls}`); };
-
-// Product photo (AI studio shot) with the drawing as a fallback if a photo is missing.
-const pic = it => `<img src="/demo_img/${it.id}.jpg" alt="${esc(nameOf(it))}" loading="lazy" data-fallback="${it.id}">`;
+const weather = () => ({ ...SEASONS.find(s => s[0] === state.season)[1] });
+const styleFor = plan => (plan === 'work' || plan === 'event' ? 'elegant' : 'casual');
+const art = it => { const look = itemLook(it); return garmentArt(look.art, look.color, look, 'flat'); };
+const pic = it => (it.photo ? `<img src="${esc(it.photo)}" alt="${esc(nameOf(it))}">` : `<img src="/demo_img/${it.id}.jpg" alt="${esc(nameOf(it))}" loading="lazy" data-fallback="${it.id}">`);
 document.addEventListener('error', e => {
   const img = e.target;
   if (img.tagName !== 'IMG' || !img.dataset.fallback) return;
   const it = byId(img.dataset.fallback);
   if (it) img.outerHTML = art(it);
 }, true);
-const COLOR_TR = c => (c ? colorName(c, 'tr') : '');
-const DESC = {
-  top: 'Gün boyu rahat, sade kesimli bir parça. Tek başına ya da katmanların altında giyilir.',
-  mid: 'Serin günlerde ilk katman. Gömleğin ya da tişörtün üstüne, montun altına kolayca girer.',
-  outer: 'Dış giyim koleksiyonumuzdan. Havaya göre kombinlenmesi için aşağıdaki stil önerilerine göz at.',
-  bottom: 'Her gün giyilecek temel bir alt. Üst ve ayakkabıya göre günlükten şıka kolayca geçer.',
-  shoes: 'Gün boyu rahat bir taban ve kolay eşleşen bir renk.',
-  accessory: 'Kombini tamamlayan küçük detay.',
-};
-const SIZES = { top: ['XS', 'S', 'M', 'L'], mid: ['XS', 'S', 'M', 'L'], outer: ['XS', 'S', 'M', 'L'], bottom: ['34', '36', '38', '40'], shoes: ['37', '38', '39', '40'], accessory: ['Tek'] };
-const MEN_SIZES = { top: ['S', 'M', 'L', 'XL'], mid: ['S', 'M', 'L', 'XL'], outer: ['S', 'M', 'L', 'XL'], bottom: ['30', '32', '34', '36'], shoes: ['41', '42', '43', '44'], accessory: ['Tek'] };
+const picks = () => [...new Set(state.liked.concat(state.cart))].filter(id => items().some(i => i.id === id) && !state.sold.has(id));
 
-function weather() {
-  if (state.preset === 'live' && state.live) return state.live;
-  const p = PRESETS.find(x => x[0] === state.preset);
-  return (p && p[2]) || PRESETS[3][2];
+// How many outfits the stock allows: one of each required slot, optional layers and an accessory.
+function combos(cat) {
+  const n = s => cat.filter(i => i.slot === s).length;
+  const c = n('top') * n('bottom') * n('shoes') * (n('mid') + 1) * (n('outer') + 1) * (n('accessory') + 1);
+  return new Intl.NumberFormat(lang === 'tr' ? 'tr-TR' : 'en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(c);
 }
-function weatherLine(w) {
-  const bits = [`hissedilen ${w.feelsLike}°`, SKY_TR[w.sky] || ''];
-  if (w.rain >= 40) bits.push(`yağmur ihtimali %${w.rain}`);
-  if (w.wind >= 20) bits.push(`rüzgârlı`);
-  if (state.plan === 'date') bits.push('akşam');
-  const where = state.preset === 'live' ? (state.live ? 'İstanbul, şu an' : 'Örnek hava') : 'Örnek hava';
-  return `${where}: ${bits.filter(Boolean).join(', ')}`;
+function engine(input) {
+  const t0 = now();
+  const res = buildOutfits(input);
+  return { res, ms: Math.max(1, Math.round(now() - t0)) };
 }
-const styleFor = plan => (plan === 'work' || plan === 'event' ? 'elegant' : 'casual');
+function inputFor(include, count = 3, round = 0) {
+  const w = weather();
+  const d = new Date(Date.now() + round * 86400000).toISOString().slice(0, 10);
+  return { catalog: catalog(), weather: { ...w, evening: state.plan === 'date' }, customer: { fit: fit(), style: styleFor(state.plan), occasion: state.plan }, include, count, date: d };
+}
+
+let toastTimer = 0;
+function toast(html) {
+  const el = $('toast');
+  el.innerHTML = `<span class="dot"></span><span>${html}</span>`;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
+}
+function done(task) {
+  if (state.tasks.has(task)) return;
+  state.tasks.add(task);
+  renderTasks();
+}
+
+// ---------- Rendering ----------
+function applyStatic() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-t]').forEach(el => { el.innerHTML = t(el.dataset.t); });
+  document.querySelectorAll('[data-tp]').forEach(el => { el.placeholder = t(el.dataset.tp); });
+  document.querySelectorAll('#lang button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+  $('code').innerHTML = CODE();
+}
+const CODE = () => `<span class="c">// ${lang === 'tr' ? 'Müşteri bir ürünü beğendi: o ürünle 3 görünüm' : 'A shopper liked a piece: 3 looks with it'}</span>
+POST /api/engine
+{
+  "catalog": [
+    { "id": <span class="s">"sku-221"</span>, "name": <span class="s">"Camel wool coat"</span>, "slot": <span class="s">"outer"</span>, "color": <span class="s">"camel"</span>, "warmth": 4 },
+    { "id": <span class="s">"sku-104"</span>, "name": <span class="s">"Cream ribbed turtleneck"</span>, "slot": <span class="s">"top"</span> },
+    <span class="c">... ${lang === 'tr' ? 'stoktaki her ürün' : 'every piece in stock'}</span>
+  ],
+  "include": [<span class="s">"sku-221"</span>],
+  "weather": { "feelsLike": 11 },
+  "customer": { "fit": <span class="s">"women"</span>, "occasion": <span class="s">"work"</span> },
+  "count": 3,
+  "stylist": true
+}
+
+<span class="c">// ${lang === 'tr' ? 'Yanıt, milisaniyeler içinde' : 'Response, in milliseconds'}</span>
+{
+  "outfits": [
+    { "items": [
+        { "slot": <span class="s">"top"</span>,    "id": <span class="s">"sku-104"</span> },
+        { "slot": <span class="s">"outer"</span>,  "id": <span class="s">"sku-221"</span> },
+        { "slot": <span class="s">"bottom"</span>, "id": <span class="s">"sku-310"</span> },
+        { "slot": <span class="s">"shoes"</span>,  "id": <span class="s">"sku-517"</span> }
+      ] }
+  ],
+  "stylist": { "pick": 0, "note": <span class="s">"${lang === 'tr' ? 'Kabanı açık bırak, balıkçı yaka görünsün.' : 'Wear the coat open so the turtleneck shows.'}</span>" }
+}`;
+
+function renderTasks() {
+  const list = ['like', 'sold', 'new', 'shuffle', 'worn'];
+  $('tasks').innerHTML = list.map(k => `<div class="task ${state.tasks.has(k) ? 'done' : ''}"><span class="box">${state.tasks.has(k) ? '✓' : ''}</span><span>${esc(t('task_' + k))}</span></div>`).join('');
+  $('tasks-count').innerHTML = state.tasks.size >= 5 ? t('tasksDone') : esc(t('tasksCount', { n: state.tasks.size }));
+}
 
 function render() {
+  applyStatic();
+  renderTasks();
   document.querySelectorAll('#store-seg button').forEach(b => b.classList.toggle('on', b.dataset.store === state.store));
+  if (!byId(state.productId) || !items().includes(byId(state.productId))) state.productId = DEFAULT_PRODUCT[state.store];
   const p = byId(state.productId);
   const slot = SLOT[p.category];
   $('photo').innerHTML = pic(p);
-  $('crumb').textContent = `${state.store === 'womens' ? 'Kadın' : 'Erkek'} / ${SLOT_TR[slot]}`;
+  $('crumb').textContent = `${t(state.store === 'womens' ? 'women' : 'men')} / ${T[lang].slots[slot]}`;
   $('pname').textContent = nameOf(p);
-  $('pprice').textContent = tl(price(p));
-  $('pdesc').textContent = DESC[slot];
-  $('pcolor').textContent = COLOR_TR(p.color);
-  const sizes = (state.store === 'womens' ? SIZES : MEN_SIZES)[slot];
-  $('sizes').innerHTML = sizes.map((s, i) => `<button data-size class="${i === 1 % sizes.length ? 'on' : ''}">${s}</button>`).join('');
-  $('wx').innerHTML = PRESETS.map(([k, label]) => `<button data-wx="${k}" class="${state.preset === k ? 'on' : ''}">${esc(label)}</button>`).join('');
-  $('plans').innerHTML = PLANS.map(([k, label]) => `<button data-plan="${k || ''}" class="${state.plan === k ? 'on' : ''}">${esc(label)}</button>`).join('');
-  $('grid').innerHTML = items().map(i => `<button class="prod ${i.id === state.productId ? 'on' : ''}" data-id="${i.id}"><div class="img">${pic(i)}</div><div class="n">${esc(nameOf(i))}</div><div class="p">${tl(price(i))}</div></button>`).join('');
-  const total = state.cart.reduce((s, id) => s + price(byId(id) || STORES.womens.items.concat(STORES.mens.items).find(x => x.id === id)), 0);
-  $('cart').textContent = `Sepet (${state.cart.length})${state.cart.length ? ' · ' + tl(total) : ''}`;
-  renderCartLooks();
+  $('pprice').textContent = money(price(p));
+  $('pdesc').textContent = T[lang].desc[slot];
+  $('pcolor').textContent = colorName(p.color, lang);
+  const sz = SIZES[fit()][slot === 'mid' || slot === 'outer' ? 'top' : slot] || [lang === 'tr' ? 'Tek beden' : 'One size'];
+  $('sizes').innerHTML = sz.map((s, i) => `<button data-size class="${i === 1 % sz.length ? 'on' : ''}">${s}</button>`).join('');
+  $('like-one').textContent = state.liked.includes(p.id) ? '♥' : '♡';
+  $('like-one').classList.toggle('on', state.liked.includes(p.id));
+  $('add-one').disabled = state.sold.has(p.id);
+  $('wx').innerHTML = SEASONS.map(([k]) => `<button data-wx="${k}" class="${state.season === k ? 'on' : ''}">${esc(T[lang].seasons[k])}</button>`).join('');
+  $('plans').innerHTML = PLANS.map(k => `<button data-plan="${k || ''}" class="${state.plan === k ? 'on' : ''}">${esc(T[lang].plans[k])}</button>`).join('');
+  const total = state.cart.reduce((s, id) => s + price(byId(id)), 0);
+  $('cart').textContent = t('bag', { n: state.cart.length }) + (state.cart.length ? ` · ${money(total)}` : '');
+  $('liked-btn').textContent = t('liked', { n: state.liked.length });
+  renderGrid();
+  lastPicksMs = renderPicks();
   renderOutfits();
-  renderStudio();
   renderPanel();
 }
 
-const WHY = { wind: 'rüzgârı tam kesmiyor', wet_shoe: 'yağmura dayanıklı değil', thin_shoe: 'bu soğuk için ince', thin_top: 'bu soğuk için ince', thin_bottom: 'bu hava için ince', too_warm: 'bugün için biraz kalın kalabilir' };
+function renderGrid() {
+  const card = i => {
+    const sold = state.sold.has(i.id);
+    const liked = state.liked.includes(i.id);
+    return `<div class="prod ${i.id === state.productId ? 'on' : ''} ${sold ? 'sold' : ''}">
+      ${i.custom ? `<span class="new-tag">${esc(t('newArrival'))}</span>` : ''}
+      <button class="like ${liked ? 'on' : ''}" data-like="${i.id}" aria-label="Like">${liked ? '♥' : '♡'}</button>
+      <button class="open" data-id="${i.id}"><div class="img">${pic(i)}</div><div class="n">${esc(nameOf(i))}</div><div class="p">${money(price(i))}</div></button>
+      ${sold ? `<div class="sold-tag"><span>${esc(t('sold'))}</span><button data-restock="${i.id}">${esc(t('restock'))}</button></div>` : ''}
+    </div>`;
+  };
+  const list = items().slice().sort((a, b) => (b.custom ? 1 : 0) - (a.custom ? 1 : 0));
+  $('grid').innerHTML = `<button class="add-new" id="add-new"><span class="plus">+</span><b>${esc(t('addNew'))}</b><span class="muted" style="font-size:12px">${esc(t('addNewSub'))}</span></button>` + list.map(card).join('');
+  renderNewPanel();
+}
+
+function lookHtml(o, n, opts) {
+  const pieces = o.items.map(x => byId(x.id));
+  const hasNew = pieces.some(it => it.custom);
+  const pinned = new Set(opts.pinned || []);
+  const missing = pieces.filter(it => !pinned.has(it.id));
+  const sum = pieces.reduce((s, it) => s + price(it), 0);
+  const badge = it => (it.id === state.productId && opts.main ? t('thisPiece') : state.cart.includes(it.id) ? t('inBag') : state.liked.includes(it.id) ? t('likedTag') : '');
+  const tiles = pieces.map(it => {
+    const b = badge(it);
+    const canSell = !pinned.has(it.id);
+    return `<div class="tile ${state.cart.includes(it.id) ? 'incart' : ''}"><div class="img"${b ? ` data-badge="${esc(b)}"` : ''}>${pic(it)}${canSell ? `<button class="so" data-sold="${it.id}" title="${esc(t('soldBtn'))}">${esc(t('soldBtn'))}</button>` : ''}</div><div class="n">${esc(nameOf(it))}</div><div class="p">${money(price(it))}</div></div>`;
+  }).join('');
+  const foot = opts.main
+    ? `<div class="sum">${esc(t('total'))} <b>${money(sum)}</b></div><div class="acts">${hasNew ? '' : `<button class="btn line small" data-worn="${pieces.map(it => it.id).join(',')}">${esc(t('seeWorn'))}</button>`}<button class="btn small" data-add="${pieces.map(it => it.id).join(',')}">${esc(t('addLook'))}</button></div>`
+    : `<div class="sum">${missing.length ? t('missing', { p: money(missing.reduce((s, it) => s + price(it), 0)) }) : esc(t('haveAll'))}</div><div class="acts">${hasNew ? '' : `<button class="btn line small" data-worn="${pieces.map(it => it.id).join(',')}">${esc(t('seeWorn'))}</button>`}${missing.length ? `<button class="btn small" data-add="${missing.map(it => it.id).join(',')}">${esc(t('addRest'))}</button>` : ''}</div>`;
+  return `<article class="look ${opts.fresh ? 'fresh' : ''}" data-n="${n}">
+    <div class="look-top"><div class="look-title"><span class="lt">${esc(t('look', { n: n + 1 }))}</span><span class="pick-tag caps" hidden>${esc(t('pick'))}</span></div><div class="muted">${opts.main ? esc(t('pieces', { n: pieces.length })) : esc(missing.length ? t('morePieces', { n: missing.length }) : t('haveAll'))}</div></div>
+    <p class="note" hidden></p>
+    <div class="strip" style="--n:${pieces.length}">${tiles}</div>
+    <div class="look-foot">${foot}</div>
+    <div class="worn"></div>
+  </article>`;
+}
+
+function traceHtml(ms, input, res) {
+  const soldN = items().filter(i => state.sold.has(i.id)).length;
+  const call = state.showApi ? `<div class="apicall" style="flex-basis:100%">${esc(apiText(input, res, ms))}</div>` : '';
+  return `<div class="trace flash"><span class="dot"></span><span>${t('trace', { ms, items: input.catalog.length, combos: combos(input.catalog) })}${soldN ? ` · ${esc(t('traceSold', { n: soldN }))}` : ''}</span><span class="sp"></span><button data-api>${esc(state.showApi ? t('apiHide') : t('apiShow'))}</button>${call}</div>`;
+}
+function apiText(input, res, ms) {
+  const req = { ...input, catalog: `[ ${input.catalog.length} ${lang === 'tr' ? 'stoktaki ürün' : 'items in stock'} ]` };
+  const out = { outfits: res.outfits.map(o => ({ items: o.items.map(x => `${x.slot}: ${x.id} (${x.name})`), gaps: o.gaps.map(g => g.code) })), warnings: res.warnings };
+  return `POST /api/engine\n${JSON.stringify(req, null, 2)}\n\n// ${ms} ms\n${JSON.stringify(out, null, 2)}`;
+}
+
 let stylistTicket = 0;
-function renderOutfits() {
-  const w = weather();
-  $('wxline').textContent = weatherLine(w);
-  const input = { catalog: catalog(), weather: { ...w, evening: state.plan === 'date' }, customer: { fit: fit(), style: styleFor(state.plan), occasion: state.plan }, include: state.productId, count: 3 };
-  const res = buildOutfits(input);
+let lastMain = null;
+let lastPicksMs = 1;
+function renderOutfits(fresh = false) {
+  const input = inputFor(state.productId, 3, state.round);
+  const { res, ms } = engine(input);
+  lastMain = { input, res, ms };
+  $('trace').innerHTML = traceHtml(ms, input, res);
   const unsuited = res.warnings.find(x => /does not suit/.test(x));
   const notIdeal = res.warnings.find(x => /not ideal/.test(x));
-  const why = notIdeal ? [...new Set((notIdeal.split(':')[1] || '').split(',').map(c => WHY[c.trim()]).filter(Boolean))].join(' ve ') : '';
-  $('warn').innerHTML = unsuited ? '<div class="notice">Bu ürün bugünkü hava için uygun değil, o yüzden onunla görünüm önermiyoruz. Farklı bir hava seçerek nasıl giyildiğini görebilirsin.</div>'
-    : notIdeal && why ? `<div class="notice">Küçük bir not: bu ürün bugün ${esc(why)}. Yine de onunla şöyle giyilebilir.</div>` : '';
-  if (!res.outfits.length) { $('outfits').innerHTML = ''; return; }
-  $('outfits').innerHTML = res.outfits.map((o, n) => {
-    const pieces = o.items.map(x => byId(x.id));
-    const total = pieces.reduce((s, it) => s + price(it), 0);
-    return `<article class="look" data-n="${n}">
-      <div class="look-top"><div class="look-title">Görünüm ${n + 1}<span class="pick-tag caps" hidden>Stilistin seçimi</span></div><div class="muted">${pieces.length} parça</div></div>
-      <p class="note" hidden></p>
-      <div class="strip" style="--n:${pieces.length}">${pieces.map(it => `<div class="tile ${it.id === state.productId ? 'this' : ''}"><div class="img">${pic(it)}</div><div class="n">${esc(nameOf(it))}</div><div class="p">${tl(price(it))}</div></div>`).join('')}</div>
-      <div class="look-foot"><div class="sum">Görünümün toplamı <b>${tl(total)}</b></div><button class="btn line" data-add="${pieces.map(it => it.id).join(',')}">Görünümü sepete ekle</button></div>
-    </article>`;
-  }).join('');
-  askStylist(res.outfits, input, ++stylistTicket);
+  const whys = notIdeal ? [...new Set((notIdeal.split(':')[1] || '').split(',').map(c => T[lang]['why_' + c.trim()]).filter(Boolean))] : [];
+  $('warn').innerHTML = unsuited ? `<div class="notice">${esc(t('unsuited'))}</div>`
+    : whys.length ? `<div class="notice">${esc(t('notIdeal', { why: whys.join(t('and')) }))}</div>` : '';
+  $('outfits').innerHTML = res.outfits.map((o, n) => lookHtml(o, n, { main: true, pinned: [state.productId], fresh })).join('');
+  $('shuffle').hidden = !res.outfits.length;
+  if (res.outfits.length) askStylist(res.outfits, input, ++stylistTicket);
+  return ms;
 }
 
 // The AI stylist picks the best look and writes a short note for the shopper.
 async function askStylist(outfits, input, ticket) {
   const w = input.weather;
-  const body = { lang: 'tr', store: true, occasion: input.customer.occasion, recent: [],
+  const body = { lang, store: true, occasion: input.customer.occasion, recent: [],
     weather: { feelsLike: w.feelsLike, wind: w.wind, rain: w.rain, uv: w.uv, sky: w.sky, late: !!w.evening },
     person: { gender: fit() === 'women' ? 'kadin' : 'erkek', styleVibe: input.customer.style, comfort: 'normal', learned: '', taste: '' },
     candidates: stylistCandidates(outfits) };
@@ -372,75 +899,142 @@ async function askStylist(outfits, input, ticket) {
     const r = await fetch('/api/stylist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok || ticket !== stylistTicket) return;
     const j = await r.json();
-    const card = document.querySelector(`.look[data-n="${Number(j.pick)}"]`);
+    if (ticket !== stylistTicket) return;
+    const card = document.querySelector(`#outfits .look[data-n="${Number(j.pick)}"]`);
     if (!card) return;
     card.querySelector('.pick-tag').hidden = false;
     if (j.note) { const n = card.querySelector('.note'); n.textContent = `“${j.note}”`; n.hidden = false; }
     card.parentElement.prepend(card);
-    [...card.parentElement.children].forEach((c, i) => { c.querySelector('.look-title').firstChild.textContent = `Görünüm ${i + 1}`; });
+    [...card.parentElement.children].forEach((c, i) => { c.querySelector('.lt').textContent = t('look', { n: i + 1 }); });
   } catch { /* no stylist: the looks still show */ }
 }
 
-// For the shop owner: what today's weather asks for that the stock can't cover,
-// and which pieces the engine reaches for most today.
+// Looks around what the shopper picked (liked or bagged): every look keeps them all.
+function renderPicks() {
+  const ids = picks();
+  $('picks-sec').hidden = !ids.length;
+  if (!ids.length) { $('picks').innerHTML = ''; return 0; }
+  const input = inputFor(ids, 3, state.round);
+  const { res, ms } = engine(input);
+  const sameSlot = res.warnings.some(x => /same slot/.test(x) && byId((/include "([^"]+)"/.exec(x) || [])[1])?.category !== 'yanina');
+  const unsuited = res.warnings.find(x => /does not suit/.test(x));
+  const chips = ids.map(byId).map(it => `<div class="chip">${pic(it)}<span>${state.liked.includes(it.id) ? '♥ ' : ''}${esc(nameOf(it))}</span><button data-unpick="${it.id}">${esc(t('remove'))}</button></div>`).join('');
+  $('picks').innerHTML = `<div class="caps muted">${esc(t('picksEyebrow'))}</div>
+    <h2>${esc(t('picksTitle'))}</h2>
+    <div class="muted">${esc(t('picksLead'))}</div>
+    <div class="chips">${chips}</div>
+    ${traceHtml(ms, input, res)}
+    ${sameSlot ? `<div class="notice">${esc(t('sameSlot'))}</div>` : ''}
+    ${unsuited ? `<div class="notice">${esc(t('picksUnsuited'))}</div>` : ''}
+    ${res.outfits.map((o, n) => lookHtml(o, n, { main: false, pinned: ids, fresh: true })).join('')}`;
+  return ms;
+}
+
+// For the store owner: what the chosen season asks for that the stock can't cover.
 function renderPanel() {
-  const w = weather();
   const gaps = new Map();
   const used = new Map();
-  for (const [plan] of PLANS) {
+  for (const plan of PLANS) {
+    const w = weather();
     const res = buildOutfits({ catalog: catalog(), weather: { ...w, evening: plan === 'date' }, customer: { fit: fit(), style: styleFor(plan), occasion: plan }, count: 4 });
     for (const o of res.outfits) {
       for (const g of o.gaps) gaps.set(g.code, (gaps.get(g.code) || 0) + 1);
       for (const x of o.items) used.set(x.id, (used.get(x.id) || 0) + 1);
     }
   }
-  const gapList = [...gaps.entries()].sort((a, b) => b[1] - a[1]).map(([code]) => GAP_TR[code]).filter(Boolean);
+  const gapList = [...gaps.entries()].sort((a, b) => b[1] - a[1]).map(([code]) => T[lang].gaps[code]).filter(Boolean);
   const top = [...used.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => byId(id));
-  $('panel').innerHTML = `<div class="caps muted">Mağaza sahibi için</div>
-    <h2>Bugünün özeti</h2>
-    <div class="muted">${esc(weatherLine(w))}. Tüm planlar için kurulan görünümlere göre.</div>
+  $('panel').innerHTML = `<div class="caps muted">${esc(t('ownerEyebrow'))}</div>
+    <h2>${esc(t('ownerTitle'))}</h2>
+    <div class="muted">${esc(t('ownerLead'))}</div>
     <div class="cols">
-      <div><h3>Stokta eksik olanlar</h3>${gapList.length ? `<ul>${gapList.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="muted">Bugünkü hava için stok tam görünüyor.</p>'}</div>
-      <div><h3>Bugün en çok önerilen ürünler</h3><div class="mini">${top.map(it => `<div><div class="img">${pic(it)}</div><div class="n">${esc(nameOf(it))}</div></div>`).join('')}</div></div>
+      <div><h3>${esc(t('gapsH'))}</h3>${gapList.length ? `<ul>${gapList.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="muted">${esc(t('noGaps'))}</p>`}</div>
+      <div><h3>${esc(t('topH'))}</h3><div class="mini">${top.map(it => `<div><div class="img">${pic(it)}</div><div class="n">${esc(nameOf(it))}</div></div>`).join('')}</div></div>
     </div>`;
 }
 
-// Looks built around what's in the cart: every look contains all the cart's pieces
-// (from the current store), and the rest comes from stock.
-function cartIds() { return [...new Set(state.cart)].filter(id => items().some(i => i.id === id)); }
-function renderCartLooks() {
-  const ids = cartIds();
-  $('cartlooks-sec').hidden = !ids.length;
-  if (!ids.length) { $('cartlooks').innerHTML = ''; return; }
-  const w = weather();
-  const res = buildOutfits({ catalog: catalog(), weather: { ...w, evening: state.plan === 'date' }, customer: { fit: fit(), style: styleFor(state.plan), occasion: state.plan }, include: ids, count: 3 });
-  // Two accessories (a bag and an umbrella) are fine together; two tops or two coats are not.
-  const sameSlot = res.warnings.some(x => /same slot/.test(x) && byId((/include "([^"]+)"/.exec(x) || [])[1])?.category !== 'yanina');
-  const unsuited = res.warnings.find(x => /does not suit/.test(x));
-  const cartHtml = ids.map(id => byId(id)).map(it => `<div class="cart-item"><img src="/demo_img/${it.id}.jpg" alt=""><span>${esc(nameOf(it))}</span><button data-remove="${it.id}">Çıkar</button></div>`).join('');
-  const looks = res.outfits.map((o, n) => {
-    const pieces = o.items.map(x => byId(x.id));
-    const missing = pieces.filter(it => !ids.includes(it.id));
-    const extra = missing.reduce((sum, it) => sum + price(it), 0);
-    return `<article class="look"><div class="look-top"><div class="look-title">Görünüm ${n + 1}</div><div class="muted">${missing.length ? `${missing.length} parça daha` : 'Sepetin tamam'}</div></div>
-      <div class="strip" style="--n:${pieces.length}">${pieces.map(it => `<div class="tile ${ids.includes(it.id) ? 'incart' : ''}"><div class="img">${pic(it)}</div><div class="n">${esc(nameOf(it))}</div><div class="p">${tl(price(it))}</div></div>`).join('')}</div>
-      <div class="look-foot"><div class="sum">${missing.length ? `Eksik parçalar <b>${tl(extra)}</b>` : ''}</div>
-        <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn line" data-worn="${pieces.map(it => it.id).join(',')}">Model üzerinde gör</button>${missing.length ? `<button class="btn" data-add="${missing.map(it => it.id).join(',')}">Eksikleri sepete ekle</button>` : ''}</span></div>
-      <div class="worn"></div>
-    </article>`;
-  }).join('');
-  $('cartlooks').innerHTML = `<div class="caps muted">Sepetin</div>
-    <h2>Sepetindekilerle görünümler</h2>
-    <div class="muted">${esc(weatherLine(w))}. Sepetindeki ${ids.length === 1 ? 'ürünle' : 'ürünlerin hepsiyle'} mağazadaki diğer parçalardan kurulan görünümler.</div>
-    <div class="cart-items">${cartHtml}</div>
-    ${sameSlot ? '<div class="notice">Sepetinde aynı yere giyilen iki ürün var (örneğin iki kazak). Görünümleri ilkine göre kurduk.</div>' : ''}
-    ${unsuited ? '<div class="notice">Sepetindeki parçalar bugünkü havada birlikte giyilmiyor. Farklı bir hava seçerek nasıl giyildiklerini görebilirsin.</div>' : ''}
-    ${looks}`;
+// ---------- A new arrival from one photo ----------
+const SAMPLE = { womens: '/demo_new/new_w.jpg', mens: '/demo_new/new_m.jpg' };
+function renderNewPanel() {
+  const np = state.newp;
+  if (!np) { $('newpanel').innerHTML = ''; return; }
+  const f = np.fields;
+  const opt = (list, cur, label) => list.map(v => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(label(v))}</option>`).join('');
+  $('newpanel').innerHTML = `<div class="newpanel">
+    <div class="pv">${np.photo ? `<img src="${esc(np.photo)}" alt="">` : esc(t('npNoPhoto'))}</div>
+    <div>
+      <h3>${esc(t('npTitle'))}</h3>
+      <div class="muted">${esc(np.status === 'reading' ? t('npReading') : np.status === 'read' ? t('npRead') : np.status === 'fail' ? t('npFail') : t('npLead'))}</div>
+      <div class="row"><button class="btn line small" id="np-upload">${esc(t('npUpload'))}</button><button class="btn line small" id="np-sample">${esc(t('npSample'))}</button><button class="small" id="np-cancel" style="text-decoration:underline;color:var(--muted)">${esc(t('npCancel'))}</button></div>
+      ${np.status === 'read' || np.status === 'fail' ? `<div class="fields">
+        <label class="wide">${esc(t('npName'))}<input id="np-name" value="${esc(f.name)}" maxlength="80"></label>
+        <label>${esc(t('npType'))}<select id="np-cat">${opt(Object.keys(KINDS), f.category, c => T[lang].slots[SLOT[c]])}</select></label>
+        <label>${esc(t('npKind'))}<select id="np-art">${opt(KINDS[f.category], f.art, a => a)}</select></label>
+        <label>${esc(t('npColor'))}<select id="np-color">${opt(COLORS, f.color, c => colorName(c, lang))}</select></label>
+        <label>${esc(t('npWarmth'))}<select id="np-warmth">${opt(['1', '2', '3', '4', '5'], String(f.warmth), w => w)}</select></label>
+      </div>
+      <div class="row"><button class="btn" id="np-add">${esc(t('npAdd'))}</button></div>` : ''}
+    </div>
+  </div>`;
+}
+function readFields() {
+  const f = state.newp.fields;
+  const g = id => $(id) && $(id).value;
+  if ($('np-name')) f.name = g('np-name').trim().slice(0, 80) || f.name;
+  if ($('np-cat')) { const c = g('np-cat'); if (c !== f.category) { f.category = c; f.art = KINDS[c][0]; } else f.art = g('np-art'); }
+  if ($('np-color')) f.color = g('np-color');
+  if ($('np-warmth')) f.warmth = Number(g('np-warmth'));
+}
+async function shrink(src) {
+  const im = await loadImg(src);
+  const k = Math.min(1, 1024 / Math.max(im.width, im.height));
+  const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+async function readPhoto(src) {
+  const photo = await shrink(src);
+  state.newp = { photo, status: 'reading', fields: { name: '', category: 'dis', art: 'jacket', color: 'siyah', warmth: 3 } };
+  renderNewPanel();
+  try {
+    const r = await fetch('/api/analyze-photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: photo, lang }) });
+    const j = await r.json();
+    if (!r.ok || !j.category) throw new Error(j.error || 'no result');
+    const cat = KINDS[j.category] ? j.category : 'ust';
+    state.newp.fields = {
+      name: String(j.name || '').slice(0, 80), category: cat, art: KINDS[cat].includes(j.style) ? j.style : KINDS[cat][0],
+      color: COLORS.includes(j.color) ? j.color : 'siyah', color2: COLORS.includes(j.color2) ? j.color2 : undefined,
+      warmth: Math.min(5, Math.max(1, Number(j.warmth) || 3)), formality: [1, 2, 3].includes(j.formality) ? j.formality : 2,
+      rainOk: !!j.rainOk, windproof: !!j.windproof, patternType: j.patternType || 'solid',
+    };
+    state.newp.status = 'read';
+  } catch {
+    state.newp.status = 'fail';
+    state.newp.fields.name = lang === 'tr' ? 'Yeni ürün' : 'New arrival';
+  }
+  if (state.newp) renderNewPanel();
+}
+let newCount = 0;
+function addNew() {
+  readFields();
+  const f = state.newp.fields;
+  const id = `new${++newCount}`;
+  const it = { id, name: f.name || (lang === 'tr' ? 'Yeni ürün' : 'New arrival'), category: f.category, art: f.art, color: f.color, color2: f.color2,
+    warmth: f.warmth, formality: f.formality || 2, gender: fit() === 'women' ? 'kadin' : 'erkek', patternType: f.patternType || 'solid', pattern: 'duz',
+    details: {}, rainOk: !!f.rainOk, windproof: !!f.windproof, photo: state.newp.photo, custom: true };
+  state.added[state.store].push(it);
+  state.newp = null;
+  state.productId = id;
+  state.round = 0;
+  render();
+  done('new');
+  const n = document.querySelectorAll('#outfits .look').length;
+  toast(esc(t('added', { name: it.name, n, ms: lastMain ? lastMain.ms : 1 })));
+  $('photo').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-// "See it worn": the look's product photos go on one board, and the worn-look service
-// (/api/worn) turns it into a photo of a model wearing all of it. Made looks are kept.
-const SLOT_ORDER_EN = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];
+// ---------- See it worn ----------
+const ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];
 function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
 async function boardFor(pieces) {
   const cols = 3, W = 320, H = 400, rows = Math.ceil(pieces.length / cols);
@@ -451,66 +1045,123 @@ async function boardFor(pieces) {
   return c.toDataURL('image/jpeg', 0.9);
 }
 async function seeWorn(ids, box) {
-  const pieces = ids.map(byId).filter(Boolean).sort((a, b) => SLOT_ORDER_EN.indexOf(SLOT[a.category]) - SLOT_ORDER_EN.indexOf(SLOT[b.category]));
-  box.innerHTML = '<div class="wait">Model üzerinde hazırlanıyor. Bu yarım dakika kadar sürer. Aynı görünüm bir dahaki sefere hemen açılır.</div>';
+  const pieces = ids.map(byId).filter(Boolean).sort((a, b) => ORDER.indexOf(SLOT[a.category]) - ORDER.indexOf(SLOT[b.category]));
+  if (pieces.some(p => p.custom)) { box.innerHTML = `<div class="wait">${esc(t('wornNew'))}</div>`; return; }
+  box.innerHTML = `<div class="wait">${esc(t('wornWait'))}</div>`;
   try {
     const image = await boardFor(pieces);
-    const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      ids: pieces.map(p => p.id), image }) });
+    const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: pieces.map(p => p.id), image }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.image) throw new Error(j.error || 'failed');
-    box.innerHTML = `<img src="${j.image}" alt="Model üzerinde görünüm"><div class="muted" style="font-size:12px;margin-top:6px">Yapay zekâyla, mağazanın ürün fotoğraflarından üretildi. Küçük ayrıntılar üründen farklı olabilir.</div>`;
-  } catch (e) {
-    box.innerHTML = '<div class="wait">Şu an model görseli hazırlanamadı. Biraz sonra tekrar dene.</div>';
+    box.innerHTML = `<img src="${esc(j.image)}" alt=""><div class="muted" style="font-size:12px;margin-top:6px">${esc(t('wornDone'))}</div>`;
+    done('worn');
+  } catch {
+    box.innerHTML = `<div class="wait">${esc(t('wornFail'))}</div>`;
   }
 }
 
-// The look studio: a few outfits with an AI-made worn photo (demo_looks/).
-const LOOKS = [
-  { id: 'w_trench', store: 'womens', title: 'Yağmurlu gün, rahat ama düzgün', items: ['wb46', 'wb15', 'wb43', 'wb28', 'wb42'] },
-  { id: 'w_snow', store: 'womens', title: 'Karda sıcak, sade ve şık', items: ['wb1', 'wb10', 'wb14', 'wb43', 'wb28', 'wb36'] },
-  { id: 'w_date', store: 'womens', title: 'Akşam yemeği, tek dikkat çekici parça', items: ['wb3', 'wb17', 'wb40', 'wb45', 'wb35'] },
-  { id: 'm_street', store: 'mens', title: 'Hafta sonu, deri ve kot', items: ['mn46', 'mn37', 'mn39', 'mn40'] },
-  { id: 'm_work', store: 'mens', title: 'Dondurucu iş günü, şık ama sıcak', items: ['mn42', 'mn41', 'mn43', 'mn30', 'mn32'] },
-  { id: 'm_summer', store: 'mens', title: 'Sıcak gün, bol ve rahat', items: ['mn7', 'mn51', 'mn28', 'mn49'] },
-];
-function renderStudio() {
-  const list = LOOKS.filter(l => l.store === state.store);
-  $('studio').innerHTML = list.map(l => {
-    const pieces = l.items.map(byId).filter(Boolean);
-    const total = pieces.reduce((s, it) => s + price(it), 0);
-    return `<article class="sl"><div class="ph"><img src="/demo_looks/${l.id}.jpg" alt="${esc(l.title)}" loading="lazy"><span class="badge">Model üzerinde</span></div>
-      <h3>${esc(l.title)}</h3>
-      <div class="mini">${pieces.map(it => `<img src="/demo_img/${it.id}.jpg" alt="${esc(nameOf(it))}" title="${esc(nameOf(it))}" loading="lazy">`).join('')}</div>
-      <div class="muted" style="font-size:13px">${pieces.map(it => esc(nameOf(it))).join(' · ')}</div>
-      <div class="row"><b>${tl(total)}</b><span style="display:flex;gap:8px"><button class="btn" data-add="${l.items.join(',')}">Sepete ekle</button></span></div>
-    </article>`;
-  }).join('');
-}
-document.addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  if (b.dataset.store) { state.store = b.dataset.store; state.productId = DEFAULT_PRODUCT[state.store]; render(); }
-  else if (b.dataset.wx) { state.preset = b.dataset.wx; render(); }
-  else if (b.dataset.plan !== undefined && b.closest('#plans')) { state.plan = b.dataset.plan || null; render(); }
-  else if (b.dataset.id) { state.productId = b.dataset.id; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-  else if (b.dataset.worn) { b.disabled = true; seeWorn(b.dataset.worn.split(','), b.closest('.look').querySelector('.worn')).finally(() => { b.disabled = false; }); return; }
-  else if (b.dataset.remove) { state.cart = state.cart.filter(id => id !== b.dataset.remove); render(); }
-  else if (b.dataset.add) { state.cart.push(...b.dataset.add.split(',')); render(); }
-  else if (b.id === 'cart') { if (cartIds().length) $('cartlooks-sec').scrollIntoView({ behavior: 'smooth' }); }
-  else if (b.hasAttribute('data-size')) { b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
-  else if (b.id === 'add-one') { state.cart.push(state.productId); render(); }
+// ---------- The pilot form ----------
+$('lead-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  const data = Object.fromEntries(new FormData(f).entries());
+  const msg = $('lead-msg');
+  if (!String(data.brand || '').trim() || !String(data.name || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(data.email || '').trim())) {
+    msg.className = 'msg err'; msg.textContent = t('fNeed'); return;
+  }
+  const btn = f.querySelector('button[type=submit]');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, lang, tried: [...state.tasks] }) });
+    if (!r.ok) throw new Error('failed');
+    msg.className = 'msg ok'; msg.textContent = t('fOk');
+    f.reset();
+  } catch {
+    msg.className = 'msg err'; msg.textContent = t('fErr');
+  } finally { btn.disabled = false; }
 });
 
-render();
-// Live weather for Istanbul (the same forecast source as the app).
-fetchForecast(41.01, 28.98).then(raw => {
-  const c = raw.current || {};
-  const h = new Date().getHours();
-  state.live = { feelsLike: Math.round(c.apparent_temperature), wind: Math.round(c.wind_speed_10m), rain: Math.max(c.precipitation_probability ?? 0, raw.daily?.precipitation_probability_max?.[0] ?? 0), uv: raw.daily?.uv_index_max?.[0] ?? null, sky: skyKind(c.weather_code), evening: h >= 18 };
-  render();
-}).catch(() => { state.preset = 'cool'; render(); });
+// ---------- Clicks ----------
+function renderOutfitsMs() { return lastMain ? lastMain.ms : 1; }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.lang) {
+    lang = b.dataset.lang;
+    try { store && store.setItem('skystyle_site_lang', lang); } catch { /* no storage */ }
+    render(); hero();
+  } else if (b.dataset.store) {
+    state.store = b.dataset.store; state.productId = DEFAULT_PRODUCT[state.store]; state.round = 0; state.newp = null; render();
+  } else if (b.dataset.wx) { state.season = b.dataset.wx; state.round = 0; render(); }
+  else if (b.dataset.plan !== undefined && b.closest('#plans')) { state.plan = b.dataset.plan || null; state.round = 0; render(); }
+  else if (b.dataset.id) { state.productId = b.dataset.id; state.round = 0; render(); $('photo').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else if (b.dataset.like || b.id === 'like-one') {
+    const id = b.dataset.like || state.productId;
+    const was = state.liked.includes(id);
+    state.liked = was ? state.liked.filter(x => x !== id) : state.liked.concat(id);
+    render();
+    if (!was) {
+      done('like');
+      toast(esc(t('toastLike', { n: picks().length, ms: lastPicksMs || 1 })));
+    }
+  } else if (b.dataset.unpick) {
+    state.liked = state.liked.filter(x => x !== b.dataset.unpick); state.cart = state.cart.filter(x => x !== b.dataset.unpick); render();
+  } else if (b.dataset.sold) {
+    const it = byId(b.dataset.sold);
+    state.sold.add(it.id);
+    render();
+    done('sold');
+    toast(esc(t('toastSold', { name: nameOf(it), ms: renderOutfitsMs() })));
+  } else if (b.dataset.restock) {
+    const it = byId(b.dataset.restock);
+    state.sold.delete(it.id); render();
+    toast(esc(t('toastRestock', { name: nameOf(it), ms: renderOutfitsMs() })));
+  } else if (b.id === 'shuffle') {
+    state.round += 1;
+    renderOutfits(true);
+    renderPicks();
+    done('shuffle');
+    toast(esc(t('toastShuffle', { ms: renderOutfitsMs() })));
+  } else if (b.hasAttribute('data-api')) {
+    state.showApi = !state.showApi;
+    if (lastMain) $('trace').innerHTML = traceHtml(lastMain.ms, lastMain.input, lastMain.res);
+    renderPicks();
+  } else if (b.dataset.worn) {
+    b.disabled = true;
+    seeWorn(b.dataset.worn.split(','), b.closest('.look').querySelector('.worn')).finally(() => { b.disabled = false; });
+  } else if (b.dataset.add) { state.cart.push(...b.dataset.add.split(',')); render(); }
+  else if (b.id === 'add-one') { state.cart.push(state.productId); render(); }
+  else if (b.id === 'cart' || b.id === 'liked-btn') { if (picks().length) $('picks-sec').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else if (b.hasAttribute('data-size')) { b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
+  else if (b.id === 'add-new') { state.newp = { photo: null, status: 'idle', fields: {} }; renderNewPanel(); $('newpanel').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  else if (b.id === 'np-cancel') { state.newp = null; renderNewPanel(); }
+  else if (b.id === 'np-upload') { $('file').click(); }
+  else if (b.id === 'np-sample') { readPhoto(SAMPLE[state.store]); }
+  else if (b.id === 'np-add') { addNew(); }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'np-cat') { readFields(); renderNewPanel(); }
+  if (e.target.id === 'file' && e.target.files[0]) {
+    const url = URL.createObjectURL(e.target.files[0]);
+    readPhoto(url).finally(() => URL.revokeObjectURL(url));
+    e.target.value = '';
+  }
+});
 
+// The hero's proof: real numbers from a real build in this browser, right now.
+function hero() {
+  const keep = { store: state.store, productId: state.productId };
+  state.store = 'womens';
+  const input = inputFor('wb40', 3);
+  const { res, ms } = engine(input);
+  Object.assign(state, keep);
+  $('proof').innerHTML = t('proof', { n: res.outfits.length, ms, items: input.catalog.length });
+  $('hero-built').textContent = t('heroBuilt', { ms });
+  $('fact-ms').textContent = `${ms} ms`;
+}
+
+render();
+hero();
 </script>
 </body>
 </html>

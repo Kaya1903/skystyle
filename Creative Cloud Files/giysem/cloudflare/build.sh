@@ -17,6 +17,8 @@ cp demo.html dist/
 [ -d demo_img ] && mkdir -p dist/demo_img && cp demo_img/*.jpg dist/demo_img/
 # The look studio: AI-made worn photos of a few demo outfits.
 [ -d demo_looks ] && mkdir -p dist/demo_looks && cp demo_looks/*.jpg dist/demo_looks/
+# Sample photos for the demo's "add a new arrival" (AI-made, not in the catalog).
+[ -d demo_new ] && mkdir -p dist/demo_new && cp demo_new/*.jpg dist/demo_new/
 for f in *.css *.js; do
   case "$f" in
     *[!A-Za-z0-9_.-]*) continue ;;  # same naming rule as server.py's allowlist
