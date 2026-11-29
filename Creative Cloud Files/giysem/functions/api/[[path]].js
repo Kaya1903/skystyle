@@ -349,7 +349,7 @@ async function stylistChoose(body, env) {
 // "See it worn" for the demo store: the browser sends a board of the look's product
 // photos and the item ids; the prompt is built here from the catalog (worn.js) and
 // FLUX.1 Kontext (a Hugging Face Space, HF_TOKEN secret for the GPU quota) returns a
-// full-body photo of a model wearing the look, in about 35 seconds. Each look is made
+// full-body photo of a model wearing the look, in about 25 seconds (14 steps: as good as 28 here, and faster). Each look is made
 // once and kept in KV (DATA), so the next visitor gets it at once.
 const KONTEXT = 'https://black-forest-labs-flux-1-kontext-dev.hf.space';
 const WORN_HOURLY_LIMIT = 10;
@@ -384,7 +384,7 @@ async function worn(request, env, ip) {
     const [path] = await up.json();
     const call = await fetch(`${KONTEXT}/gradio_api/call/infer`, {
       method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: [{ path, orig_name: 'board.jpg', meta: { _type: 'gradio.FileData' } }, look.prompt, 11, false, 2.5, 28] }),
+      body: JSON.stringify({ data: [{ path, orig_name: 'board.jpg', meta: { _type: 'gradio.FileData' } }, look.prompt, 11, false, 2.5, 14] }),
     });
     if (!call.ok) throw new Error(`call ${call.status}`);
     const { event_id: eid } = await call.json();

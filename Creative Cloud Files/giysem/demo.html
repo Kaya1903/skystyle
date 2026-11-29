@@ -155,6 +155,8 @@
   .worn { margin-top: 16px; }
   .worn img { width: min(420px, 100%); aspect-ratio: 3 / 4; object-fit: cover; background: var(--sand); }
   .worn .wait { padding: 14px 16px; background: var(--sand); color: var(--muted); font-size: 13px; max-width: 420px; }
+  .wbar { height: 3px; background: #e3ded5; margin-top: 10px; overflow: hidden; }
+  .wbar i { display: block; height: 100%; background: var(--ink); transition: width .4s linear; }
   .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
   .chip { display: flex; gap: 10px; align-items: center; background: var(--paper); border: 1px solid var(--line); padding: 6px 10px 6px 6px; font-size: 13px; }
   .chip img { width: 40px; height: 50px; object-fit: cover; background: var(--sand); }
@@ -697,7 +699,7 @@ const T = {
     remove: 'Remove', morePieces: '{n} more pieces', haveAll: 'You have it all', missing: 'Missing pieces <b>{p}</b>', addRest: 'Add the rest to bag',
     sameSlot: 'Two of your picks are worn in the same place (two coats, say). The looks use the first one.',
     picksUnsuited: "Your picks don't go together in the chosen season. Try another season.",
-    wornWait: 'Dressing the model. This takes about half a minute. Next time this look opens at once.',
+    wornLeft: 'Dressing the model, about {s} seconds left. Next time this look opens at once.', wornAlmost: 'Almost ready...',
     wornDone: "Made with AI from the store's product photos. Small details can differ from the product.",
     wornFail: "Couldn't make the model photo right now. Try again in a bit.", wornNew: 'Model photos work for pieces with a studio photo. Add the new arrival to a look first, then try a look without it.',
     collEyebrow: 'The collection', collTitle: 'In stock', addNew: 'Add a new arrival', addNewSub: 'From one photo. It goes straight into looks.',
@@ -824,7 +826,7 @@ const T = {
     remove: 'Çıkar', morePieces: '{n} parça daha', haveAll: 'Hepsi sende', missing: 'Eksik parçalar <b>{p}</b>', addRest: 'Eksikleri sepete ekle',
     sameSlot: 'Seçtiklerinden ikisi aynı yere giyiliyor (örneğin iki mont). Görünümler ilkine göre kuruldu.',
     picksUnsuited: 'Seçtiğin parçalar bu mevsimde birlikte giyilmiyor. Başka bir mevsim dene.',
-    wornWait: 'Model üzerinde hazırlanıyor. Bu yarım dakika kadar sürer. Aynı görünüm bir dahaki sefere hemen açılır.',
+    wornLeft: 'Model giydiriliyor, yaklaşık {s} saniye kaldı. Aynı görünüm bir dahaki sefere hemen açılır.', wornAlmost: 'Neredeyse hazır...',
     wornDone: 'Yapay zekâyla, mağazanın ürün fotoğraflarından üretildi. Küçük ayrıntılar üründen farklı olabilir.',
     wornFail: 'Şu an model görseli hazırlanamadı. Biraz sonra tekrar dene.', wornNew: 'Model görseli stüdyo fotoğrafı olan parçalarla çalışıyor. Yeni ürünün olmadığı bir görünümü dene.',
     collEyebrow: 'Koleksiyon', collTitle: 'Stoktaki ürünler', addNew: 'Yeni ürün ekle', addNewSub: 'Tek fotoğraftan. Hemen kombinlere girer.',
@@ -1116,6 +1118,7 @@ function renderOutfits(fresh = false) {
   $('outfits').innerHTML = res.outfits.map((o, n) => lookHtml(o, n, { main: true, pinned: [state.productId], fresh })).join('');
   $('shuffle').hidden = !res.outfits.length;
   if (res.outfits.length) askStylist(res.outfits, input, ++stylistTicket);
+  if (res.outfits.length) prefetchWorn(res.outfits[0].items.map(x => x.id));
   return ms;
 }
 
@@ -1275,20 +1278,60 @@ async function boardFor(pieces) {
   imgs.forEach((im, k) => g.drawImage(im, 10 + (k % cols) * (W + 10), 10 + Math.floor(k / cols) * (H + 10), W, H));
   return c.toDataURL('image/jpeg', 0.9);
 }
-async function seeWorn(ids, box) {
-  const pieces = ids.map(byId).filter(Boolean).sort((a, b) => ORDER.indexOf(SLOT[a.category]) - ORDER.indexOf(SLOT[b.category]));
-  if (pieces.some(p => p.custom)) { box.innerHTML = `<div class="wait">${esc(t('wornNew'))}</div>`; return; }
-  box.innerHTML = `<div class="wait">${esc(t('wornWait'))}</div>`;
-  try {
+// One job per look: the click, a background start and the feature widget share it.
+const wornJobs = new Map();
+const WORN_EST = 27000;
+const byOrder = ids => ids.map(byId).filter(Boolean).sort((a, b) => ORDER.indexOf(SLOT[a.category]) - ORDER.indexOf(SLOT[b.category]));
+function wornJob(pieces) {
+  const ids = pieces.map(p => p.id);
+  const key = ids.join('+');
+  let job = wornJobs.get(key);
+  if (job) return job;
+  job = { started: Date.now(), done: false };
+  job.promise = (async () => {
     const image = await boardFor(pieces);
-    const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: pieces.map(p => p.id), image }) });
+    const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, image }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.image) throw new Error(j.error || 'failed');
-    box.innerHTML = `<img src="${esc(j.image)}" alt=""><div class="muted" style="font-size:12px;margin-top:6px">${esc(t('wornDone'))}</div>`;
+    return j.image;
+  })();
+  job.promise.then(() => { job.done = true; }, () => { wornJobs.delete(key); });
+  wornJobs.set(key, job);
+  return job;
+}
+const wornBusy = () => [...wornJobs.values()].some(j => !j.done);
+// Start the first look's model photo in the background once the looks have been on
+// screen for a moment, so it is usually ready by the time someone taps the button.
+let prefetchTimer = 0;
+function prefetchWorn(ids) {
+  clearTimeout(prefetchTimer);
+  prefetchTimer = setTimeout(() => {
+    const sec = $('looks-sec').getBoundingClientRect();
+    const onScreen = sec.top < innerHeight && sec.bottom > 0;
+    const pieces = byOrder(ids);
+    if (!onScreen || document.hidden || wornBusy() || pieces.some(p => p.custom)) return;
+    wornJob(pieces);
+  }, 2500);
+}
+async function seeWorn(ids, box) {
+  const pieces = byOrder(ids);
+  if (pieces.some(p => p.custom)) { box.innerHTML = `<div class="wait">${esc(t('wornNew'))}</div>`; return; }
+  const job = wornJob(pieces);
+  const tick = () => {
+    const ms = Date.now() - job.started;
+    const left = Math.round((WORN_EST - ms) / 1000);
+    const pct = Math.min(96, Math.round((ms / WORN_EST) * 100));
+    box.innerHTML = `<div class="wait"><div>${esc(left > 1 ? t('wornLeft', { s: left }) : t('wornAlmost'))}</div><div class="wbar"><i style="width:${pct}%"></i></div></div>`;
+  };
+  let timer = 0;
+  if (!job.done) { tick(); timer = setInterval(tick, 400); }
+  try {
+    const src = await job.promise;
+    box.innerHTML = `<img src="${esc(src)}" alt=""><div class="muted" style="font-size:12px;margin-top:6px">${esc(t('wornDone'))}</div>`;
     done('worn');
   } catch {
     box.innerHTML = `<div class="wait">${esc(t('wornFail'))}</div>`;
-  }
+  } finally { clearInterval(timer); }
 }
 
 // ---------- The pilot form ----------
@@ -1425,14 +1468,7 @@ document.getElementById('file2').addEventListener('change', async e => {
   const url = URL.createObjectURL(f);
   try { const src = await shrink(url); photoCb(src); } finally { URL.revokeObjectURL(url); }
 });
-async function wornFor(ids) {
-  const pieces = ids.map(byId);
-  const image = await boardFor(pieces);
-  const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, image }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.image) throw new Error(j.error || 'failed');
-  return j.image;
-}
+function wornFor(ids) { return wornJob(byOrder(ids)).promise; }
 const features = mountFeatures({ lang: () => lang, price, money, pickPhoto, wornFor });
 
 render();

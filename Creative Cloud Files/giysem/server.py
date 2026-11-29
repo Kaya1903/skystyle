@@ -265,7 +265,7 @@ def make_worn(board, prompt, auth):
     req = urllib.request.Request(f'{KONTEXT}/gradio_api/upload', data=form, method='POST',
                                  headers={**auth, 'Content-Type': f'multipart/form-data; boundary={boundary}'})
     path = json.loads(urllib.request.urlopen(req, timeout=120).read())[0]
-    data = [{'path': path, 'orig_name': 'board.jpg', 'meta': {'_type': 'gradio.FileData'}}, prompt, 11, False, 2.5, 28]
+    data = [{'path': path, 'orig_name': 'board.jpg', 'meta': {'_type': 'gradio.FileData'}}, prompt, 11, False, 2.5, 14]
     req = urllib.request.Request(f'{KONTEXT}/gradio_api/call/infer', data=json.dumps({'data': data}).encode(), method='POST',
                                  headers={**auth, 'Content-Type': 'application/json'})
     eid = json.loads(urllib.request.urlopen(req, timeout=120).read())['event_id']
