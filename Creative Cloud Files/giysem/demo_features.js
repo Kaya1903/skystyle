@@ -52,12 +52,12 @@ const WISHES = {
     ['Spor ayakkabı istiyorum', { warmth: 0, vibe: null, change: ['ayak'], avoid: [], want: ['sneaker'], reply: 'Ayakkabıyı spor ayakkabıya değiştiriyorum.' }],
   ],
 };
-// Worn photos made earlier from these exact product photos (demo_looks/).
+// Model photos made in advance from these exact product photos (demo_looks/, OpenAI).
 const WORN = [
-  { id: 'w_date', items: ['wb3', 'wb17', 'wb40', 'wb45', 'wb35'] },
-  { id: 'm_work', items: ['mn42', 'mn41', 'mn43', 'mn30', 'mn32'] },
-  { id: 'w_snow', items: ['wb1', 'wb10', 'wb14', 'wb43', 'wb28', 'wb36'] },
-  { id: 'm_street', items: ['mn46', 'mn37', 'mn39', 'mn40'] },
+  { id: 'h_leopard', items: ['wb4', 'wb10', 'wb18', 'wb40', 'wb29', 'wb36', 'wb35'] },
+  { id: 'h_bomber', items: ['mn46', 'mn37', 'mn25', 'mn29', 'mn32', 'mn52'] },
+  { id: 'h_trench', items: ['wb3', 'wb10', 'wb15', 'wb43', 'wb29', 'wb36', 'wb35'] },
+  { id: 'h_shearling', items: ['mn6', 'mn12', 'mn41', 'mn25', 'mn30', 'mn32', 'mn36'] },
 ];
 
 const W_TEXT = {
@@ -176,6 +176,12 @@ export function mountFeatures(ctx) {
       el.querySelector('.replay').addEventListener('click', e => { e.stopPropagation(); this.replay(); });
       el.addEventListener('pointerdown', e => { if (e.isTrusted && !e.target.closest('.replay')) this.takeOver(); }, true);
       this.reset();
+      // The widget only grows while it plays: a shorter state never pulls the page up.
+      this.maxH = 0;
+      new ResizeObserver(() => {
+        const h = this.box.offsetHeight;
+        if (h > this.maxH) { this.maxH = h; this.box.style.minHeight = `${h}px`; }
+      }).observe(this.box);
     }
     reset() { this.def.reset(this); this.el.querySelector('.replay').textContent = tx('replay'); this.hint(''); }
     hint(s) { this.el.querySelector('.w-hint').textContent = s; }
@@ -185,7 +191,7 @@ export function mountFeatures(ctx) {
       this.el.classList.add('manual');
       this.hint(tx('yourTurn'));
     }
-    replay() { this.manual = false; this.el.classList.remove('manual'); this.gen++; this.reset(); this.run(); }
+    replay() { this.manual = false; this.played = false; this.el.classList.remove('manual'); this.gen++; this.reset(); this.run(); }
     async wait(ms, gen) {
       const end = Date.now() + ms;
       while (Date.now() < end || !this.visible) {
@@ -210,12 +216,11 @@ export function mountFeatures(ctx) {
       if (this.running) return;
       this.running = true;
       const gen = this.gen;
+      // One run, then it waits for the visitor (Replay plays it again).
       try {
-        for (;;) {
-          await this.def.play(this, gen);
-          await this.wait(2200, gen);
-          this.def.reset(this);
-        }
+        await this.def.play(this, gen);
+        this.played = true;
+        this.hint(tx('yourTurn'));
       } catch (e) { if (e !== STOP) console.error(e); } finally { this.running = false; this.cur.classList.remove('on'); }
     }
   }
@@ -347,8 +352,8 @@ export function mountFeatures(ctx) {
       const s = w.s;
       w.box.innerHTML = `<form class="askf"><input class="ask-in" placeholder="${esc(tx('askPh'))}" maxlength="120" value="${esc(s.text || '')}"><button class="mini-btn dark" type="submit">${esc(tx('ask'))}</button></form>
         <div class="exs">${WISHES[lang()].map(([q], k) => `<button class="ex" data-ex="${k}">${esc(q)}</button>`).join('')}</div>
-        ${s.chips.length ? `<div class="und"><span class="caps muted">${esc(tx('understood'))}</span>${s.chips.map(c => `<span class="uchip">${esc(c)}</span>`).join('')}</div>` : ''}
-        ${s.reply ? `<p class="freply">“${esc(s.reply)}”</p>` : ''}
+        <div class="und" style="visibility:${s.chips.length ? 'visible' : 'hidden'}"><span class="caps muted">${esc(tx('understood'))}</span>${s.chips.map(c => `<span class="uchip">${esc(c)}</span>`).join('')}</div>
+        <p class="freply">${s.reply ? `“${esc(s.reply)}”` : ''}</p>
         <div class="fstatus">${s.html}</div><div class="fbody">${strip(s.look, { keep: ['wb40'], changed: s.changed })}</div>`;
       w.box.querySelector('.askf').addEventListener('submit', e => { e.preventDefault(); const v = w.box.querySelector('.ask-in').value.trim(); if (v) this.ask(w, v); });
     },
@@ -493,7 +498,7 @@ export function mountFeatures(ctx) {
           <div><div class="caps muted">${esc(tx('board'))}</div><div class="board">${pieces.map((it, i) => `<div class="bt" style="--i:${i}">${img(it)}</div>`).join('')}</div></div>
           <div class="wph ${s.phase === 1 ? 'busy' : ''}">${s.phase === 2 ? `<img src="${esc(look.src || `/demo_looks/${look.id}.jpg`)}" alt="">` : `<div class="wwait">${esc(s.phase === 1 ? (s.custom ? tx('making') : tx('dressing')) : '')}</div>`}</div>
         </div>
-        <div class="frow"><span class="muted" style="font-size:12px">${s.phase === 2 ? esc(tx('wornCap')) : s.fail ? esc(tx('makeFail')) : ''}</span><button class="mini-btn" data-make="1" ${s.phase === 1 ? 'disabled' : ''}>${esc(tx('makeNew'))}</button></div>`;
+        <div class="frow"><span class="muted" style="font-size:12px">${s.phase === 2 ? esc(tx('wornCap')) : s.fail ? esc(tx('makeFail')) : ''}</span></div>`;
     },
     async play(w, gen) {
       for (let k = 0; k < WORN.length; k++) {
@@ -595,9 +600,9 @@ export function mountFeatures(ctx) {
       const w = widgets.find(x => x.el === e.target);
       if (!w) continue;
       w.visible = e.isIntersecting;
-      if (w.visible && !w.manual) w.run();
+      if (w.visible && !w.manual && !w.played) w.run();
     }
-  }, { threshold: 0.35 });
+  }, { threshold: 0.45 });
   document.querySelectorAll('[data-feat]').forEach(el => {
     const def = DEFS[el.dataset.feat];
     if (!def) return;
@@ -611,6 +616,6 @@ export function mountFeatures(ctx) {
     io.observe(el);
   });
   return {
-    refresh() { for (const w of widgets) { w.gen++; w.running = false; w.reset(); if (w.visible && !w.manual) w.run(); } },
+    refresh() { for (const w of widgets) { w.gen++; w.running = false; w.reset(); if (w.played) w.hint(tx('yourTurn')); } },
   };
 }
