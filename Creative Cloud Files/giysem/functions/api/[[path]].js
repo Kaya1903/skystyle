@@ -29,6 +29,7 @@
 
 import { STYLIST_GUIDE } from '../../cloudflare/stylist_guide.js';
 import { buildOutfits, stylistCandidates, ENGINE_VERSION } from '../../engine.js';
+import { wornPrompt } from '../../worn.js';
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 // Quick text tasks stay on the fast, low-cost model. Reading a clothing photo
@@ -345,6 +346,81 @@ async function stylistChoose(body, env) {
   }
 }
 
+// "See it worn" for the demo store: the browser sends a board of the look's product
+// photos and the item ids; the prompt is built here from the catalog (worn.js) and
+// FLUX.1 Kontext (a Hugging Face Space, HF_TOKEN secret for the GPU quota) returns a
+// full-body photo of a model wearing the look, in about 35 seconds. Each look is made
+// once and kept in KV (DATA), so the next visitor gets it at once.
+const KONTEXT = 'https://black-forest-labs-flux-1-kontext-dev.hf.space';
+const WORN_HOURLY_LIMIT = 10;
+const WORN_DAILY_LIMIT = 150;
+const WORN_MAX_BYTES = 2 * 1024 * 1024;
+const WORN_KEEP_SECONDS = 180 * 24 * 3600;
+async function worn(request, env, ip) {
+  if (Number(request.headers.get('Content-Length') || 0) > WORN_MAX_BYTES) return json(413, { error: 'request too large' });
+  const raw = await request.text();
+  if (raw.length > WORN_MAX_BYTES) return json(413, { error: 'request too large' });
+  let body;
+  try { body = JSON.parse(raw || '{}'); } catch { return json(400, { error: 'body must be JSON' }); }
+  const look = wornPrompt(Array.isArray(body.ids) ? body.ids.map(String) : []);
+  if (!look) return json(400, { error: 'unknown look' });
+  const key = look.ids.join('+');
+  const kv = env.DATA;
+  if (kv && await kv.get(`worn/${key}`, 'stream').then(s => { s?.cancel?.(); return !!s; }).catch(() => false)) return json(200, { image: `/api/worn/${key}` });
+  if (!env.HF_TOKEN) return json(503, { error: 'HF_TOKEN not set on the server' });
+  if (overLimit('worn', ip, WORN_HOURLY_LIMIT)) return json(429, { error: 'too many requests, try again in a while' });
+  const day = `worn-count/${new Date().toISOString().slice(0, 10)}`;
+  const made = kv ? Number(await kv.get(day).catch(() => 0)) || 0 : 0;
+  if (made >= WORN_DAILY_LIMIT) return json(429, { error: 'daily limit reached' });
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || ''));
+  if (!m) return json(400, { error: 'image must be a jpeg data URL' });
+  const board = Uint8Array.from(atob(m[1]), c => c.charCodeAt(0));
+  try {
+    const auth = { Authorization: `Bearer ${env.HF_TOKEN}` };
+    const form = new FormData();
+    form.append('files', new Blob([board], { type: 'image/jpeg' }), 'board.jpg');
+    const up = await fetch(`${KONTEXT}/gradio_api/upload`, { method: 'POST', headers: auth, body: form });
+    if (!up.ok) throw new Error(`upload ${up.status}`);
+    const [path] = await up.json();
+    const call = await fetch(`${KONTEXT}/gradio_api/call/infer`, {
+      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: [{ path, orig_name: 'board.jpg', meta: { _type: 'gradio.FileData' } }, look.prompt, 11, false, 2.5, 28] }),
+    });
+    if (!call.ok) throw new Error(`call ${call.status}`);
+    const { event_id: eid } = await call.json();
+    const events = await (await fetch(`${KONTEXT}/gradio_api/call/infer/${eid}`, { headers: auth })).text();
+    let last = null, result = null;
+    for (const line of events.split('\n')) {
+      if (line.startsWith('event:')) last = line.slice(6).trim();
+      else if (line.startsWith('data:') && last === 'complete') result = JSON.parse(line.slice(5).trim());
+      else if (line.startsWith('data:') && last === 'error') throw new Error(`space error ${line.slice(5, 200)}`);
+    }
+    const url = result && result[0] && result[0].url;
+    if (!url || !url.startsWith(KONTEXT)) throw new Error('no image from the space');
+    const img = await fetch(url, { headers: auth });
+    if (!img.ok) throw new Error(`download ${img.status}`);
+    const type = img.headers.get('Content-Type') || 'image/webp';
+    const bytes = await img.arrayBuffer();
+    if (kv) {
+      await kv.put(`worn/${key}`, bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type } });
+      await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
+      return json(200, { image: `/api/worn/${key}` });
+    }
+    let bin = '';
+    const u8 = new Uint8Array(bytes);
+    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+    return json(200, { image: `data:${type};base64,${btoa(bin)}` });
+  } catch (e) {
+    return json(502, { error: 'could not make the worn look', detail: String(e && e.message || e).slice(0, 200) });
+  }
+}
+async function wornImage(env, key) {
+  if (!/^[a-z]{2}\d+(\+[a-z]{2}\d+){1,6}$/.test(key) || !env.DATA) return new Response('not found', { status: 404 });
+  const { value, metadata } = await env.DATA.getWithMetadata(`worn/${key}`, 'arrayBuffer');
+  if (!value) return new Response('not found', { status: 404 });
+  return new Response(value, { headers: { 'Content-Type': (metadata && metadata.type) || 'image/webp', 'Cache-Control': 'public, max-age=86400' } });
+}
+
 // The outfit engine as a service (engine.js): a store's catalog and today's
 // conditions in, weather-safe outfits from that catalog out. With "stylist": true
 // the AI stylist also picks the best one and writes a short note for the customer.
@@ -425,7 +501,7 @@ const AI_HOURLY_LIMIT = 120;
 const ERROR_HOURLY_LIMIT = 20;
 const HOUR = 3600 * 1000;
 const SIGNAL_HOURLY_LIMIT = 200;
-const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map() };
+const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map() };
 const KEEP_SECONDS = 90 * 24 * 3600;
 async function keep(env, prefix, entry, metadata) {
   const kv = env.DATA || env.ERRORS;
@@ -549,6 +625,7 @@ export async function onRequestPost({ request, env, params }) {
   if (route === 'signal') return signal(request, env, ip);
   if (route === 'stats') return stats(request, env, ip);
   if (route === 'engine') return engine(request, env, ip);
+  if (route === 'worn') return worn(request, env, ip);
   if (!['analyze-photo', 'style-tip', 'adjust-outfit', 'stylist', 'judge'].includes(route)) return json(404, { error: 'not found' });
   const body = await request.json().catch(() => ({}));
   // Quality tests with the owner's key aren't counted against the hourly limit.
@@ -568,8 +645,10 @@ export async function onRequestPost({ request, env, params }) {
 }
 
 // GET /api/engine: a short description of the engine service for whoever builds on it.
-export function onRequestGet({ params }) {
-  if ((params.path || []).join('/') !== 'engine') return json(405, { error: 'use POST' });
+export function onRequestGet({ params, env }) {
+  const path = params.path || [];
+  if (path.length === 2 && path[0] === 'worn') return wornImage(env, path[1]);
+  if (path.join('/') !== 'engine') return json(405, { error: 'use POST' });
   return json(200, {
     service: 'SkyStyle outfit engine', version: ENGINE_VERSION, method: 'POST /api/engine',
     body: {

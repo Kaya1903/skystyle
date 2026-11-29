@@ -9,7 +9,7 @@
 // Input (all English field names, see normalizeCatalog for the item fields):
 //   { catalog: [...items], weather: { feelsLike, wind, rain, uv, sky, evening },
 //     customer: { fit: 'women'|'men'|'unisex', style, occasion }, count, date,
-//     include: an item id every outfit must contain (optional) }
+//     include: an item id, or a list of ids (a cart), every outfit must contain (optional) }
 // Output:
 //   { outfits: [{ items: [{ slot, id, name, kind, color }], gaps: [{ code, id? }] }], warnings: [...] }
 // `gaps` say what the catalog lacks for today's weather (see GAP_CODES).
@@ -155,11 +155,20 @@ export function buildOutfits(input = {}) {
   if (!items.length) return { outfits: [], warnings: warnings.concat('the catalog has no usable items') };
 
   const byId = new Map(items.map(i => [i.id, i]));
-  // `include`: a piece every outfit must contain (the product a shopper is looking at).
-  const include = input.include == null ? null : String(input.include);
-  const pinned = include ? byId.get(include) : null;
-  if (include && !pinned) return { outfits: [], warnings: warnings.concat(`include "${include}" is not in the catalog (or not in stock)`) };
-  const locks = pinned ? { [pinned.category]: pinned.id } : {};
+  // `include`: one item id, or a list (a shopper's cart), that every outfit must contain.
+  const includeIds = input.include == null ? [] : (Array.isArray(input.include) ? input.include : [input.include]).map(String).slice(0, 6);
+  const locks = {};
+  const pinnedAll = [];
+  for (const id of includeIds) {
+    const it = byId.get(id);
+    if (!it) return { outfits: [], warnings: warnings.concat(`include "${id}" is not in the catalog (or not in stock)`) };
+    // Two pieces for the same slot (two tops) can't both be worn: the first one counts.
+    if (locks[it.category]) { warnings.push(`include "${id}" takes the same slot as "${locks[it.category]}", only the first is used`); continue; }
+    locks[it.category] = it.id;
+    pinnedAll.push(it);
+  }
+  const pinned = pinnedAll[0] || null;
+  const include = pinned ? pinned.id : null;
   const outfits = [];
   const seen = new Set();
   for (let roll = 0; roll < count * 3 + 4 && outfits.length < count; roll++) {
@@ -170,7 +179,7 @@ export function buildOutfits(input = {}) {
     }, items, locks);
     const rows = o.rows.filter(r => r.fromWardrobe && byId.has(r.itemId));
     if (!rows.length) continue;
-    if (pinned && !rows.some(r => r.itemId === pinned.id)) continue;
+    if (pinnedAll.some(p => !rows.some(r => r.itemId === p.id))) continue;
     const sig = rows.map(r => r.itemId).join('|');
     if (seen.has(sig)) continue;
     seen.add(sig);
@@ -184,14 +193,17 @@ export function buildOutfits(input = {}) {
     });
   }
   // The piece doesn't belong in today's weather (a coat on a hot day, sandals in snow).
-  if (pinned && !outfits.length) warnings.push(`include "${include}" does not suit today's weather`);
-  // Open shoes in the cold are a no: better no outfit than sandals under a puffer.
-  if (pinned && outfits.length && outfits.every(o => o.gaps.some(g => g.id === pinned.id && g.code === 'open_shoe'))) {
-    return { outfits: [], warnings: warnings.concat(`include "${include}" does not suit today's weather`) };
+  if (pinnedAll.length && !outfits.length) warnings.push(`include "${pinnedAll.map(p => p.id).join(', ')}" does not suit today's weather`);
+  for (const p of pinnedAll) {
+    // Open shoes in the cold are a no: better no outfit than sandals under a puffer.
+    if (outfits.length && outfits.every(o => o.gaps.some(g => g.id === p.id && g.code === 'open_shoe'))) {
+      return { outfits: [], warnings: warnings.concat(`include "${p.id}" does not suit today's weather`) };
+    }
+    // It fits in, but the engine flags it for today (not rain-proof, doesn't block the wind ...).
+    if (outfits.length && outfits.every(o => o.gaps.some(g => g.id === p.id))) {
+      warnings.push(`include "${p.id}" is not ideal for today's weather: ${outfits[0].gaps.filter(g => g.id === p.id).map(g => g.code).join(', ')}`);
+    }
   }
-  // It fits in, but the engine flags it for today (not rain-proof, doesn't block the wind ...).
-  const flagged = pinned && outfits.length && outfits.every(o => o.gaps.some(g => g.id === pinned.id));
-  if (flagged) warnings.push(`include "${include}" is not ideal for today's weather: ${outfits[0].gaps.filter(g => g.id === pinned.id).map(g => g.code).join(', ')}`);
   return { outfits, warnings };
 }
 

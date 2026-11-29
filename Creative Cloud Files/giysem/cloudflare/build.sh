@@ -15,8 +15,8 @@ cp review.html dist/
 cp demo.html dist/
 # Its product photos (AI-generated studio shots of the made-up items).
 [ -d demo_img ] && mkdir -p dist/demo_img && cp demo_img/*.jpg dist/demo_img/
-# The look studio: AI-made worn photos and 3D figures of a few demo outfits.
-[ -d demo_looks ] && mkdir -p dist/demo_looks && cp demo_looks/*.jpg demo_looks/*.glb dist/demo_looks/
+# The look studio: AI-made worn photos of a few demo outfits.
+[ -d demo_looks ] && mkdir -p dist/demo_looks && cp demo_looks/*.jpg dist/demo_looks/
 for f in *.css *.js; do
   case "$f" in
     *[!A-Za-z0-9_.-]*) continue ;;  # same naming rule as server.py's allowlist

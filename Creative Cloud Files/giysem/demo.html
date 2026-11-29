@@ -77,6 +77,16 @@
   .look-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 18px; flex-wrap: wrap; }
   .look-foot .sum { font-size: 15px; }
 
+  .cartlooks { border-top: 1px solid var(--line); padding: 48px 0 24px; background: #fbf8f3; }
+  .cartlooks h2 { font-family: var(--serif); font-weight: 500; font-size: 34px; line-height: 1.1; margin: 8px 0 6px; }
+  .cart-items { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .cart-item { display: flex; gap: 10px; align-items: center; background: var(--paper); border: 1px solid var(--line); padding: 6px 10px 6px 6px; }
+  .cart-item img { width: 40px; height: 50px; object-fit: cover; background: var(--sand); }
+  .cart-item button { color: var(--muted); font-size: 12px; text-decoration: underline; }
+  .tile.incart .img::after { content: 'Sepette'; position: absolute; left: 8px; top: 8px; background: var(--ink); color: #fff; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; padding: 3px 7px; }
+  .worn { margin-top: 16px; }
+  .worn img { width: min(420px, 100%); aspect-ratio: 3 / 4; object-fit: cover; background: var(--sand); }
+  .worn .wait { padding: 14px 16px; background: var(--sand); color: var(--muted); font-size: 13px; max-width: 420px; }
   .studio { border-top: 1px solid var(--line); padding: 56px 0; background: var(--paper); }
   .studio h2 { font-family: var(--serif); font-weight: 500; font-size: 34px; line-height: 1.1; margin: 8px 0 6px; }
   .studio-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }
@@ -88,14 +98,6 @@
   .sl .mini img { width: 44px; height: 55px; object-fit: cover; background: var(--sand); }
   .sl .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 12px; }
   .sl .btn { height: 42px; padding: 0 18px; }
-  .modal { position: fixed; inset: 0; background: rgba(20, 18, 15, .55); z-index: 50; display: grid; place-items: center; padding: 16px; }
-  .modal-box { background: var(--bg); width: min(720px, 100%); height: min(88vh, 860px); display: flex; flex-direction: column; }
-  .modal-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); gap: 12px; }
-  .modal-top .t { font-family: var(--serif); font-size: 22px; }
-  .modal .stage { flex: 1; position: relative; min-height: 0; }
-  .modal model-viewer { position: absolute; inset: 0; width: 100%; height: 100%; background: radial-gradient(circle at 50% 35%, #ffffff, #ebe7e0); }
-  .modal .loading { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: var(--muted); font-size: 13px; letter-spacing: .08em; pointer-events: none; }
-  .modal .hint { font-size: 12px; color: var(--muted); padding: 10px 18px; border-top: 1px solid var(--line); }
   .collection { border-top: 1px solid var(--line); padding: 56px 0; }
   .collection h2 { font-family: var(--serif); font-weight: 500; font-size: 30px; margin: 6px 0 22px; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 16px; }
@@ -174,6 +176,10 @@
     </div>
   </div>
 
+  <section class="cartlooks" id="cartlooks-sec" hidden>
+    <div class="wrap" id="cartlooks"></div>
+  </section>
+
   <section class="looks">
     <div class="wrap">
       <div class="looks-head">
@@ -195,8 +201,8 @@
   <section class="studio">
     <div class="wrap">
       <div class="caps muted">Görünüm stüdyosu</div>
-      <h2>Giyilmiş hâliyle, her açıdan</h2>
-      <div class="muted">Stilistin seçtiği görünümler, mağazanın ürün fotoğraflarından yapay zekâyla giydirildi. 3D'de çevirip her açıdan inceleyebilirsin.</div>
+      <h2>Model üzerinde görünümler</h2>
+      <div class="muted">Stilistin seçtiği görünümler, mağazanın kendi ürün fotoğraflarından yapay zekâyla bir modelin üzerine giydirildi.</div>
       <div class="studio-grid" id="studio"></div>
     </div>
   </section>
@@ -323,6 +329,7 @@ function render() {
   $('grid').innerHTML = items().map(i => `<button class="prod ${i.id === state.productId ? 'on' : ''}" data-id="${i.id}"><div class="img">${pic(i)}</div><div class="n">${esc(nameOf(i))}</div><div class="p">${tl(price(i))}</div></button>`).join('');
   const total = state.cart.reduce((s, id) => s + price(byId(id) || STORES.womens.items.concat(STORES.mens.items).find(x => x.id === id)), 0);
   $('cart').textContent = `Sepet (${state.cart.length})${state.cart.length ? ' · ' + tl(total) : ''}`;
+  renderCartLooks();
   renderOutfits();
   renderStudio();
   renderPanel();
@@ -398,7 +405,67 @@ function renderPanel() {
     </div>`;
 }
 
-// The look studio: a few outfits with an AI-made worn photo and a 3D figure (demo_looks/).
+// Looks built around what's in the cart: every look contains all the cart's pieces
+// (from the current store), and the rest comes from stock.
+function cartIds() { return [...new Set(state.cart)].filter(id => items().some(i => i.id === id)); }
+function renderCartLooks() {
+  const ids = cartIds();
+  $('cartlooks-sec').hidden = !ids.length;
+  if (!ids.length) { $('cartlooks').innerHTML = ''; return; }
+  const w = weather();
+  const res = buildOutfits({ catalog: catalog(), weather: { ...w, evening: state.plan === 'date' }, customer: { fit: fit(), style: styleFor(state.plan), occasion: state.plan }, include: ids, count: 3 });
+  // Two accessories (a bag and an umbrella) are fine together; two tops or two coats are not.
+  const sameSlot = res.warnings.some(x => /same slot/.test(x) && byId((/include "([^"]+)"/.exec(x) || [])[1])?.category !== 'yanina');
+  const unsuited = res.warnings.find(x => /does not suit/.test(x));
+  const cartHtml = ids.map(id => byId(id)).map(it => `<div class="cart-item"><img src="/demo_img/${it.id}.jpg" alt=""><span>${esc(nameOf(it))}</span><button data-remove="${it.id}">Çıkar</button></div>`).join('');
+  const looks = res.outfits.map((o, n) => {
+    const pieces = o.items.map(x => byId(x.id));
+    const missing = pieces.filter(it => !ids.includes(it.id));
+    const extra = missing.reduce((sum, it) => sum + price(it), 0);
+    return `<article class="look"><div class="look-top"><div class="look-title">Görünüm ${n + 1}</div><div class="muted">${missing.length ? `${missing.length} parça daha` : 'Sepetin tamam'}</div></div>
+      <div class="strip" style="--n:${pieces.length}">${pieces.map(it => `<div class="tile ${ids.includes(it.id) ? 'incart' : ''}"><div class="img">${pic(it)}</div><div class="n">${esc(nameOf(it))}</div><div class="p">${tl(price(it))}</div></div>`).join('')}</div>
+      <div class="look-foot"><div class="sum">${missing.length ? `Eksik parçalar <b>${tl(extra)}</b>` : ''}</div>
+        <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn line" data-worn="${pieces.map(it => it.id).join(',')}">Model üzerinde gör</button>${missing.length ? `<button class="btn" data-add="${missing.map(it => it.id).join(',')}">Eksikleri sepete ekle</button>` : ''}</span></div>
+      <div class="worn"></div>
+    </article>`;
+  }).join('');
+  $('cartlooks').innerHTML = `<div class="caps muted">Sepetin</div>
+    <h2>Sepetindekilerle görünümler</h2>
+    <div class="muted">${esc(weatherLine(w))}. Sepetindeki ${ids.length === 1 ? 'ürünle' : 'ürünlerin hepsiyle'} mağazadaki diğer parçalardan kurulan görünümler.</div>
+    <div class="cart-items">${cartHtml}</div>
+    ${sameSlot ? '<div class="notice">Sepetinde aynı yere giyilen iki ürün var (örneğin iki kazak). Görünümleri ilkine göre kurduk.</div>' : ''}
+    ${unsuited ? '<div class="notice">Sepetindeki parçalar bugünkü havada birlikte giyilmiyor. Farklı bir hava seçerek nasıl giyildiklerini görebilirsin.</div>' : ''}
+    ${looks}`;
+}
+
+// "See it worn": the look's product photos go on one board, and the worn-look service
+// (/api/worn) turns it into a photo of a model wearing all of it. Made looks are kept.
+const SLOT_ORDER_EN = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+async function boardFor(pieces) {
+  const cols = 3, W = 320, H = 400, rows = Math.ceil(pieces.length / cols);
+  const c = document.createElement('canvas'); c.width = cols * (W + 10) + 10; c.height = rows * (H + 10) + 10;
+  const g = c.getContext('2d'); g.fillStyle = '#f6f5f2'; g.fillRect(0, 0, c.width, c.height);
+  const imgs = await Promise.all(pieces.map(it => loadImg(`/demo_img/${it.id}.jpg`)));
+  imgs.forEach((im, k) => g.drawImage(im, 10 + (k % cols) * (W + 10), 10 + Math.floor(k / cols) * (H + 10), W, H));
+  return c.toDataURL('image/jpeg', 0.9);
+}
+async function seeWorn(ids, box) {
+  const pieces = ids.map(byId).filter(Boolean).sort((a, b) => SLOT_ORDER_EN.indexOf(SLOT[a.category]) - SLOT_ORDER_EN.indexOf(SLOT[b.category]));
+  box.innerHTML = '<div class="wait">Model üzerinde hazırlanıyor. Bu yarım dakika kadar sürer. Aynı görünüm bir dahaki sefere hemen açılır.</div>';
+  try {
+    const image = await boardFor(pieces);
+    const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      ids: pieces.map(p => p.id), image }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.image) throw new Error(j.error || 'failed');
+    box.innerHTML = `<img src="${j.image}" alt="Model üzerinde görünüm"><div class="muted" style="font-size:12px;margin-top:6px">Yapay zekâyla, mağazanın ürün fotoğraflarından üretildi. Küçük ayrıntılar üründen farklı olabilir.</div>`;
+  } catch (e) {
+    box.innerHTML = '<div class="wait">Şu an model görseli hazırlanamadı. Biraz sonra tekrar dene.</div>';
+  }
+}
+
+// The look studio: a few outfits with an AI-made worn photo (demo_looks/).
 const LOOKS = [
   { id: 'w_trench', store: 'womens', title: 'Yağmurlu gün, rahat ama düzgün', items: ['wb46', 'wb15', 'wb43', 'wb28', 'wb42'] },
   { id: 'w_snow', store: 'womens', title: 'Karda sıcak, sade ve şık', items: ['wb1', 'wb10', 'wb14', 'wb43', 'wb28', 'wb36'] },
@@ -407,52 +474,19 @@ const LOOKS = [
   { id: 'm_work', store: 'mens', title: 'Dondurucu iş günü, şık ama sıcak', items: ['mn42', 'mn41', 'mn43', 'mn30', 'mn32'] },
   { id: 'm_summer', store: 'mens', title: 'Sıcak gün, bol ve rahat', items: ['mn7', 'mn51', 'mn28', 'mn49'] },
 ];
-const LOOKS_3D = new Set(['w_trench', 'w_date', 'm_street', 'm_summer']);
 function renderStudio() {
   const list = LOOKS.filter(l => l.store === state.store);
   $('studio').innerHTML = list.map(l => {
     const pieces = l.items.map(byId).filter(Boolean);
     const total = pieces.reduce((s, it) => s + price(it), 0);
-    return `<article class="sl"><div class="ph"><img src="/demo_looks/${l.id}.jpg" alt="${esc(l.title)}" loading="lazy">${LOOKS_3D.has(l.id) ? '<span class="badge">3D</span>' : ''}</div>
+    return `<article class="sl"><div class="ph"><img src="/demo_looks/${l.id}.jpg" alt="${esc(l.title)}" loading="lazy"><span class="badge">Model üzerinde</span></div>
       <h3>${esc(l.title)}</h3>
       <div class="mini">${pieces.map(it => `<img src="/demo_img/${it.id}.jpg" alt="${esc(nameOf(it))}" title="${esc(nameOf(it))}" loading="lazy">`).join('')}</div>
       <div class="muted" style="font-size:13px">${pieces.map(it => esc(nameOf(it))).join(' · ')}</div>
-      <div class="row"><b>${tl(total)}</b><span style="display:flex;gap:8px">${LOOKS_3D.has(l.id) ? `<button class="btn line" data-3d="${l.id}">3D incele</button>` : ''}<button class="btn" data-add="${l.items.join(',')}">Sepete ekle</button></span></div>
+      <div class="row"><b>${tl(total)}</b><span style="display:flex;gap:8px"><button class="btn" data-add="${l.items.join(',')}">Sepete ekle</button></span></div>
     </article>`;
   }).join('');
 }
-// The 3D viewer is loaded only when someone opens it.
-let viewerLoading = null;
-function loadViewer() {
-  if (!viewerLoading) viewerLoading = new Promise((resolve, reject) => {
-    const sc = document.createElement('script'); sc.type = 'module';
-    sc.src = 'https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js';
-    sc.onload = resolve; sc.onerror = reject; document.head.appendChild(sc);
-  });
-  return viewerLoading;
-}
-async function open3d(id) {
-  const look = LOOKS.find(l => l.id === id);
-  const wrap = document.createElement('div');
-  wrap.className = 'modal';
-  wrap.innerHTML = `<div class="modal-box"><div class="modal-top"><span class="t">${esc(look.title)}</span><button class="btn line" data-close>Kapat</button></div>
-    <div class="stage"><div class="loading">3D figür yükleniyor...</div><model-viewer src="/demo_looks/${id}.glb" camera-controls auto-rotate auto-rotate-delay="400" rotation-per-second="22deg" camera-orbit="-60deg 85deg auto" shadow-intensity="1" exposure="0.95" environment-image="legacy" touch-action="pan-y" alt="${esc(look.title)}"></model-viewer></div>
-    <div class="hint">Sürükleyerek çevir, iki parmakla ya da tekerlekle yakınlaştır. Figür, ürün fotoğraflarından yapay zekâyla üretildi; küçük ayrıntılar üründen farklı olabilir.</div></div>`;
-  document.body.appendChild(wrap);
-  wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) wrap.remove(); });
-  await loadViewer();
-  const mv = wrap.querySelector('model-viewer');
-  // Fabric should look like fabric: drop the generated gloss map, fully matte.
-  mv.addEventListener('load', () => {
-    const l = wrap.querySelector('.loading'); if (l) l.remove();
-    for (const m of mv.model.materials) {
-      const pr = m.pbrMetallicRoughness;
-      try { pr.metallicRoughnessTexture.setTexture(null); } catch { /* none */ }
-      pr.setMetallicFactor(0); pr.setRoughnessFactor(1);
-    }
-  });
-}
-
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -460,8 +494,10 @@ document.addEventListener('click', e => {
   else if (b.dataset.wx) { state.preset = b.dataset.wx; render(); }
   else if (b.dataset.plan !== undefined && b.closest('#plans')) { state.plan = b.dataset.plan || null; render(); }
   else if (b.dataset.id) { state.productId = b.dataset.id; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-  else if (b.dataset['3d']) { open3d(b.dataset['3d']); return; }
+  else if (b.dataset.worn) { b.disabled = true; seeWorn(b.dataset.worn.split(','), b.closest('.look').querySelector('.worn')).finally(() => { b.disabled = false; }); return; }
+  else if (b.dataset.remove) { state.cart = state.cart.filter(id => id !== b.dataset.remove); render(); }
   else if (b.dataset.add) { state.cart.push(...b.dataset.add.split(',')); render(); }
+  else if (b.id === 'cart') { if (cartIds().length) $('cartlooks-sec').scrollIntoView({ behavior: 'smooth' }); }
   else if (b.hasAttribute('data-size')) { b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
   else if (b.id === 'add-one') { state.cart.push(state.productId); render(); }
 });

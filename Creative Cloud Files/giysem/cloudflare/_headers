@@ -13,5 +13,3 @@
 /demo_looks/*
   Cache-Control: public, max-age=86400
 
-/demo_looks/*.glb
-  Content-Type: model/gltf-binary

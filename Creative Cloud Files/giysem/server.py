@@ -180,6 +180,110 @@ PUBLIC_FILE = re.compile(r'^/(?:(?:demo_img|demo_looks)/)?[A-Za-z0-9_-]+\.(?:htm
 PRIVATE_FILES = {'/server.py'}
 
 
+# "See it worn" (same as /api/worn on Cloudflare, prompt rules from worn.js): the demo
+# look's product board goes to FLUX.1 Kontext on Hugging Face with a prompt built from
+# the catalog. Token: HF_TOKEN, or the one saved in ~/.cache/huggingface/token (only
+# ever sent to the Space). Made looks are kept in memory for this run.
+KONTEXT = 'https://black-forest-labs-flux-1-kontext-dev.hf.space'
+WORN_HOURLY_LIMIT = 10
+_worn_hits = {}
+_worn_cache = {}
+_WORN_SLOT = {'ust': 'top', 'ustune': 'mid', 'dis': 'outer', 'alt': 'bottom', 'ayak': 'shoes', 'yanina': 'accessory'}
+_WORN_ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory']
+_WORN_CUT = {
+    'wide': 'with very wide full-length legs and long straight hems falling over the shoes (not cuffed)',
+    'relaxed': 'with relaxed straight full-length legs, hems not cuffed',
+    'oversized': 'with very baggy full-length legs, hems not cuffed',
+    'slim': 'with slim full-length legs, hems not cuffed',
+    'regular': 'with straight full-length legs, hems not cuffed',
+    'cropped': 'cropped just above the ankle',
+}
+_WORN_ON = {
+    'scarf': 'around {p} neck', 'beanie': 'on {p} head', 'sunglasses': 'on {p} face', 'catglasses': 'on {p} face',
+    'bag': 'on {p} shoulder', 'tote': 'on {p} shoulder', 'crossbody': 'worn across {p} body', 'watch': 'on {p} wrist',
+    'belt': 'at {p} waist', 'umbrella': 'closed, held in one hand', 'cap': 'on {p} head', 'bucket': 'on {p} head', 'strawhat': 'on {p} head',
+}
+
+
+def _demo_items():
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'eval_data.js'), encoding='utf-8').read()
+    out = {}
+    for m in re.finditer(r"P\('(\w+)', '([^']+)', '(\w+)', '(\w+)',[^\n]*", src):
+        sil = re.search(r"silhouette: '(\w+)'", m.group(0))
+        out[m.group(1)] = {'name': m.group(2), 'slot': _WORN_SLOT[m.group(3)], 'art': m.group(4),
+                           'silhouette': sil.group(1) if sil else None, 'who': 'woman' if m.group(1).startswith('wb') else 'man'}
+    return out
+
+
+def worn_prompt(ids):
+    items = _demo_items()
+    if not isinstance(ids, list) or not 2 <= len(ids) <= 7 or len(set(ids)) != len(ids):
+        return None
+    pieces = [items.get(str(i)) for i in ids]
+    if any(p is None for p in pieces) or len({p['who'] for p in pieces}) != 1:
+        return None
+    who = pieces[0]['who']
+    pron = 'her' if who == 'woman' else 'his'
+    order = sorted(range(len(ids)), key=lambda k: _WORN_ORDER.index(pieces[k]['slot']))
+    pieces = [pieces[k] for k in order]
+    ids = [str(ids[k]) for k in order]
+    has_mid = any(p['slot'] == 'mid' for p in pieces)
+    parts = []
+    for it in pieces:
+        name = 'the ' + it['name'].lower()
+        if it['slot'] == 'mid':
+            parts.append(name + ' over it')
+        elif it['slot'] == 'outer':
+            parts.append(name + ' worn open over ' + ('both' if has_mid else 'it'))
+        elif it['slot'] == 'bottom':
+            parts.append(name if it['art'] in ('dress', 'skirt', 'shorts') else f"{name} {_WORN_CUT.get(it['silhouette'], _WORN_CUT['regular'])}")
+        elif it['slot'] == 'accessory':
+            parts.append(f"{name} {_WORN_ON.get(it['art'], 'with the look').replace('{p}', pron)}")
+        else:
+            parts.append(name)
+    lst = ', '.join(parts[:-1]) + ' and ' + parts[-1]
+    prompt = (f'Replace this product board with a single full-body fashion photo of a young {who} standing straight facing the camera, '
+              f'whole body from head to shoes in frame, wearing all of these exact pieces together: {lst}. '
+              "Keep every garment's color, material, cut and length identical to the board. Plain light grey studio background, soft even light.")
+    return {'ids': ids, 'prompt': prompt}
+
+
+def _hf_auth():
+    token = os.environ.get('HF_TOKEN')
+    path = os.path.expanduser('~/.cache/huggingface/token')
+    if not token and os.path.exists(path):
+        token = open(path).read().strip()
+    return {'Authorization': 'Bearer ' + token} if token else None
+
+
+def make_worn(board, prompt, auth):
+    """Board jpeg bytes + prompt -> (content type, image bytes) from the Kontext Space."""
+    boundary = 'skystyle' + str(int(time.time() * 1000))
+    form = (f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="board.jpg"\r\n'
+            'Content-Type: image/jpeg\r\n\r\n').encode() + board + f'\r\n--{boundary}--\r\n'.encode()
+    req = urllib.request.Request(f'{KONTEXT}/gradio_api/upload', data=form, method='POST',
+                                 headers={**auth, 'Content-Type': f'multipart/form-data; boundary={boundary}'})
+    path = json.loads(urllib.request.urlopen(req, timeout=120).read())[0]
+    data = [{'path': path, 'orig_name': 'board.jpg', 'meta': {'_type': 'gradio.FileData'}}, prompt, 11, False, 2.5, 28]
+    req = urllib.request.Request(f'{KONTEXT}/gradio_api/call/infer', data=json.dumps({'data': data}).encode(), method='POST',
+                                 headers={**auth, 'Content-Type': 'application/json'})
+    eid = json.loads(urllib.request.urlopen(req, timeout=120).read())['event_id']
+    events = urllib.request.urlopen(urllib.request.Request(f'{KONTEXT}/gradio_api/call/infer/{eid}', headers=auth), timeout=420).read().decode()
+    last, result = None, None
+    for line in events.split('\n'):
+        if line.startswith('event:'):
+            last = line[6:].strip()
+        elif line.startswith('data:') and last == 'complete':
+            result = json.loads(line[5:].strip())
+        elif line.startswith('data:') and last == 'error':
+            raise RuntimeError('space error ' + line[5:200])
+    url = result and result[0] and result[0].get('url')
+    if not url or not url.startswith(KONTEXT):
+        raise RuntimeError('no image from the space')
+    r = urllib.request.urlopen(urllib.request.Request(url, headers=auth), timeout=120)
+    return r.headers.get('Content-Type') or 'image/webp', r.read()
+
+
 def is_public_path(raw_path):
     path = raw_path.split('?', 1)[0].split('#', 1)[0]
     if path == '/':
@@ -294,6 +398,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not self._site_authorized():
             self._send_auth_challenge()
             return
+        m = re.match(r'^/api/worn/([a-z]{2}\d+(?:\+[a-z]{2}\d+){1,6})$', self.path)
+        if m:
+            hit = _worn_cache.get(m.group(1))
+            if not hit:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', hit[0])
+            self.send_header('Content-Length', str(len(hit[1])))
+            self.end_headers()
+            self.wfile.write(hit[1])
+            return
         if not is_public_path(self.path):
             self.send_error(404)
             return
@@ -320,6 +436,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == '/api/stats':
             self._handle_stats()
+            return
+        if self.path == '/api/worn':
+            self._handle_worn()
             return
         if self.path in ('/api/analyze-photo', '/api/style-tip', '/api/adjust-outfit', '/api/stylist') \
                 and over_limit(self.client_address[0]):
@@ -386,6 +505,38 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                       'o': entry['occasion'], 'b': entry['band'], 'g': entry['gender'], 'k': entry['kind']}})
         self.send_response(204)
         self.end_headers()
+
+    def _handle_worn(self):
+        body = self._read_json(limit=2 * 1024 * 1024)
+        look = worn_prompt([str(i) for i in body.get('ids') or []])
+        if not look:
+            self._send_json(400, {'error': 'unknown look'})
+            return
+        key = '+'.join(look['ids'])
+        if key in _worn_cache:
+            self._send_json(200, {'image': f'/api/worn/{key}'})
+            return
+        auth = _hf_auth()
+        if not auth:
+            self._send_json(503, {'error': 'HF_TOKEN not set on the server'})
+            return
+        ip = self.client_address[0]
+        now = time.time()
+        recent = [t for t in _worn_hits.get(ip, []) if now - t < 3600]
+        if len(recent) >= WORN_HOURLY_LIMIT:
+            self._send_json(429, {'error': 'too many requests, try again in a while'})
+            return
+        _worn_hits[ip] = recent + [now]
+        m = re.match(r'^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$', str(body.get('image') or ''))
+        if not m:
+            self._send_json(400, {'error': 'image must be a jpeg data URL'})
+            return
+        try:
+            _worn_cache[key] = make_worn(base64.b64decode(m.group(1)), look['prompt'], auth)
+        except Exception as e:
+            self._send_json(502, {'error': 'could not make the worn look', 'detail': str(e)[:200]})
+            return
+        self._send_json(200, {'image': f'/api/worn/{key}'})
 
     def _handle_stats(self):
         """Data for the private /stats page. Key: STATS_KEY, or 'local' when it isn't set."""
