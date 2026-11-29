@@ -249,7 +249,9 @@ def worn_prompt(ids):
               f'{she} wears all of these exact pieces together: {lst}. '
               "Keep every garment's color, material, cut and length identical to the board. Plain light grey studio background, soft even light, "
               'sharp focus, high detail, natural skin, realistic face and hands.')
-    return {'ids': ids, 'prompt': prompt}
+    ref = (prompt.replace('Replace this product board with a single', 'Using the product photos provided as references, make a single')
+           .replace('identical to the board', 'identical to the reference photos') + ' Every piece from the reference photos must be visible on the person.')
+    return {'ids': ids, 'prompt': prompt, 'refPrompt': ref}
 
 
 def _hf_auth():
@@ -258,6 +260,32 @@ def _hf_auth():
     if not token and os.path.exists(path):
         token = open(path).read().strip()
     return {'Authorization': 'Bearer ' + token} if token else None
+
+
+def _openai_key():
+    key = os.environ.get('OPENAI_API_KEY')
+    path = os.path.expanduser('~/.config/openai/key')
+    if not key and os.path.exists(path):
+        key = open(path).read().strip()
+    return key
+
+
+def make_worn_openai(ids, prompt, key):
+    """Each product photo as its own reference -> (content type, image bytes), OpenAI image edit API."""
+    boundary = 'skystyle' + str(int(time.time() * 1000))
+    parts = []
+    for name, value in (('model', os.environ.get('OPENAI_IMAGE_MODEL', 'gpt-image-2.6-sunburst')), ('prompt', prompt), ('size', '832x1248'),
+                        ('quality', 'high'), ('output_format', 'jpeg'), ('n', '1')):
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+    here = os.path.dirname(os.path.abspath(__file__))
+    for i in ids:
+        data = open(os.path.join(here, 'demo_img', f'{i}.jpg'), 'rb').read()
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; filename="{i}.jpg"\r\nContent-Type: image/jpeg\r\n\r\n'.encode() + data + b'\r\n')
+    body = b''.join(parts) + f'--{boundary}--\r\n'.encode()
+    req = urllib.request.Request('https://api.openai.com/v1/images/edits', data=body, method='POST',
+                                 headers={'Authorization': 'Bearer ' + key, 'Content-Type': f'multipart/form-data; boundary={boundary}'})
+    j = json.loads(urllib.request.urlopen(req, timeout=300).read())
+    return 'image/jpeg', base64.b64decode(j['data'][0]['b64_json'])
 
 
 def make_worn(board, prompt, auth, steps=14):
@@ -524,11 +552,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         key = '+'.join(look['ids'])
         if key in _worn_cache:
-            self._send_json(200, {'image': f'/api/worn/{key}?v=2'})
+            self._send_json(200, {'image': f'/api/worn/{key}?v=3'})
             return
         auth = _hf_auth()
-        if not auth:
-            self._send_json(503, {'error': 'HF_TOKEN not set on the server'})
+        okey = _openai_key()
+        if not auth and not okey:
+            self._send_json(503, {'error': 'no image service set on the server'})
             return
         ip = self.client_address[0]
         now = time.time()
@@ -537,16 +566,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._send_json(429, {'error': 'too many requests, try again in a while'})
             return
         _worn_hits[ip] = recent + [now]
+        # OpenAI first (every product photo as its own reference), Kontext from the board as backup.
+        why = ''
+        if okey:
+            try:
+                _worn_cache[key] = make_worn_openai(look['ids'], look['refPrompt'], okey)
+            except Exception as e:
+                why = str(e)[:200]
         m = re.match(r'^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$', str(body.get('image') or ''))
-        if not m:
-            self._send_json(400, {'error': 'image must be a jpeg data URL'})
+        if key not in _worn_cache and auth and m:
+            try:
+                _worn_cache[key] = make_worn(base64.b64decode(m.group(1)), look['prompt'], auth, 28 if body.get('hq') else 14)
+            except Exception as e:
+                why += ' | ' + str(e)[:200]
+        if key not in _worn_cache:
+            self._send_json(502, {'error': 'could not make the worn look', 'detail': why})
             return
-        try:
-            _worn_cache[key] = make_worn(base64.b64decode(m.group(1)), look['prompt'], auth, 28 if body.get('hq') else 14)
-        except Exception as e:
-            self._send_json(502, {'error': 'could not make the worn look', 'detail': str(e)[:200]})
-            return
-        self._send_json(200, {'image': f'/api/worn/{key}?v=2'})
+        self._send_json(200, {'image': f'/api/worn/{key}?v=3'})
 
     def _handle_stats(self):
         """Data for the private /stats page. Key: STATS_KEY, or 'local' when it isn't set."""

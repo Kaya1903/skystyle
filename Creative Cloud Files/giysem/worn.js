@@ -1,7 +1,7 @@
 // "See it worn": the image prompt for a look from the demo stores, built on the
-// server from the catalog (never from text the browser sends). The image model
-// gets a board of the look's product photos and this prompt, and returns a
-// full-body photo of a model wearing all of it. Each piece's cut and hems are
+// server from the catalog (never from text the browser sends). The image model gets
+// the look's product photos (one by one, or on one board for the backup model) and
+// this prompt, and returns a full-body photo of a model wearing all of it. Each piece's cut and hems are
 // spelled out, or the model drifts to average cuts (cuffed jeans, slim legs).
 import { STORES } from './eval_data.js';
 
@@ -50,7 +50,10 @@ export function wornPrompt(ids) {
       + `${who === 'woman' ? 'She' : 'He'} wears all of these exact pieces together: ${list}. `
       + "Keep every garment's color, material, cut and length identical to the board. Plain light grey studio background, soft even light, "
       + 'sharp focus, high detail, natural skin, realistic face and hands.';
-    return { who, ids: pieces.map(x => x.id), prompt };
+    // The same request for a model that gets each product photo as its own reference.
+    const refPrompt = prompt.replace('Replace this product board with a single', 'Using the product photos provided as references, make a single')
+      .replace('identical to the board', 'identical to the reference photos') + ' Every piece from the reference photos must be visible on the person.';
+    return { who, ids: pieces.map(x => x.id), prompt, refPrompt };
   }
   return null;
 }

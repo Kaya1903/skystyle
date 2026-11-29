@@ -346,16 +346,72 @@ async function stylistChoose(body, env) {
   }
 }
 
-// "See it worn" for the demo store: the browser sends a board of the look's product
-// photos and the item ids; the prompt is built here from the catalog (worn.js) and
-// FLUX.1 Kontext (a Hugging Face Space, HF_TOKEN secret for the GPU quota) returns a
-// full-body photo of a model wearing the look, in about 25 seconds (14 steps; "hq" asks for 28 for photos made in the background or in advance). The board is tall, so the photo is tall and the model fills it. Each look is made
-// once and kept in KV (DATA), so the next visitor gets it at once.
+// "See it worn" for the demo store: a photo of a model wearing a look, made from the
+// store's own product photos. The prompt is built here from the catalog (worn.js), never
+// from text the browser sends. Each look is made once and kept in KV (DATA).
+//
+// Main path: OpenAI's image edit API (OPENAI_API_KEY secret), which gets every product
+// photo as its own reference and keeps every piece on the model (in a side-by-side test
+// on 5 layered looks it kept all pieces; FLUX Kontext dropped a cardigan or scarf in 4).
+// About 25 s and about 8 cents a photo; the server reads the product photos itself, so
+// a browser can't swap in another picture. Backup: FLUX.1 Kontext on a Hugging Face Space
+// (HF_TOKEN), from a board of the photos the browser sends.
 const KONTEXT = 'https://black-forest-labs-flux-1-kontext-dev.hf.space';
+const OPENAI_IMAGE_MODEL = 'gpt-image-2.6-sunburst';
 const WORN_HOURLY_LIMIT = 40;
-const WORN_DAILY_LIMIT = 300;
+const WORN_DAILY_LIMIT = 200; // new photos a day, about 16 dollars at most with OpenAI
 const WORN_MAX_BYTES = 2 * 1024 * 1024;
 const WORN_KEEP_SECONDS = 180 * 24 * 3600;
+const b64bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+async function wornOpenAI(request, env, look) {
+  const form = new FormData();
+  form.append('model', env.OPENAI_IMAGE_MODEL || OPENAI_IMAGE_MODEL);
+  form.append('prompt', look.refPrompt);
+  form.append('size', '832x1248');
+  form.append('quality', 'high');
+  form.append('output_format', 'jpeg');
+  form.append('n', '1');
+  for (const id of look.ids) {
+    const url = new URL(`/demo_img/${id}.jpg`, request.url);
+    const r = env.ASSETS ? await env.ASSETS.fetch(url) : await fetch(url);
+    if (!r.ok) throw new Error(`product photo ${id}: ${r.status}`);
+    form.append('image[]', new Blob([await r.arrayBuffer()], { type: 'image/jpeg' }), `${id}.jpg`);
+  }
+  const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}` }, body: form });
+  const j = await r.json().catch(() => ({}));
+  const b64 = j && j.data && j.data[0] && j.data[0].b64_json;
+  if (!r.ok || !b64) throw new Error(`openai ${r.status} ${(j.error && j.error.message) || ''}`.slice(0, 200));
+  return { type: 'image/jpeg', bytes: b64bytes(b64) };
+}
+async function wornKontext(env, body, look) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || ''));
+  if (!m) throw new Error('the backup needs a jpeg board');
+  const auth = { Authorization: `Bearer ${env.HF_TOKEN}` };
+  const form = new FormData();
+  form.append('files', new Blob([b64bytes(m[1])], { type: 'image/jpeg' }), 'board.jpg');
+  const up = await fetch(`${KONTEXT}/gradio_api/upload`, { method: 'POST', headers: auth, body: form });
+  if (!up.ok) throw new Error(`upload ${up.status}`);
+  const [path] = await up.json();
+  const call = await fetch(`${KONTEXT}/gradio_api/call/infer`, {
+    method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: [{ path, orig_name: 'board.jpg', meta: { _type: 'gradio.FileData' } }, look.prompt, 11, false, 2.5, body.hq ? 28 : 14] }),
+  });
+  if (!call.ok) throw new Error(`call ${call.status}`);
+  const { event_id: eid } = await call.json();
+  const events = await (await fetch(`${KONTEXT}/gradio_api/call/infer/${eid}`, { headers: auth })).text();
+  let last = null, result = null;
+  for (const line of events.split('\n')) {
+    if (line.startsWith('event:')) last = line.slice(6).trim();
+    else if (line.startsWith('data:') && last === 'complete') result = JSON.parse(line.slice(5).trim());
+    else if (line.startsWith('data:') && last === 'error') throw new Error(`space error ${line.slice(5, 200)}`);
+  }
+  const url = result && result[0] && result[0].url;
+  if (!url || !url.startsWith(KONTEXT)) throw new Error('no image from the space');
+  const img = await fetch(url, { headers: auth });
+  if (!img.ok) throw new Error(`download ${img.status}`);
+  return { type: img.headers.get('Content-Type') || 'image/webp', bytes: await img.arrayBuffer() };
+}
+const hasKey = async (kv, k) => kv.get(k, 'stream').then(s => { s?.cancel?.(); return !!s; }).catch(() => false);
 async function worn(request, env, ip) {
   if (Number(request.headers.get('Content-Length') || 0) > WORN_MAX_BYTES) return json(413, { error: 'request too large' });
   const raw = await request.text();
@@ -366,59 +422,39 @@ async function worn(request, env, ip) {
   if (!look) return json(400, { error: 'unknown look' });
   const key = look.ids.join('+');
   const kv = env.DATA;
-  if (kv && await kv.get(`worn2/${key}`, 'stream').then(s => { s?.cancel?.(); return !!s; }).catch(() => false)) return json(200, { image: `/api/worn/${key}?v=2` });
-  if (!env.HF_TOKEN) return json(503, { error: 'HF_TOKEN not set on the server' });
+  const useOpenAI = !!env.OPENAI_API_KEY;
+  // OpenAI photos live under worn3/, the older Kontext ones under worn2/.
+  if (kv && await hasKey(kv, `worn3/${key}`)) return json(200, { image: `/api/worn/${key}?v=3` });
+  if (kv && !useOpenAI && await hasKey(kv, `worn2/${key}`)) return json(200, { image: `/api/worn/${key}?v=2` });
+  if (!useOpenAI && !env.HF_TOKEN) return json(503, { error: 'no image service set on the server' });
   if (overLimit('worn', ip, WORN_HOURLY_LIMIT)) return json(429, { error: 'too many requests, try again in a while' });
   const day = `worn-count/${new Date().toISOString().slice(0, 10)}`;
   const made = kv ? Number(await kv.get(day).catch(() => 0)) || 0 : 0;
   if (made >= WORN_DAILY_LIMIT) return json(429, { error: 'daily limit reached' });
-  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || ''));
-  if (!m) return json(400, { error: 'image must be a jpeg data URL' });
-  const board = Uint8Array.from(atob(m[1]), c => c.charCodeAt(0));
-  try {
-    const auth = { Authorization: `Bearer ${env.HF_TOKEN}` };
-    const form = new FormData();
-    form.append('files', new Blob([board], { type: 'image/jpeg' }), 'board.jpg');
-    const up = await fetch(`${KONTEXT}/gradio_api/upload`, { method: 'POST', headers: auth, body: form });
-    if (!up.ok) throw new Error(`upload ${up.status}`);
-    const [path] = await up.json();
-    const call = await fetch(`${KONTEXT}/gradio_api/call/infer`, {
-      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: [{ path, orig_name: 'board.jpg', meta: { _type: 'gradio.FileData' } }, look.prompt, 11, false, 2.5, body.hq ? 28 : 14] }),
-    });
-    if (!call.ok) throw new Error(`call ${call.status}`);
-    const { event_id: eid } = await call.json();
-    const events = await (await fetch(`${KONTEXT}/gradio_api/call/infer/${eid}`, { headers: auth })).text();
-    let last = null, result = null;
-    for (const line of events.split('\n')) {
-      if (line.startsWith('event:')) last = line.slice(6).trim();
-      else if (line.startsWith('data:') && last === 'complete') result = JSON.parse(line.slice(5).trim());
-      else if (line.startsWith('data:') && last === 'error') throw new Error(`space error ${line.slice(5, 200)}`);
-    }
-    const url = result && result[0] && result[0].url;
-    if (!url || !url.startsWith(KONTEXT)) throw new Error('no image from the space');
-    const img = await fetch(url, { headers: auth });
-    if (!img.ok) throw new Error(`download ${img.status}`);
-    const type = img.headers.get('Content-Type') || 'image/webp';
-    const bytes = await img.arrayBuffer();
-    if (kv) {
-      await kv.put(`worn2/${key}`, bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type } });
-      await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
-      return json(200, { image: `/api/worn/${key}?v=2` });
-    }
-    let bin = '';
-    const u8 = new Uint8Array(bytes);
-    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
-    return json(200, { image: `data:${type};base64,${btoa(bin)}` });
-  } catch (e) {
-    return json(502, { error: 'could not make the worn look', detail: String(e && e.message || e).slice(0, 200) });
+  let photo = null, via = null, why = '';
+  if (useOpenAI) {
+    try { photo = await wornOpenAI(request, env, look); via = 'worn3'; } catch (e) { why = String(e && e.message || e); }
   }
+  if (!photo && env.HF_TOKEN) {
+    try { photo = await wornKontext(env, body, look); via = 'worn2'; } catch (e) { why += ` | ${String(e && e.message || e)}`; }
+  }
+  if (!photo) return json(502, { error: 'could not make the worn look', detail: why.slice(0, 300) });
+  if (kv) {
+    await kv.put(`${via}/${key}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type } });
+    await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
+    return json(200, { image: `/api/worn/${key}?v=${via === 'worn3' ? 3 : 2}` });
+  }
+  let bin = '';
+  const u8 = new Uint8Array(photo.bytes);
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return json(200, { image: `data:${photo.type};base64,${btoa(bin)}` });
 }
 async function wornImage(env, key) {
   if (!/^[a-z]{2}\d+(\+[a-z]{2}\d+){1,6}$/.test(key) || !env.DATA) return new Response('not found', { status: 404 });
-  const { value, metadata } = await env.DATA.getWithMetadata(`worn2/${key}`, 'arrayBuffer');
-  if (!value) return new Response('not found', { status: 404 });
-  return new Response(value, { headers: { 'Content-Type': (metadata && metadata.type) || 'image/webp', 'Cache-Control': 'public, max-age=86400' } });
+  let hit = await env.DATA.getWithMetadata(`worn3/${key}`, 'arrayBuffer');
+  if (!hit.value) hit = await env.DATA.getWithMetadata(`worn2/${key}`, 'arrayBuffer');
+  if (!hit.value) return new Response('not found', { status: 404 });
+  return new Response(hit.value, { headers: { 'Content-Type': (hit.metadata && hit.metadata.type) || 'image/webp', 'Cache-Control': 'public, max-age=86400' } });
 }
 
 // A pilot request from the marketing page (demo.html): kept in KV under leads/ for a year.
