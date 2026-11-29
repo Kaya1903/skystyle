@@ -386,7 +386,10 @@ async function engine(request, env, ip) {
 const JUDGE_MODEL = 'claude-opus-5-5';
 const JUDGE_SYSTEM = 'You are a senior fashion editor and retail stylist. You review outfit recommendations made by an AI stylist ' +
   'for a weather-based outfit service that can also work for clothing stores. You are fair, specific and hard to impress: ' +
-  'a 10 is an outfit you would feature yourself, a 7 is good and wearable, a 5 is acceptable but forgettable, below 4 has a real problem.';
+  'a 10 is an outfit you would feature yourself, a 7 is good and wearable, a 5 is acceptable but forgettable, below 4 has a real problem. ' +
+  'Your taste is current and editorial: you reward relaxed, wide silhouettes, a deliberate high-low mix (a tailored coat or chunky loafers ' +
+  'with a sweatshirt or hoodie, a leather jacket over a hoodie), texture contrast and accessories that finish the look; you mark down slim or ' +
+  'cropped trousers that shorten the leg, twee or grandma-style knits and safe, forgettable sameness. A deliberate formality contrast is not a mistake.';
 async function judgePick(body, env) {
   if (!isEval(body, env)) return json(401, { error: 'wrong key' });
   const c = body.case || {};

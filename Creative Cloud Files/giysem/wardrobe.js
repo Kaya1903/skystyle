@@ -289,8 +289,10 @@ const COLOR_WEIGHT = 0.7;
 // `relaxed` (wardrobe-only mode): any thickness is allowed and rain/wind only
 // lower the score, so the user always gets an outfit from their own clothes.
 // `planFit` (wardrobe-only mode): pieces that don't suit today's plans rank lower.
-function slotCandidates(items, { category, bandKey, needsRain, needsWind, allowArts, relaxed, planFit, seed = '' }, limit = MAX_CANDIDATES_PER_SLOT) {
-  const desired = BAND_WARMTH[bandKey];
+function slotCandidates(items, { category, bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit, seed = '' }, limit = MAX_CANDIDATES_PER_SLOT) {
+  // In the cold the base top sits under a mid layer and a coat, so a lighter one fits best
+  // (a henley or shirt under a knit, not a knit under a knit).
+  const desired = BAND_WARMTH[bandKey] - (category === 'ust' && ['soguk', 'dondurucu'].includes(bandKey) ? 1 : 0);
   const kinds = allowArts && allowArts[category];
   const isAcc = category === 'yanina';
   let pool = items.filter(i => i.category === category);
@@ -314,6 +316,9 @@ function slotCandidates(items, { category, bandKey, needsRain, needsWind, allowA
     .filter(i => relaxed || !(needsWind && category === 'dis' && !i.windproof))
     .map(i => {
       let score = isAcc ? 3 : 3 - Math.abs((i.warmth || 3) - desired);
+      // The accessory today's weather asks for (sunglasses in strong sun) comes first.
+      const prefer = preferArts && preferArts[category];
+      if (prefer && prefer.length && prefer.includes(itemLook(i).art)) score += 2;
       // In freezing weather (snow) a warm coat matters more than a rain-proof one:
       // a down puffer beats a trench, and a thin coat loses twice.
       const freezingCoat = bandKey === 'dondurucu' && category === 'dis';
@@ -333,24 +338,25 @@ function slotCandidates(items, { category, bandKey, needsRain, needsWind, allowA
 
 // Every wardrobe piece that suits this slot today, best weather fit first.
 // The swap button cycles through these.
-export function slotOptionIds(items, category, { bandKey, needsRain, needsWind, allowArts, relaxed, planFit }) {
-  return slotCandidates(items, { category, bandKey, needsRain, needsWind, allowArts, relaxed, planFit }, Infinity).map(c => c.item.id);
+export function slotOptionIds(items, category, { bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit }) {
+  return slotCandidates(items, { category, bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit }, Infinity).map(c => c.item.id);
 }
 
 // Picks one wardrobe piece per slot (where a viable one exists) so that the
 // whole outfit fits the weather AND its colors/patterns work together.
 // `locks` pins a slot to a specific item id (from the swap button); the other
 // slots are then re-picked to go with it. Returns { [category]: item }.
-export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, needsWind, allowArts, relaxed, planFit, seed }, locks = {}) {
+export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit, seed }, locks = {}) {
   const day = dayNumber(seed);
   const slots = categories
     .map(category => {
-      const opts = { category, bandKey, needsRain, needsWind, allowArts, relaxed, planFit, seed };
+      const opts = { category, bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit, seed };
       if (locks[category]) {
         const locked = slotCandidates(items, opts, Infinity).filter(c => c.item.id === locks[category]);
         if (locked.length) return { category, cands: locked };
       }
-      const cands = slotCandidates(items, opts);
+      // A store's stock has many tops: look a little wider there so lighter bases get a chance.
+      const cands = slotCandidates(items, opts, relaxed && (category === 'ust' || category === 'ustune') ? 8 : MAX_CANDIDATES_PER_SLOT);
       // Mixed mode: with only a few pieces that fit, some days go to a suggestion
       // instead, so one black T-shirt doesn't turn up every single day of the week.
       if (!relaxed && day !== null && REST_SLOTS.includes(category) && cands.length && cands.length <= 3) {
@@ -366,7 +372,8 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
   // left out, so a chunky top doesn't get a cardigan forced over it.
   if (relaxed) {
     const mid = slots.find(s => s.category === 'ustune' && !locks.ustune);
-    if (mid) mid.cands = mid.cands.concat({ item: null, score: mid.cands[0].score - 1.2 });
+    // On a mild day going without one costs little; in the cold it costs more.
+    if (mid) mid.cands = mid.cands.concat({ item: null, score: mid.cands[0].score - (['ilik', 'sicak', 'cok_sicak'].includes(bandKey) ? 0.3 : 1.2) });
   }
   let best = null;
   let bestScore = -Infinity;
@@ -374,7 +381,12 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
   (function search(idx, weatherScore) {
     if (idx === slots.length) {
       const picked = chosen.map(c => c.item).filter(Boolean);
-      const total = weatherScore + COLOR_WEIGHT * outfitColorScore(picked) - layerPenalty(picked) - darkDayPenalty(picked, bandKey);
+      // Color harmony is summed over every pair, so an extra piece always adds to it.
+      // Where a layer may be left out (a store's stock), score the average pair
+      // instead, so an unneeded layer doesn't win just for being there.
+      const pairs = picked.length * (picked.length - 1) / 2 || 1;
+      const color = relaxed ? (outfitColorScore(picked) / pairs) * 6 : outfitColorScore(picked);
+      const total = weatherScore + COLOR_WEIGHT * color - layerPenalty(picked) - darkDayPenalty(picked, bandKey) + houseTaste(picked);
       if (total > bestScore) { bestScore = total; best = [...chosen]; }
       return;
     }
@@ -392,7 +404,7 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
 
 // Pieces that are a layer of their own: a heavy shirt-jacket, a fleece, a hoodie.
 const OVERSHIRT = /overshirt|shacket|shirt[- ]jacket|flannel|oduncu|gömlek ceket|kalın gömlek/i;
-const CHUNKY = /chunky|cable|heavy|kalın|iri örgü|saç örgü/i;
+const CHUNKY = /chunky|cable|heavy|mohair|tiftik|kalın|iri örgü|saç örgü/i;
 function isBulkyTop(item) {
   const art = itemLook(item).art;
   if (['hoodie', 'fleece', 'sweatshirt'].includes(art)) return true;
@@ -415,6 +427,36 @@ export function darkDayPenalty(items, bandKey) {
   return big.length >= 2 && deep >= 3 ? 1.5 : big.length >= 2 && deep === big.length ? 1 : 0;
 }
 
+// The house taste (from the owner's reference set): relaxed, wide bottoms; a
+// deliberate high-low mix (a tailored or leather anchor over relaxed basics);
+// texture contrast. Small nudges, so weather and color still lead.
+const MATERIALS = [
+  ['leather', /leather|deri|suede|süet|patent|rugan/i], ['wool', /wool|yün|cashmere|kaşmir|merino|tweed|flannel|flanel/i],
+  ['knit', /knit|triko|örgü|mohair|tiftik|cardigan|hırka|sweater|kazak/i], ['denim', /denim|jean|kot\b/i],
+  ['shearling', /shearling|sherpa|post|kürk/i], ['jersey', /tee|t-shirt|tişört|hoodie|sweatshirt|jersey/i],
+];
+export function houseTaste(items) {
+  const by = {};
+  for (const i of items) if (i) by[i.category] = i;
+  let t = 0;
+  const bottom = by.alt;
+  if (bottom && bottom.silhouette) {
+    if (['wide', 'oversized', 'relaxed'].includes(bottom.silhouette)) t += 0.6;
+    else if (['slim', 'cropped', 'skinny'].includes(bottom.silhouette)) t -= 0.6;
+  }
+  // One tailored or leather anchor (coat, jacket or shoes) over a relaxed top.
+  const relaxedTop = by.ust && ['hoodie', 'sweatshirt', 'tee', 'longsleeve'].includes(itemLook(by.ust).art);
+  const anchor = [by.dis, by.ayak].some(i => i && (itemFormality(i) >= 3 || /leather|deri|shearling|wool|yün/i.test(i.name || '')));
+  if (relaxedTop && anchor) t += 0.5;
+  // Texture contrast: three or more different materials read considered.
+  const mats = new Set();
+  for (const i of items) if (i && i.category !== 'yanina') for (const [m, re] of MATERIALS) if (re.test(i.name || '')) { mats.add(m); break; }
+  if (mats.size >= 3) t += 0.4;
+  // Knitted vests as the mid layer read twee to this taste: only when nothing else works.
+  if (by.ustune && itemLook(by.ustune).art === 'vest') t -= 1.2;
+  return t;
+}
+
 // How much a set of pieces fights itself when worn together (0 = fine).
 export function layerPenalty(items) {
   const by = {};
@@ -423,7 +465,7 @@ export function layerPenalty(items) {
   // A chunky top or an overshirt under a cardigan or sweater: bulky, wrong order.
   if (by.ust && by.ustune && isBulkyTop(by.ust)) p += 3;
   // Two knits on top of each other (a crewneck under a quarter-zip).
-  else if (by.ust && by.ustune && itemLook(by.ust).art === 'sweater' && itemLook(by.ustune).art === 'sweater') p += 1.5;
+  else if (by.ust && by.ustune && itemLook(by.ust).art === 'sweater' && itemLook(by.ustune).art === 'sweater') p += 2.5;
   // Under a dress only a thin fitted top works, not a sweater, blouse or shirt.
   if (by.ust && by.alt && itemLook(by.alt).art === 'dress' && !['longsleeve', 'tee', 'tank'].includes(itemLook(by.ust).art)) p += 2;
   // A knit under a cardigan or another knit in the very same color: one flat block.

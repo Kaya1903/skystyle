@@ -679,10 +679,19 @@ export function generateOutfit({ feelsLike, wind, rainMax, gender, lang, comfort
     rows.yanina = pickAccessory(X.style_acc); fixed.add('yanina'); accKinds = ['bag', 'tote', 'crossbody', 'belt', 'watch', 'cap', 'bucket'];
   }
 
+  // From the user's own clothes or a store's stock, an accessory finishes the look
+  // on any day: a bag, a watch or a belt (and a scarf or beanie in the cold) join
+  // whatever the weather asks for. The weather piece still wins when there is one.
+  const weatherAcc = accKinds || [];
+  if (onlyMine) {
+    const style = ['bag', 'tote', 'crossbody', 'watch', 'belt'].concat(COLD_BANDS.includes(bandKey) || bandKey === 'serin' ? ['scarf', 'beanie'] : []);
+    accKinds = [...new Set(weatherAcc.concat(style))];
+    if (!rows.yanina) rows.yanina = { item: '', reason: '' };
+  }
   const ctx = { feelsLike, wind, rainMax };
   const needsRain = rainy || snowy;
   const needsWind = wind >= 20;
-  const pickOpts = { bandKey, needsRain, needsWind, allowArts: { yanina: accKinds || ['__none__'] }, relaxed: onlyMine, planFit: onlyMine ? planFit : null, seed: String(seed || '') + (adj.reroll ? `#${adj.reroll}` : '') };
+  const pickOpts = { bandKey, needsRain, needsWind, allowArts: { yanina: accKinds || ['__none__'] }, preferArts: { yanina: weatherAcc }, relaxed: onlyMine, planFit: onlyMine ? planFit : null, seed: String(seed || '') + (adj.reroll ? `#${adj.reroll}` : '') };
   const optional = (OPTIONAL_SLOTS[bandKey] || []).filter(k => !rows[k]);
   const picks = pickWardrobeOutfit(wardrobeItems, SLOT_ORDER.filter(k => rows[k] || optional.includes(k)), pickOpts, locks);
   for (const k of optional) if (picks[k]) rows[k] = { item: picks[k].name, reason: '' };

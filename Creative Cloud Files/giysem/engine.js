@@ -27,6 +27,7 @@ const SLOT_CODES = { top: 'ust', mid: 'ustune', outer: 'dis', bottom: 'alt', sho
 const SLOT_NAMES = Object.fromEntries(Object.entries(SLOT_CODES).map(([k, v]) => [v, k]));
 const FITS = { women: 'kadin', men: 'erkek', unisex: 'unisex' };
 export const STYLES = ['casual', 'elegant', 'sporty', 'minimal', 'bold'];
+export const SILHOUETTES = ['slim', 'regular', 'relaxed', 'wide', 'oversized', 'cropped'];
 export const SKIES = ['clear', 'partly', 'cloudy', 'rain', 'snow', 'storm', 'fog'];
 export const OCCASION_KEYS = Object.keys(OCCASIONS);
 export const KINDS = Object.fromEntries(Object.entries(STYLE_OPTIONS).map(([code, arts]) => [SLOT_NAMES[code], arts]));
@@ -63,7 +64,8 @@ const text = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, 
 //   kind: one of KINDS[slot] (optional, guessed from the name), color, color2,
 //   warmth 1-5 (1 very light .. 5 winter), formality 1-3 (1 relaxed, 2 everyday, 3 smart),
 //   fit: women|men|unisex, pattern: solid|stripes|checks|dots|floral|print,
-//   rainproof, windproof (true/false), inStock (false leaves it out).
+//   rainproof, windproof (true/false), inStock (false leaves it out),
+//   silhouette: slim|regular|relaxed|wide|oversized|cropped (optional, the house taste prefers relaxed and wide bottoms).
 // Returns the engine's own item shape plus warnings for anything it had to skip or guess.
 export function normalizeCatalog(catalog) {
   const warnings = [];
@@ -94,6 +96,7 @@ export function normalizeCatalog(catalog) {
       gender: FITS[String(raw.fit || '').toLowerCase()] || 'unisex',
       patternType: pattern, pattern: pattern === 'solid' ? 'duz' : 'desenli', details: {},
       rainOk: raw.rainproof === true, windproof: raw.windproof === true,
+      silhouette: SILHOUETTES.includes(String(raw.silhouette || '').toLowerCase()) ? String(raw.silhouette).toLowerCase() : undefined,
     });
   });
   return { items, warnings };
