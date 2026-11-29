@@ -153,7 +153,7 @@
   .look-foot .sum { font-size: 15px; }
   .look-foot .acts { display: flex; gap: 8px; flex-wrap: wrap; }
   .worn { margin-top: 16px; }
-  .worn img { width: min(420px, 100%); aspect-ratio: 3 / 4; object-fit: cover; background: var(--sand); }
+  .worn img { width: min(420px, 100%); height: auto; background: var(--sand); }
   .worn .wait { padding: 14px 16px; background: var(--sand); color: var(--muted); font-size: 13px; max-width: 420px; }
   .wbar { height: 3px; background: #e3ded5; margin-top: 10px; overflow: hidden; }
   .wbar i { display: block; height: 100%; background: var(--ink); transition: width .4s linear; }
@@ -318,7 +318,7 @@
   .bt { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; animation: fresh .4s ease both; animation-delay: calc(var(--i) * 90ms); }
   .bt img { width: 100%; height: 100%; object-fit: cover; }
   .wph { aspect-ratio: 3 / 4; background: var(--sand); overflow: hidden; position: relative; display: grid; place-items: center; }
-  .wph img { width: 100%; height: 100%; object-fit: cover; animation: fadein .8s ease both; }
+  .wph img { width: 100%; height: 100%; object-fit: contain; animation: fadein .8s ease both; }
   .wph.busy { background: linear-gradient(100deg, #f2efe9 30%, #faf8f4 50%, #f2efe9 70%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
   .wwait { font-size: 12px; color: var(--muted); padding: 12px; text-align: center; }
   @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
@@ -921,6 +921,7 @@ const SIZES = { women: { top: ['XS', 'S', 'M', 'L'], bottom: ['34', '36', '38', 
 const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const $ = id => document.getElementById(id);
 const now = () => performance.now();
+const LOOK_DATE = '2026-11-30';
 
 const state = {
   store: 'womens', productId: 'wb13', season: seasonNow(), plan: null,
@@ -962,7 +963,9 @@ function engine(input) {
 }
 function inputFor(include, count = 3, round = 0) {
   const w = weather();
-  const d = new Date(Date.now() + round * 86400000).toISOString().slice(0, 10);
+  // A fixed start date keeps each product's first looks the same every day (so their
+  // model photos can be made in advance); "Another idea" moves on from there.
+  const d = new Date(Date.parse(LOOK_DATE) + round * 86400000).toISOString().slice(0, 10);
   return { catalog: catalog(), weather: { ...w, evening: state.plan === 'date' }, customer: { fit: fit(), style: styleFor(state.plan), occasion: state.plan }, include, count, date: d };
 }
 
@@ -1270,19 +1273,29 @@ function addNew() {
 // ---------- See it worn ----------
 const ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];
 function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+// The product photos for the image model, on one board with a fixed tall 2:3 shape:
+// the model keeps the board's shape, so the photo comes back tall and the person
+// fills it (a wide board gave a small figure in a wide photo, which looked soft).
 async function boardFor(pieces) {
-  const cols = 3, W = 320, H = 400, rows = Math.ceil(pieces.length / cols);
-  const c = document.createElement('canvas'); c.width = cols * (W + 10) + 10; c.height = rows * (H + 10) + 10;
-  const g = c.getContext('2d'); g.fillStyle = '#f6f5f2'; g.fillRect(0, 0, c.width, c.height);
+  const BW = 832, BH = 1248, gap = 10;
+  const cols = pieces.length <= 6 ? 2 : 3, rows = Math.ceil(pieces.length / cols);
+  const cw = (BW - gap * (cols + 1)) / cols, ch = (BH - gap * (rows + 1)) / rows;
+  const c = document.createElement('canvas'); c.width = BW; c.height = BH;
+  const g = c.getContext('2d'); g.fillStyle = '#f6f5f2'; g.fillRect(0, 0, BW, BH);
   const imgs = await Promise.all(pieces.map(it => loadImg(`/demo_img/${it.id}.jpg`)));
-  imgs.forEach((im, k) => g.drawImage(im, 10 + (k % cols) * (W + 10), 10 + Math.floor(k / cols) * (H + 10), W, H));
-  return c.toDataURL('image/jpeg', 0.9);
+  imgs.forEach((im, k) => {
+    const k2 = Math.min(cw / im.width, ch / im.height);
+    const w = im.width * k2, h = im.height * k2;
+    const x = gap + (k % cols) * (cw + gap) + (cw - w) / 2, y = gap + Math.floor(k / cols) * (ch + gap) + (ch - h) / 2;
+    g.drawImage(im, x, y, w, h);
+  });
+  return c.toDataURL('image/jpeg', 0.92);
 }
 // One job per look: the click, a background start and the feature widget share it.
 const wornJobs = new Map();
 const WORN_EST = 27000;
 const byOrder = ids => ids.map(byId).filter(Boolean).sort((a, b) => ORDER.indexOf(SLOT[a.category]) - ORDER.indexOf(SLOT[b.category]));
-function wornJob(pieces) {
+function wornJob(pieces, hq = false) {
   const ids = pieces.map(p => p.id);
   const key = ids.join('+');
   let job = wornJobs.get(key);
@@ -1290,7 +1303,7 @@ function wornJob(pieces) {
   job = { started: Date.now(), done: false };
   job.promise = (async () => {
     const image = await boardFor(pieces);
-    const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, image }) });
+    const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, image, hq }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.image) throw new Error(j.error || 'failed');
     return j.image;
@@ -1310,7 +1323,7 @@ function prefetchWorn(ids) {
     const onScreen = sec.top < innerHeight && sec.bottom > 0;
     const pieces = byOrder(ids);
     if (!onScreen || document.hidden || wornBusy() || pieces.some(p => p.custom)) return;
-    wornJob(pieces);
+    wornJob(pieces, true);
   }, 2500);
 }
 async function seeWorn(ids, box) {

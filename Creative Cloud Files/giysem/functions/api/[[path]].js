@@ -349,11 +349,11 @@ async function stylistChoose(body, env) {
 // "See it worn" for the demo store: the browser sends a board of the look's product
 // photos and the item ids; the prompt is built here from the catalog (worn.js) and
 // FLUX.1 Kontext (a Hugging Face Space, HF_TOKEN secret for the GPU quota) returns a
-// full-body photo of a model wearing the look, in about 25 seconds (14 steps: as good as 28 here, and faster). Each look is made
+// full-body photo of a model wearing the look, in about 25 seconds (14 steps; "hq" asks for 28 for photos made in the background or in advance). The board is tall, so the photo is tall and the model fills it. Each look is made
 // once and kept in KV (DATA), so the next visitor gets it at once.
 const KONTEXT = 'https://black-forest-labs-flux-1-kontext-dev.hf.space';
-const WORN_HOURLY_LIMIT = 10;
-const WORN_DAILY_LIMIT = 150;
+const WORN_HOURLY_LIMIT = 40;
+const WORN_DAILY_LIMIT = 300;
 const WORN_MAX_BYTES = 2 * 1024 * 1024;
 const WORN_KEEP_SECONDS = 180 * 24 * 3600;
 async function worn(request, env, ip) {
@@ -366,7 +366,7 @@ async function worn(request, env, ip) {
   if (!look) return json(400, { error: 'unknown look' });
   const key = look.ids.join('+');
   const kv = env.DATA;
-  if (kv && await kv.get(`worn/${key}`, 'stream').then(s => { s?.cancel?.(); return !!s; }).catch(() => false)) return json(200, { image: `/api/worn/${key}` });
+  if (kv && await kv.get(`worn2/${key}`, 'stream').then(s => { s?.cancel?.(); return !!s; }).catch(() => false)) return json(200, { image: `/api/worn/${key}?v=2` });
   if (!env.HF_TOKEN) return json(503, { error: 'HF_TOKEN not set on the server' });
   if (overLimit('worn', ip, WORN_HOURLY_LIMIT)) return json(429, { error: 'too many requests, try again in a while' });
   const day = `worn-count/${new Date().toISOString().slice(0, 10)}`;
@@ -384,7 +384,7 @@ async function worn(request, env, ip) {
     const [path] = await up.json();
     const call = await fetch(`${KONTEXT}/gradio_api/call/infer`, {
       method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: [{ path, orig_name: 'board.jpg', meta: { _type: 'gradio.FileData' } }, look.prompt, 11, false, 2.5, 14] }),
+      body: JSON.stringify({ data: [{ path, orig_name: 'board.jpg', meta: { _type: 'gradio.FileData' } }, look.prompt, 11, false, 2.5, body.hq ? 28 : 14] }),
     });
     if (!call.ok) throw new Error(`call ${call.status}`);
     const { event_id: eid } = await call.json();
@@ -402,9 +402,9 @@ async function worn(request, env, ip) {
     const type = img.headers.get('Content-Type') || 'image/webp';
     const bytes = await img.arrayBuffer();
     if (kv) {
-      await kv.put(`worn/${key}`, bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type } });
+      await kv.put(`worn2/${key}`, bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type } });
       await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
-      return json(200, { image: `/api/worn/${key}` });
+      return json(200, { image: `/api/worn/${key}?v=2` });
     }
     let bin = '';
     const u8 = new Uint8Array(bytes);
@@ -416,7 +416,7 @@ async function worn(request, env, ip) {
 }
 async function wornImage(env, key) {
   if (!/^[a-z]{2}\d+(\+[a-z]{2}\d+){1,6}$/.test(key) || !env.DATA) return new Response('not found', { status: 404 });
-  const { value, metadata } = await env.DATA.getWithMetadata(`worn/${key}`, 'arrayBuffer');
+  const { value, metadata } = await env.DATA.getWithMetadata(`worn2/${key}`, 'arrayBuffer');
   if (!value) return new Response('not found', { status: 404 });
   return new Response(value, { headers: { 'Content-Type': (metadata && metadata.type) || 'image/webp', 'Cache-Control': 'public, max-age=86400' } });
 }

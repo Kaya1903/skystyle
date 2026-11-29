@@ -186,7 +186,7 @@ PRIVATE_FILES = {'/server.py'}
 # the catalog. Token: HF_TOKEN, or the one saved in ~/.cache/huggingface/token (only
 # ever sent to the Space). Made looks are kept in memory for this run.
 KONTEXT = 'https://black-forest-labs-flux-1-kontext-dev.hf.space'
-WORN_HOURLY_LIMIT = 10
+WORN_HOURLY_LIMIT = 40
 _worn_hits = {}
 _worn_cache = {}
 _WORN_SLOT = {'ust': 'top', 'ustune': 'mid', 'dis': 'outer', 'alt': 'bottom', 'ayak': 'shoes', 'yanina': 'accessory'}
@@ -243,9 +243,12 @@ def worn_prompt(ids):
         else:
             parts.append(name)
     lst = ', '.join(parts[:-1]) + ' and ' + parts[-1]
-    prompt = (f'Replace this product board with a single full-body fashion photo of a young {who} standing straight facing the camera, '
-              f'whole body from head to shoes in frame, wearing all of these exact pieces together: {lst}. '
-              "Keep every garment's color, material, cut and length identical to the board. Plain light grey studio background, soft even light.")
+    she = 'She' if who == 'woman' else 'He'
+    prompt = (f'Replace this product board with a single full-length fashion catalog photo of a young {who} standing straight facing the camera. '
+              f'{she} fills the tall frame from the top of the head to the shoes, centered, with a little space above and below. '
+              f'{she} wears all of these exact pieces together: {lst}. '
+              "Keep every garment's color, material, cut and length identical to the board. Plain light grey studio background, soft even light, "
+              'sharp focus, high detail, natural skin, realistic face and hands.')
     return {'ids': ids, 'prompt': prompt}
 
 
@@ -257,7 +260,7 @@ def _hf_auth():
     return {'Authorization': 'Bearer ' + token} if token else None
 
 
-def make_worn(board, prompt, auth):
+def make_worn(board, prompt, auth, steps=14):
     """Board jpeg bytes + prompt -> (content type, image bytes) from the Kontext Space."""
     boundary = 'skystyle' + str(int(time.time() * 1000))
     form = (f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="board.jpg"\r\n'
@@ -265,7 +268,7 @@ def make_worn(board, prompt, auth):
     req = urllib.request.Request(f'{KONTEXT}/gradio_api/upload', data=form, method='POST',
                                  headers={**auth, 'Content-Type': f'multipart/form-data; boundary={boundary}'})
     path = json.loads(urllib.request.urlopen(req, timeout=120).read())[0]
-    data = [{'path': path, 'orig_name': 'board.jpg', 'meta': {'_type': 'gradio.FileData'}}, prompt, 11, False, 2.5, 14]
+    data = [{'path': path, 'orig_name': 'board.jpg', 'meta': {'_type': 'gradio.FileData'}}, prompt, 11, False, 2.5, steps]
     req = urllib.request.Request(f'{KONTEXT}/gradio_api/call/infer', data=json.dumps({'data': data}).encode(), method='POST',
                                  headers={**auth, 'Content-Type': 'application/json'})
     eid = json.loads(urllib.request.urlopen(req, timeout=120).read())['event_id']
@@ -399,7 +402,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not self._site_authorized():
             self._send_auth_challenge()
             return
-        m = re.match(r'^/api/worn/([a-z]{2}\d+(?:\+[a-z]{2}\d+){1,6})$', self.path)
+        m = re.match(r'^/api/worn/([a-z]{2}\d+(?:\+[a-z]{2}\d+){1,6})(?:\?v=\d+)?$', self.path)
         if m:
             hit = _worn_cache.get(m.group(1))
             if not hit:
@@ -521,7 +524,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         key = '+'.join(look['ids'])
         if key in _worn_cache:
-            self._send_json(200, {'image': f'/api/worn/{key}'})
+            self._send_json(200, {'image': f'/api/worn/{key}?v=2'})
             return
         auth = _hf_auth()
         if not auth:
@@ -539,11 +542,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._send_json(400, {'error': 'image must be a jpeg data URL'})
             return
         try:
-            _worn_cache[key] = make_worn(base64.b64decode(m.group(1)), look['prompt'], auth)
+            _worn_cache[key] = make_worn(base64.b64decode(m.group(1)), look['prompt'], auth, 28 if body.get('hq') else 14)
         except Exception as e:
             self._send_json(502, {'error': 'could not make the worn look', 'detail': str(e)[:200]})
             return
-        self._send_json(200, {'image': f'/api/worn/{key}'})
+        self._send_json(200, {'image': f'/api/worn/{key}?v=2'})
 
     def _handle_stats(self):
         """Data for the private /stats page. Key: STATS_KEY, or 'local' when it isn't set."""

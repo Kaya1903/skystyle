@@ -45,9 +45,11 @@ export function wornPrompt(ids) {
       return name;
     });
     const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-    const prompt = `Replace this product board with a single full-body fashion photo of a young ${who} standing straight facing the camera, `
-      + `whole body from head to shoes in frame, wearing all of these exact pieces together: ${list}. `
-      + "Keep every garment's color, material, cut and length identical to the board. Plain light grey studio background, soft even light.";
+    const prompt = `Replace this product board with a single full-length fashion catalog photo of a young ${who} standing straight facing the camera. `
+      + `${who === 'woman' ? 'She' : 'He'} fills the tall frame from the top of the head to the shoes, centered, with a little space above and below. `
+      + `${who === 'woman' ? 'She' : 'He'} wears all of these exact pieces together: ${list}. `
+      + "Keep every garment's color, material, cut and length identical to the board. Plain light grey studio background, soft even light, "
+      + 'sharp focus, high detail, natural skin, realistic face and hands.';
     return { who, ids: pieces.map(x => x.id), prompt };
   }
   return null;
