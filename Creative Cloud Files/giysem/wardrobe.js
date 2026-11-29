@@ -386,7 +386,7 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
       // instead, so an unneeded layer doesn't win just for being there.
       const pairs = picked.length * (picked.length - 1) / 2 || 1;
       const color = relaxed ? (outfitColorScore(picked) / pairs) * 6 : outfitColorScore(picked);
-      const total = weatherScore + COLOR_WEIGHT * color - layerPenalty(picked) - darkDayPenalty(picked, bandKey) + houseTaste(picked);
+      const total = weatherScore + COLOR_WEIGHT * color - layerPenalty(picked) - darkDayPenalty(picked, bandKey) + houseTaste(picked) + reviewTaste(picked, bandKey);
       if (total > bestScore) { bestScore = total; best = [...chosen]; }
       return;
     }
@@ -442,6 +442,19 @@ export function leatherClash(acc, shoes) {
   const a = LEATHER_TONE[acc.color], s = LEATHER_TONE[shoes.color];
   return !!(a && s && a !== s && /leather|deri|suede|süet/i.test((acc.name || '') + ' ' + (shoes.name || '')));
 }
+// What the owner's reviews showed on top of the house taste:
+//  - a knit under a cardigan works in real cold, but on a cool or mild day it is too much knit;
+//  - a bright red top needs a tonal partner (burgundy) or reads loud.
+export function reviewTaste(items, bandKey) {
+  const by = {};
+  for (const i of items) if (i) by[i.category] = i;
+  let t = 0;
+  if (by.ust && by.ustune && ['serin', 'ilik', 'sicak', 'cok_sicak'].includes(bandKey)
+    && ['sweater', 'sweatshirt', 'hoodie'].includes(itemLook(by.ust).art) && ['cardigan', 'sweater'].includes(itemLook(by.ustune).art)) t -= 2;
+  const red = items.filter(i => i && i.category !== 'yanina' && i.color === 'kirmizi');
+  if (red.length && !items.some(i => i && i.color === 'bordo')) t -= 1.2;
+  return t;
+}
 export function houseTaste(items) {
   const by = {};
   for (const i of items) if (i) by[i.category] = i;
@@ -478,6 +491,8 @@ export function layerPenalty(items) {
   else if (by.ust && by.ustune && itemLook(by.ust).art === 'sweater' && itemLook(by.ustune).art === 'sweater') p += 2.5;
   // Under a dress only a thin fitted top works, not a sweater, blouse or shirt.
   if (by.ust && by.alt && itemLook(by.alt).art === 'dress' && !['longsleeve', 'tee', 'tank'].includes(itemLook(by.ust).art)) p += 2;
+  // A dress with both a top under it and a cardigan over it is four layers deep: too much.
+  if (by.ust && by.ustune && by.alt && itemLook(by.alt).art === 'dress') p += 2.5;
   // A knit under a cardigan or another knit in the very same color: one flat block.
   const KNITS = ['sweater', 'cardigan', 'vest', 'fleece', 'hoodie', 'sweatshirt'];
   if (by.ust && by.ustune && by.ust.color && by.ust.color === by.ustune.color && KNITS.includes(itemLook(by.ust).art) && KNITS.includes(itemLook(by.ustune).art)) p += 1.5;
