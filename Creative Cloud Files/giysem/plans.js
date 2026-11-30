@@ -8,13 +8,14 @@
 //         typed wishes, stylist notes).
 //
 // Prices and quotas come from the cost model in metinler/fiyatlandirma.md: even if a
-// store uses every photo and AI call in its quota, at least about 55% of the price is
-// left after costs (VAT on our API credit and card fees included).
+// store uses every photo and AI call in its quota, each AI call at its ceiling (4,000 output
+// tokens, retries counted), at least about 55% of the price is left after costs (VAT on our
+// API credit and payment fees included).
 export const PLANS = {
   demo: { name: 'Demo', photos: 150, ai: 300, price: null },
-  boutique: { name: 'Boutique', photos: 250, ai: 500, price: '129 EUR' },
-  growing: { name: 'Growing', photos: 700, ai: 1100, price: '299 EUR' },
-  traffic: { name: 'High traffic', photos: 1700, ai: 2600, price: '649 EUR' },
+  boutique: { name: 'Boutique', photos: 250, ai: 420, price: '129 EUR' },
+  growing: { name: 'Growing', photos: 700, ai: 810, price: '299 EUR' },
+  traffic: { name: 'High traffic', photos: 1700, ai: 1500, price: '649 EUR' },
 };
 
 // Real cost of one 832x1248 high-quality photo with 6-7 product photos as references:

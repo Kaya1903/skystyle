@@ -322,9 +322,13 @@ function isEval(body, env) {
 }
 
 async function stylistPick(body, env) {
-  return json(200, await stylistChoose(body, env));
+  const calls = { n: 0 };
+  const res = json(200, await stylistChoose(body, env, calls));
+  // A retry is a second paid Claude call: the store's AI quota counts both.
+  res.headers.set('X-Claude-Calls', String(Math.max(1, calls.n)));
+  return res;
 }
-async function stylistChoose(body, env) {
+async function stylistChoose(body, env, calls = { n: 0 }) {
   const cands = Array.isArray(body.candidates) ? body.candidates : [];
   if (!cands.length) throw new Error('missing "candidates"');
   const ev = isEval(body, env);
@@ -340,9 +344,11 @@ async function stylistChoose(body, env) {
   // Now and then a reply comes back without its JSON (cut short or only prose):
   // one more try before giving up, so the person still gets the stylist's pick.
   try {
+    calls.n++;
     return extractJsonObject(await callClaude(env, payload, 60000));
   } catch (e) {
     if (!/no JSON object/.test(String(e && e.message))) throw e;
+    calls.n++;
     return extractJsonObject(await callClaude(env, payload, 60000));
   }
 }
@@ -769,7 +775,7 @@ export async function onRequestPost({ request, env, params }) {
     else if (route === 'adjust-outfit') res = await adjustOutfit(body, env);
     else if (route === 'stylist') res = await stylistPick(body, env);
     else res = await analyzePhoto(body, env);
-    if (!ev) await addUsage(env, shop.id, { ai: 1 });
+    if (!ev) await addUsage(env, shop.id, { ai: Number(res.headers.get('X-Claude-Calls')) || 1 });
     if (noteKey && res.ok) await env.DATA.put(noteKey, await res.clone().text(), { expirationTtl: 120 * 24 * 3600 }).catch(() => {});
     return res;
   } catch (e) {
