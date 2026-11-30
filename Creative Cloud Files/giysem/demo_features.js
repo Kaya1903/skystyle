@@ -188,6 +188,7 @@ export function mountFeatures(ctx) {
     takeOver() {
       if (this.manual) return;
       this.manual = true; this.gen++; this.cur.classList.remove('on');
+      if (this.def.settle) this.def.settle(this);
       this.el.classList.add('manual');
       this.hint(tx('yourTurn'));
     }
@@ -424,6 +425,7 @@ export function mountFeatures(ctx) {
     const sample = kind === 'new' ? 'new_w' : 'new_m';
     return {
       reset(w) { if (w.s && w.s.item) { const k = extra.indexOf(w.s.item); if (k >= 0) extra.splice(k, 1); } w.s = { photo: `/demo_new/${sample}.jpg`, step: 0 }; this.draw(w); },
+      settle(w) { if (!w.s.live && !w.s.item) { w.s.read = READ[sample][lang()]; w.s.step = 2; this.place(w, w.s.read); } },
       draw(w) {
         const s = w.s;
         const f = s.read;
@@ -458,7 +460,7 @@ export function mountFeatures(ctx) {
       },
       async read(w, gen, live) {
         const s = w.s;
-        s.step = 1; s.read = null; s.look = null; s.fail = false; s.html = ''; this.draw(w);
+        s.step = 1; s.read = null; s.look = null; s.fail = false; s.html = ''; s.live = live; this.draw(w);
         let f = null;
         if (live) {
           try {
@@ -490,6 +492,7 @@ export function mountFeatures(ctx) {
   // ---------- 8. On a model ----------
   const wornDef = {
     reset(w) { w.s = { k: 0, phase: 0 }; this.draw(w); },
+    settle(w) { if (w.s.phase !== 2) { w.s.phase = 2; this.draw(w); } },
     draw(w) {
       const s = w.s;
       const look = s.custom || WORN[s.k];
@@ -498,7 +501,7 @@ export function mountFeatures(ctx) {
           <div><div class="caps muted">${esc(tx('board'))}</div><div class="board">${pieces.map((it, i) => `<div class="bt" style="--i:${i}">${img(it)}</div>`).join('')}</div></div>
           <div class="wph ${s.phase === 1 ? 'busy' : ''}">${s.phase === 2 ? `<img src="${esc(look.src || `/demo_looks/${look.id}.jpg`)}" alt="">` : `<div class="wwait">${esc(s.phase === 1 ? (s.custom ? tx('making') : tx('dressing')) : '')}</div>`}</div>
         </div>
-        <div class="frow"><span class="muted" style="font-size:12px">${s.phase === 2 ? esc(tx('wornCap')) : s.fail ? esc(tx('makeFail')) : ''}</span></div>`;
+        <div class="frow"><span class="muted" style="font-size:12px">${s.phase === 2 ? esc(tx('wornCap')) : ''}</span><span class="looks-pick">${WORN.map((l, k) => `<button data-look="${k}" class="${s.k === k ? 'on' : ''}"><img src="/demo_looks/${l.id}.jpg" alt=""></button>`).join('')}</span></div>`;
     },
     async play(w, gen) {
       for (let k = 0; k < WORN.length; k++) {
@@ -507,25 +510,7 @@ export function mountFeatures(ctx) {
         w.s.phase = 2; this.draw(w); await w.wait(3200, gen);
       }
     },
-    async make(w) {
-      const store = Math.random() < 0.5 ? 'womens' : 'mens';
-      const pool = STORES[store].items.filter(i => ['ust', 'dis', 'alt'].includes(i.category));
-      const seasons = ['spring', 'autumn', 'rain', 'winter'];
-      let r = null;
-      for (let tries = 0; tries < 6 && !(r && r.look.length); tries++) {
-        r = build(store, { include: [pool[Math.floor(Math.random() * pool.length)].id], season: seasons[Math.floor(Math.random() * seasons.length)] });
-      }
-      if (!r || !r.look.length) return;
-      const order = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];
-      const ids = r.look.slice().sort((a, b) => order.indexOf(SLOT[byId(a).category]) - order.indexOf(SLOT[byId(b).category]));
-      w.s = { custom: { items: ids }, phase: 1 }; this.draw(w);
-      try {
-        const src = await ctx.wornFor(ids);
-        w.s.custom.src = src; w.s.phase = 2;
-      } catch { w.s.phase = 0; w.s.fail = true; }
-      this.draw(w);
-    },
-    click(w, b) { if (b.dataset.make) this.make(w); },
+    click(w, b) { if (b.dataset.look !== undefined) { w.s = { k: Number(b.dataset.look), phase: 2 }; this.draw(w); } },
   };
 
   // ---------- 9. Season and occasion ----------
