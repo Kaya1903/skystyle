@@ -343,7 +343,7 @@
   .fstatus.flash { animation: flash .9s ease; }
   .fstatus b { font-weight: 500; font-family: var(--mono); }
   .fstrip { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 10px; }
-  .ft { animation: fresh .5s ease both; animation-delay: calc(var(--i) * 70ms); }
+  .ft.chg { animation: fresh .5s ease both; animation-delay: calc(var(--i) * 70ms); }
   .ft .im { position: relative; background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; }
   .ft .im img { width: 100%; height: 100%; object-fit: cover; transition: filter .4s, opacity .4s; }
   .ft.chg .im { outline: 2px solid var(--live); outline-offset: 2px; }
@@ -382,9 +382,13 @@
   .prow2 span { color: var(--muted); }
   .prow2 b { font-weight: 500; }
   .pfields .mini-btn { margin-top: 14px; }
+  .mform { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 12px 0 4px; }
+  .mform label { display: grid; gap: 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .mform select { height: 38px; border: 1px solid var(--line); background: var(--paper); padding: 0 8px; font-size: 14px; color: var(--ink); text-transform: none; letter-spacing: 0; }
   .wgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
   .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
-  .bt { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; animation: fresh .4s ease both; animation-delay: calc(var(--i) * 90ms); }
+  .bt { background: var(--sand); aspect-ratio: 4 / 5; overflow: hidden; }
+  .board.enter .bt { animation: fresh .4s ease both; animation-delay: calc(var(--i) * 90ms); }
   .bt img { width: 100%; height: 100%; object-fit: cover; }
   .wph { aspect-ratio: 2 / 3; background: var(--sand); overflow: hidden; position: relative; display: grid; place-items: center; }
   .wph img { width: 100%; height: 100%; object-fit: contain; animation: fadein .8s ease both; }
@@ -1018,6 +1022,21 @@ const PLANS = [null, 'work', 'date', 'walk', 'event'];
 const SIZES = { women: { top: ['XS', 'S', 'M', 'L'], bottom: ['34', '36', '38', '40'], shoes: ['37', '38', '39', '40'] }, men: { top: ['S', 'M', 'L', 'XL'], bottom: ['30', '32', '34', '36'], shoes: ['41', '42', '43', '44'] } };
 const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const $ = id => document.getElementById(id);
+// Redraws reuse the images already on screen, so nothing flashes white or reloads.
+function setHTML(el, html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const old = new Map();
+  el.querySelectorAll('img').forEach(im => { const k = im.getAttribute('src'); if (!old.has(k)) old.set(k, []); old.get(k).push(im); });
+  tpl.content.querySelectorAll('img').forEach(im => {
+    const list = old.get(im.getAttribute('src'));
+    if (!list || !list.length) return;
+    const o = list.shift();
+    for (const a of im.attributes) o.setAttribute(a.name, a.value);
+    im.replaceWith(o);
+  });
+  el.replaceChildren(tpl.content);
+}
 const now = () => performance.now();
 const LOOK_DATE = '2026-11-30';
 
@@ -1130,7 +1149,7 @@ function render() {
   if (!byId(state.productId) || !items().includes(byId(state.productId))) state.productId = DEFAULT_PRODUCT[state.store];
   const p = byId(state.productId);
   const slot = SLOT[p.category];
-  $('photo').innerHTML = pic(p);
+  setHTML($('photo'), pic(p));
   $('crumb').textContent = `${t(state.store === 'womens' ? 'women' : 'men')} / ${T[lang].slots[slot]}`;
   $('pname').textContent = nameOf(p);
   $('pprice').textContent = money(price(p));
@@ -1164,7 +1183,7 @@ function renderGrid() {
     </div>`;
   };
   const list = items().slice().sort((a, b) => (b.custom ? 1 : 0) - (a.custom ? 1 : 0));
-  $('grid').innerHTML = `<button class="add-new" id="add-new"><span class="plus">+</span><b>${esc(t('addNew'))}</b><span class="muted" style="font-size:12px">${esc(t('addNewSub'))}</span></button>` + list.map(card).join('');
+  setHTML($('grid'), `<button class="add-new" id="add-new"><span class="plus">+</span><b>${esc(t('addNew'))}</b><span class="muted" style="font-size:12px">${esc(t('addNewSub'))}</span></button>` + list.map(card).join(''));
   renderNewPanel();
 }
 
@@ -1216,7 +1235,7 @@ function renderOutfits(fresh = false) {
   const whys = notIdeal ? [...new Set((notIdeal.split(':')[1] || '').split(',').map(c => T[lang]['why_' + c.trim()]).filter(Boolean))] : [];
   $('warn').innerHTML = unsuited ? `<div class="notice">${esc(t('unsuited'))}</div>`
     : whys.length ? `<div class="notice">${esc(t('notIdeal', { why: whys.join(t('and')) }))}</div>` : '';
-  $('outfits').innerHTML = res.outfits.map((o, n) => lookHtml(o, n, { main: true, pinned: [state.productId], fresh })).join('');
+  setHTML($('outfits'), res.outfits.map((o, n) => lookHtml(o, n, { main: true, pinned: [state.productId], fresh })).join(''));
   $('shuffle').hidden = !res.outfits.length;
   if (res.outfits.length) askStylist(res.outfits, input, ++stylistTicket);
   if (res.outfits.length) prefetchWorn(res.outfits[0].items.map(x => x.id));
@@ -1254,14 +1273,14 @@ function renderPicks() {
   const sameSlot = res.warnings.some(x => /same slot/.test(x) && byId((/include "([^"]+)"/.exec(x) || [])[1])?.category !== 'yanina');
   const unsuited = res.warnings.find(x => /does not suit/.test(x));
   const chips = ids.map(byId).map(it => `<div class="chip">${pic(it)}<span>${state.liked.includes(it.id) ? '♥ ' : ''}${esc(nameOf(it))}</span><button data-unpick="${it.id}">${esc(t('remove'))}</button></div>`).join('');
-  $('picks').innerHTML = `<div class="caps muted">${esc(t('picksEyebrow'))}</div>
+  setHTML($('picks'), `<div class="caps muted">${esc(t('picksEyebrow'))}</div>
     <h2>${esc(t('picksTitle'))}</h2>
     <div class="muted">${esc(t('picksLead'))}</div>
     <div class="chips">${chips}</div>
     ${traceHtml(ms, input, res)}
     ${sameSlot ? `<div class="notice">${esc(t('sameSlot'))}</div>` : ''}
     ${unsuited ? `<div class="notice">${esc(t('picksUnsuited'))}</div>` : ''}
-    ${res.outfits.map((o, n) => lookHtml(o, n, { main: false, pinned: ids, fresh: true })).join('')}`;
+    ${res.outfits.map((o, n) => lookHtml(o, n, { main: false, pinned: ids, fresh: true })).join('')}`);
   return ms;
 }
 
@@ -1279,13 +1298,13 @@ function renderPanel() {
   }
   const gapList = [...gaps.entries()].sort((a, b) => b[1] - a[1]).map(([code]) => T[lang].gaps[code]).filter(Boolean);
   const top = [...used.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => byId(id));
-  $('panel').innerHTML = `<div class="caps muted">${esc(t('ownerEyebrow'))}</div>
+  setHTML($('panel'), `<div class="caps muted">${esc(t('ownerEyebrow'))}</div>
     <h2>${esc(t('ownerTitle'))}</h2>
     <div class="muted">${esc(t('ownerLead'))}</div>
     <div class="cols">
       <div><h3>${esc(t('gapsH'))}</h3>${gapList.length ? `<ul>${gapList.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="muted">${esc(t('noGaps'))}</p>`}</div>
       <div><h3>${esc(t('topH'))}</h3><div class="mini">${top.map(it => `<div><div class="img">${pic(it)}</div><div class="n">${esc(nameOf(it))}</div></div>`).join('')}</div></div>
-    </div>`;
+    </div>`);
 }
 
 // ---------- A new arrival from one photo ----------
@@ -1295,7 +1314,7 @@ function renderNewPanel() {
   if (!np) { $('newpanel').innerHTML = ''; return; }
   const f = np.fields;
   const opt = (list, cur, label) => list.map(v => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(label(v))}</option>`).join('');
-  $('newpanel').innerHTML = `<div class="newpanel">
+  setHTML($('newpanel'), `<div class="newpanel">
     <div class="pv">${np.photo ? `<img src="${esc(np.photo)}" alt="">` : esc(t('npNoPhoto'))}</div>
     <div>
       <h3>${esc(t('npTitle'))}</h3>
@@ -1310,7 +1329,7 @@ function renderNewPanel() {
       </div>
       <div class="row"><button class="btn" id="np-add">${esc(t('npAdd'))}</button></div>` : ''}
     </div>
-  </div>`;
+  </div>`);
 }
 function readFields() {
   const f = state.newp.fields;

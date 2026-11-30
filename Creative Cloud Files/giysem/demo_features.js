@@ -67,8 +67,10 @@ const W_TEXT = {
     bagAdd: '+ Bag', bagEmpty: 'Add pieces to the bag', bag: 'Bag', bagTotal: 'Bag', withLook: 'With the look', addRest: 'Add the rest', bagStatus: 'The look keeps all {n} bag pieces. {b}', bagDone: 'Bag complete: {p}',
     sold: 'Sold out', restock: 'Restock all', soldStatus: '{name} sold out. Rebuilt without it in <b>{ms} ms</b>.', soldStart: 'Tap “Sold out” on any piece',
     swap: '↻ Swap', swapStatus: 'Only the {slot} changed, in <b>{ms} ms</b>. The rest stays.', swapNone: 'Nothing else in stock fits there, so the {slot} is left out.', swapStart: 'Tap “Swap” on the piece you don\'t like',
-    askPh: 'Type a wish', ask: 'Ask', understood: 'The AI understood', asking: 'Reading the wish...', askFail: "Couldn't reach the AI right now. Try one of the examples.",
+    localReply: 'Here is the look with your wish applied.', localNone: 'Try a wish like: no boots, something darker, more elegant.',
+    askPh: 'Type a wish', ask: 'Ask', understood: 'Understood', asking: 'Reading the wish...', askFail: "Couldn't reach the AI right now. Try one of the examples.",
     u_lighter: 'lighter', u_warmer: 'warmer', u_avoid: 'no {k}', u_want: 'wants {k}', u_vibe: 'style: {k}', u_change: 'change the {k}', u_tone_dark: 'dark tones', u_tone_light: 'light tones', u_tone_bright: 'bright colours',
+    readManual: "The AI can't read photos right now. Pick what it is and it still goes into a look.", addManual: 'Put it in a look', ownName: 'Their own piece', newName: 'New arrival',
     readBtn: 'Upload your own photo', reading: 'The AI is reading the photo...', readDone: 'Read from the photo', inStock: 'In stock and already in a look. {b}', readFail: "The AI couldn't read that photo right now.",
     f_type: 'Type', f_kind: 'Kind', f_color: 'Colour', f_warmth: 'Warmth', newTag: 'New', ownTag: 'Yours', ownStatus: 'A look around their own piece. {b}', toBuy: 'They buy only <b>{p}</b>',
     sample: 'Sample photo', own: 'Their own piece',
@@ -92,8 +94,10 @@ const W_TEXT = {
     bagAdd: '+ Sepet', bagEmpty: 'Sepete parça ekle', bag: 'Sepet', bagTotal: 'Sepet', withLook: 'Görünümle', addRest: 'Eksikleri ekle', bagStatus: 'Görünüm sepetteki {n} parçanın hepsini içeriyor. {b}', bagDone: 'Sepet tamam: {p}',
     sold: 'Tükendi', restock: 'Hepsini stoğa koy', soldStatus: '{name} tükendi. Onsuz <b>{ms} ms</b> içinde yeniden kuruldu.', soldStart: 'Bir parçada "Tükendi"ye dokun',
     swap: '↻ Değiştir', swapStatus: 'Sadece {slot} değişti, <b>{ms} ms</b> içinde. Gerisi aynı kaldı.', swapNone: 'Stokta oraya uyan başka parça yok, {slot} çıkarıldı.', swapStart: 'Beğenmediğin parçada "Değiştir"e dokun',
-    askPh: 'Bir istek yaz', ask: 'Sor', understood: 'Yapay zekânın anladığı', asking: 'İstek okunuyor...', askFail: 'Şu an yapay zekâya ulaşılamadı. Örneklerden birini dene.',
+    localReply: 'İsteğine göre görünümü yeniden kurdum.', localNone: 'Şöyle bir şey dene: bot olmasın, daha koyu, biraz daha şık.',
+    askPh: 'Bir istek yaz', ask: 'Sor', understood: 'Anlaşılan', asking: 'İstek okunuyor...', askFail: 'Şu an yapay zekâya ulaşılamadı. Örneklerden birini dene.',
     u_lighter: 'daha ince', u_warmer: 'daha sıcak', u_avoid: '{k} olmasın', u_want: '{k} istiyor', u_vibe: 'tarz: {k}', u_change: '{k} değişsin', u_tone_dark: 'koyu tonlar', u_tone_light: 'açık tonlar', u_tone_bright: 'canlı renkler',
+    readManual: 'Yapay zekâ şu an fotoğraf okuyamıyor. Ne olduğunu seç, yine kombine girsin.', addManual: 'Kombine ekle', ownName: 'Müşterinin parçası', newName: 'Yeni ürün',
     readBtn: 'Kendi fotoğrafını yükle', reading: 'Yapay zekâ fotoğrafı okuyor...', readDone: 'Fotoğraftan okunanlar', inStock: 'Stokta ve şimdiden bir görünümde. {b}', readFail: 'Yapay zekâ bu fotoğrafı şu an okuyamadı.',
     f_type: 'Tür', f_kind: 'Çeşit', f_color: 'Renk', f_warmth: 'Kalınlık', newTag: 'Yeni', ownTag: 'Onun', ownStatus: 'Onun parçasının etrafında bir görünüm. {b}', toBuy: 'Sadece <b>{p}</b> tutarında alır',
     sample: 'Örnek fotoğraf', own: 'Müşterinin kendi parçası',
@@ -166,6 +170,21 @@ export function mountFeatures(ctx) {
   const status = (el, html) => { el.innerHTML = `<span class="dot"></span><span>${html}</span>`; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
 
   // ---------- The autoplay frame ----------
+  // Redraws reuse the images already on screen, so nothing flashes white or reloads.
+  function setHTML(el, html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const old = new Map();
+    el.querySelectorAll('img').forEach(im => { const k = im.getAttribute('src'); if (!old.has(k)) old.set(k, []); old.get(k).push(im); });
+    tpl.content.querySelectorAll('img').forEach(im => {
+      const list = old.get(im.getAttribute('src'));
+      if (!list || !list.length) return;
+      const o = list.shift();
+      for (const a of im.attributes) o.setAttribute(a.name, a.value);
+      im.replaceWith(o);
+    });
+    el.replaceChildren(tpl.content);
+  }
   const STOP = Symbol('stop');
   class Widget {
     constructor(el, def) {
@@ -232,8 +251,8 @@ export function mountFeatures(ctx) {
     reset(w) { w.s = { liked: null }; this.draw(w); },
     draw(w) {
       const s = w.s;
-      w.box.innerHTML = `<div class="prow">${LIKE.map(id => { const it = byId(id); return `<div class="pc ${s.liked === id ? 'on' : ''}"><div class="im">${img(it)}<button class="heart ${s.liked === id ? 'on' : ''}" data-like="${id}">${s.liked === id ? '♥' : '♡'}</button></div><div class="nm">${esc(nameOf(it))}</div></div>`; }).join('')}</div>
-        <div class="fstatus">${s.html || `<span class="muted">${esc(tx('likeHint'))}</span>`}</div><div class="fbody">${s.look ? strip(s.look, { badge: id => (id === s.liked ? tx('liked') : '') }) : ''}</div>`;
+      setHTML(w.box, `<div class="prow">${LIKE.map(id => { const it = byId(id); return `<div class="pc ${s.liked === id ? 'on' : ''}"><div class="im">${img(it)}<button class="heart ${s.liked === id ? 'on' : ''}" data-like="${id}">${s.liked === id ? '♥' : '♡'}</button></div><div class="nm">${esc(nameOf(it))}</div></div>`; }).join('')}</div>
+        <div class="fstatus">${s.html || `<span class="muted">${esc(tx('likeHint'))}</span>`}</div><div class="fbody">${s.look ? strip(s.look, { badge: id => (id === s.liked ? tx('liked') : '') }) : ''}</div>`);
     },
     like(w, id) {
       const r = build('womens', { include: [id] });
@@ -259,11 +278,11 @@ export function mountFeatures(ctx) {
       const r = s.bag.length ? build('womens', { include: s.bag }) : null;
       const bagSum = s.bag.reduce((x, id) => x + price(byId(id)), 0);
       const lookSum = r && r.look.length ? r.look.reduce((x, id) => x + price(byId(id)), 0) : 0;
-      w.box.innerHTML = `<div class="prow">${BAGP.map(id => { const it = byId(id); const inb = s.bag.includes(id); return `<div class="pc ${inb ? 'on' : ''}"><div class="im">${img(it)}</div><div class="nm">${esc(nameOf(it))}</div><button class="mini-btn" data-bag="${id}" ${inb ? 'disabled' : ''}>${inb ? '✓' : esc(tx('bagAdd'))}</button></div>`; }).join('')}</div>
+      setHTML(w.box, `<div class="prow">${BAGP.map(id => { const it = byId(id); const inb = s.bag.includes(id); return `<div class="pc ${inb ? 'on' : ''}"><div class="im">${img(it)}</div><div class="nm">${esc(nameOf(it))}</div><button class="mini-btn" data-bag="${id}" ${inb ? 'disabled' : ''}>${inb ? '✓' : esc(tx('bagAdd'))}</button></div>`; }).join('')}</div>
         <div class="fstatus">${r && r.look.length ? `<span class="dot"></span><span>${tx('bagStatus', { n: s.bag.length, b: builtText(r) })}</span>` : `<span class="muted">${esc(tx('bagEmpty'))}</span>`}</div>
         <div class="fbody">${r && r.look.length ? strip(r.look, { badge: id => (s.bag.includes(id) ? tx('bag') : '') }) : ''}
         ${r && r.look.length ? `<div class="uplift"><div><span class="muted">${esc(tx('bagTotal'))}</span><b>${money(bagSum)}</b></div><div class="arr">→</div><div><span class="muted">${esc(tx('withLook'))}</span><b class="up">${money(lookSum)}</b></div><div class="pct">+${Math.round(((lookSum - bagSum) / Math.max(1, bagSum)) * 100)}%</div><button class="mini-btn dark" data-rest="1">${esc(tx('addRest'))}</button></div>` : ''}
-        ${s.done ? `<div class="fnote">${esc(tx('bagDone', { p: money(lookSum) }))}</div>` : ''}</div>`;
+        ${s.done ? `<div class="fnote">${esc(tx('bagDone', { p: money(lookSum) }))}</div>` : ''}</div>`);
       w.s.look = r ? r.look : [];
     },
     add(w, id) { if (!w.s.bag.includes(id)) w.s.bag.push(id); w.s.done = false; this.draw(w); },
@@ -283,8 +302,8 @@ export function mountFeatures(ctx) {
     reset(w) { w.s = { sold: new Set() }; const r = build('womens', { include: ['wb1'] }); w.s.look = r.look; w.s.html = `<span class="muted">${esc(tx('soldStart'))}</span>`; w.s.changed = []; this.draw(w); },
     draw(w) {
       const s = w.s;
-      w.box.innerHTML = `<div class="fstatus">${s.html}</div><div class="fbody">${strip(s.look, { action: 'sold', keep: ['wb1'], changed: s.changed, badge: id => (s.gone === id ? tx('sold') : '') })}</div>
-        <div class="frow"><span class="muted">${esc(lang() === 'tr' ? `Tükenen: ${s.sold.size}` : `Sold out: ${s.sold.size}`)}</span><button class="mini-btn" data-restock="1">${esc(tx('restock'))}</button></div>`;
+      setHTML(w.box, `<div class="fstatus">${s.html}</div><div class="fbody">${strip(s.look, { action: 'sold', keep: ['wb1'], changed: s.changed, badge: id => (s.gone === id ? tx('sold') : '') })}</div>
+        <div class="frow"><span class="muted">${esc(lang() === 'tr' ? `Tükenen: ${s.sold.size}` : `Sold out: ${s.sold.size}`)}</span><button class="mini-btn" data-restock="1">${esc(tx('restock'))}</button></div>`);
       if (s.gone) w.el.querySelector(`[data-tile="${s.gone}"]`)?.classList.add('gone');
     },
     async sell(w, id) {
@@ -313,7 +332,7 @@ export function mountFeatures(ctx) {
   // ---------- 4. Swap just one piece ----------
   const swapDef = {
     reset(w) { const r = build('womens', { include: ['wb40'] }); w.s = { look: r.look, rejected: new Set(), changed: [], html: `<span class="muted">${esc(tx('swapStart'))}</span>` }; this.draw(w); },
-    draw(w) { w.box.innerHTML = `<div class="fstatus">${w.s.html}</div><div class="fbody">${strip(w.s.look, { action: 'swap', keep: ['wb40'], changed: w.s.changed })}</div>`; },
+    draw(w) { setHTML(w.box, `<div class="fstatus">${w.s.html}</div><div class="fbody">${strip(w.s.look, { action: 'swap', keep: ['wb40'], changed: w.s.changed })}</div>`); },
     swap(w, id) {
       const s = w.s;
       s.rejected.add(id);
@@ -347,15 +366,37 @@ export function mountFeatures(ctx) {
   const cache = {};
   // A colour wish keeps the rest of the look to those tones (the liked piece stays as it is).
   const TONES = { dark: ['siyah', 'lacivert', 'bordo', 'kahve'], light: ['beyaz', 'bej', 'gri', 'pembe', 'denim', 'mavi'], bright: ['kirmizi', 'sari', 'turuncu', 'yesil', 'mavi', 'pembe', 'mor', 'beyaz', 'denim'] };
+  // Common wishes in English and Turkish, read without the AI (used when it can't be reached).
+  function localWish(text) {
+    const q = ` ${text.toLocaleLowerCase(lang() === 'tr' ? 'tr' : 'en')} `;
+    const no = /olmas[ıi]n|istemiyorum|hari[çc]|yok\b|\bno\b|without|\bnot\b|don't|dont/.test(q);
+    const j = { warmth: 0, tone: null, vibe: null, change: [], avoid: [], want: [], reply: '' };
+    const item = (re, kinds, slot) => { if (re.test(q)) { if (no) j.avoid.push(...kinds); else j.want.push(kinds[0]); if (slot) j.change.push(slot); } };
+    item(/\bbot|boot|çizme|cizme/, ['boot', 'chelsea'], 'ayak');
+    item(/spor ayakkab|sneaker|trainer/, ['sneaker'], 'ayak');
+    item(/topuk|heel/, ['heel'], 'ayak');
+    item(/çanta|canta|\bbag/, ['bag', 'tote', 'crossbody'], null);
+    item(/atk[ıi]|scarf/, ['scarf'], null);
+    if (/ince|hafif|light(er)?\b|thinner|cooler/.test(q) && !/açık renk|light colou?r/.test(q)) j.warmth = -1;
+    if (/kal[ıi]n|s[ıi]cak|warm(er)?|thicker/.test(q)) j.warmth = 1;
+    if (/ş[ıi]k|elegant|smart|dressy|formal/.test(q)) j.vibe = 'elegant';
+    else if (/rahat|casual|relaxed/.test(q)) j.vibe = 'casual';
+    if (/koyu|siyah|dark|black/.test(q)) j.tone = 'dark';
+    else if (/canl[ıi]|renkli|bright|colou?rful/.test(q)) j.tone = 'bright';
+    else if (/açık renk|beyaz|light colou?r|white/.test(q)) j.tone = 'light';
+    const any = j.warmth || j.tone || j.vibe || j.avoid.length || j.want.length;
+    j.reply = any ? tx('localReply') : tx('localNone');
+    return j;
+  }
   const askDef = {
     reset(w) { const r = build('womens', { include: ['wb40'] }); w.s = { look: r.look, changed: [], html: '', reply: '', chips: [] }; this.draw(w); },
     draw(w) {
       const s = w.s;
-      w.box.innerHTML = `<form class="askf"><input class="ask-in" placeholder="${esc(tx('askPh'))}" maxlength="120" value="${esc(s.text || '')}"><button class="mini-btn dark" type="submit">${esc(tx('ask'))}</button></form>
+      setHTML(w.box, `<form class="askf"><input class="ask-in" placeholder="${esc(tx('askPh'))}" maxlength="120" value="${esc(s.text || '')}"><button class="mini-btn dark" type="submit">${esc(tx('ask'))}</button></form>
         <div class="exs">${WISHES[lang()].map(([q], k) => `<button class="ex" data-ex="${k}">${esc(q)}</button>`).join('')}</div>
         <div class="und" style="visibility:${s.chips.length ? 'visible' : 'hidden'}"><span class="caps muted">${esc(tx('understood'))}</span>${s.chips.map(c => `<span class="uchip">${esc(c)}</span>`).join('')}</div>
         <p class="freply">${s.reply ? `“${esc(s.reply)}”` : ''}</p>
-        <div class="fstatus">${s.html}</div><div class="fbody">${strip(s.look, { keep: ['wb40'], changed: s.changed })}</div>`;
+        <div class="fstatus">${s.html}</div><div class="fbody">${strip(s.look, { keep: ['wb40'], changed: s.changed })}</div>`);
       w.box.querySelector('.askf').addEventListener('submit', e => { e.preventDefault(); const v = w.box.querySelector('.ask-in').value.trim(); if (v) this.ask(w, v); });
     },
     apply(w, j) {
@@ -402,7 +443,7 @@ export function mountFeatures(ctx) {
           cache[key] = j;
         }
         this.apply(w, cache[key]);
-      } catch { s.html = `<span class="muted">${esc(tx('askFail'))}</span>`; this.draw(w); }
+      } catch { this.apply(w, localWish(text)); }
     },
     async play(w, gen) {
       for (const k of [0, 2]) {
@@ -432,17 +473,24 @@ export function mountFeatures(ctx) {
         const rows = f ? [[tx('f_type'), W_TEXT[lang()].slots[SLOT[f.category]]], [tx('f_kind'), styleLabel(f.style, lang())], [tx('f_color'), colorName(f.color, lang())], [tx('f_warmth'), '●'.repeat(f.warmth) + '○'.repeat(5 - f.warmth)]] : [];
         const own = kind === 'own';
         const toBuy = s.look ? s.look.filter(id => id !== s.item.id).reduce((x, id) => x + price(byId(id)), 0) : 0;
-        w.box.innerHTML = `<div class="pread">
+        setHTML(w.box, `<div class="pread">
           <div class="pphoto ${s.step === 1 ? 'scan' : ''}"><img src="${esc(s.photo)}" alt=""><span class="fb">${esc(own ? tx('own') : tx('sample'))}</span></div>
           <div class="pfields">
             ${s.step === 1 ? `<div class="muted">${esc(tx('reading'))}</div>` : ''}
-            ${s.fail ? `<div class="muted">${esc(tx('readFail'))}</div>` : ''}
+            ${s.fail ? `<div class="muted">${esc(tx('readManual'))}</div>
+              <div class="mform">
+                <label>${esc(tx('f_type'))}<select data-m="category">${Object.keys(KINDS).map(c => `<option value="${c}" ${s.m.category === c ? 'selected' : ''}>${esc(W_TEXT[lang()].slots[SLOT[c]])}</option>`).join('')}</select></label>
+                <label>${esc(tx('f_kind'))}<select data-m="style">${KINDS[s.m.category].map(k => `<option value="${k}" ${s.m.style === k ? 'selected' : ''}>${esc(styleLabel(k, lang()))}</option>`).join('')}</select></label>
+                <label>${esc(tx('f_color'))}<select data-m="color">${COLORS.map(c => `<option value="${c}" ${s.m.color === c ? 'selected' : ''}>${esc(colorName(c, lang()))}</option>`).join('')}</select></label>
+                <label>${esc(tx('f_warmth'))}<select data-m="warmth">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${s.m.warmth === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+              </div>
+              <button class="mini-btn dark" data-manual="1">${esc(tx('addManual'))}</button>` : ''}
             ${f && s.step >= 2 ? `<div class="caps muted">${esc(tx('readDone'))}</div><div class="pname">${esc(f.name)}</div>${rows.map(([k, v], i) => `<div class="prow2" style="--i:${i}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}` : ''}
             <button class="mini-btn" data-upload="1">${esc(tx('readBtn'))}</button>
           </div></div>
           <div class="fstatus">${s.html || ''}</div>
           <div class="fbody">${s.look ? strip(s.look, { badge: id => (id === s.item.id ? (own ? tx('ownTag') : tx('newTag')) : ''), changed: [s.item.id], priceOf: it => (own && it.id === s.item.id ? '—' : money(price(it))) }) : ''}
-          ${s.look && own ? `<div class="fnote">${tx('toBuy', { p: money(toBuy) })}</div>` : ''}</div>`;
+          ${s.look && own ? `<div class="fnote">${tx('toBuy', { p: money(toBuy) })}</div>` : ''}</div>`);
       },
       place(w, f) {
         const s = w.s;
@@ -468,7 +516,11 @@ export function mountFeatures(ctx) {
             const j = await r.json();
             if (!r.ok || !j.category) throw new Error('no answer');
             f = j;
-          } catch { s.step = 0; s.fail = true; this.draw(w); return; }
+          } catch {
+            s.step = 0; s.fail = true;
+            s.m = { category: kind === 'own' ? 'ust' : 'dis', style: kind === 'own' ? 'shirt' : 'jacket', color: 'siyah', warmth: 3 };
+            this.draw(w); return;
+          }
         } else {
           await w.wait(1800, gen);
           f = READ[sample][lang()];
@@ -478,7 +530,21 @@ export function mountFeatures(ctx) {
         this.place(w, f);
       },
       async play(w, gen) { await this.read(w, gen, false); await w.wait(3600, gen); },
+      change(w, el) {
+        if (!el.dataset.m || !w.s.m) return;
+        const v = el.dataset.m === 'warmth' ? Number(el.value) : el.value;
+        w.s.m[el.dataset.m] = v;
+        if (el.dataset.m === 'category') w.s.m.style = KINDS[v][0];
+        this.draw(w);
+      },
       click(w, b) {
+        if (b.dataset.manual) {
+          const m = w.s.m;
+          w.s.fail = false; w.s.step = 2;
+          w.s.read = { name: kind === 'own' ? tx('ownName') : tx('newName'), category: m.category, style: m.style, color: m.color, warmth: m.warmth, formality: 2 };
+          this.place(w, w.s.read);
+          return;
+        }
         if (!b.dataset.upload) return;
         ctx.pickPhoto(async src => {
           if (w.s.item) { const k = extra.indexOf(w.s.item); if (k >= 0) extra.splice(k, 1); }
@@ -497,11 +563,11 @@ export function mountFeatures(ctx) {
       const s = w.s;
       const look = s.custom || WORN[s.k];
       const pieces = look.items.map(byId).filter(Boolean);
-      w.box.innerHTML = `<div class="wgrid">
-          <div><div class="caps muted">${esc(tx('board'))}</div><div class="board">${pieces.map((it, i) => `<div class="bt" style="--i:${i}">${img(it)}</div>`).join('')}</div></div>
+      setHTML(w.box, `<div class="wgrid">
+          <div><div class="caps muted">${esc(tx('board'))}</div><div class="board ${s.phase === 0 ? 'enter' : ''}">${pieces.map((it, i) => `<div class="bt" style="--i:${i}">${img(it)}</div>`).join('')}</div></div>
           <div class="wph ${s.phase === 1 ? 'busy' : ''}">${s.phase === 2 ? `<img src="${esc(look.src || `/demo_looks/${look.id}.jpg`)}" alt="">` : `<div class="wwait">${esc(s.phase === 1 ? (s.custom ? tx('making') : tx('dressing')) : '')}</div>`}</div>
         </div>
-        <div class="frow"><span class="muted" style="font-size:12px">${s.phase === 2 ? esc(tx('wornCap')) : ''}</span><span class="looks-pick">${WORN.map((l, k) => `<button data-look="${k}" class="${s.k === k ? 'on' : ''}"><img src="/demo_looks/${l.id}.jpg" alt=""></button>`).join('')}</span></div>`;
+        <div class="frow"><span class="muted" style="font-size:12px">${s.phase === 2 ? esc(tx('wornCap')) : ''}</span><span class="looks-pick">${WORN.map((l, k) => `<button data-look="${k}" class="${s.k === k ? 'on' : ''}"><img src="/demo_looks/${l.id}.jpg" alt=""></button>`).join('')}</span></div>`);
     },
     async play(w, gen) {
       for (let k = 0; k < WORN.length; k++) {
@@ -528,9 +594,9 @@ export function mountFeatures(ctx) {
     },
     draw(w) {
       const s = w.s;
-      w.box.innerHTML = `<div class="ftabs">${Object.keys(SEASON).map(k => `<button data-season="${k}" class="${s.season === k ? 'on' : ''}">${esc(W_TEXT[lang()].seasons[k])}</button>`).join('')}</div>
+      setHTML(w.box, `<div class="ftabs">${Object.keys(SEASON).map(k => `<button data-season="${k}" class="${s.season === k ? 'on' : ''}">${esc(W_TEXT[lang()].seasons[k])}</button>`).join('')}</div>
         <div class="ftabs">${[null, 'work', 'date', 'walk', 'event'].map(k => `<button data-plan="${k || ''}" class="${s.plan === k ? 'on' : ''}">${esc(W_TEXT[lang()].plans[k])}</button>`).join('')}</div>
-        <div class="fstatus">${s.html}</div><div class="fbody">${s.look.length ? strip(s.look, { keep: [s.piece], changed: s.changed, badge: id => (id === s.piece ? (lang() === 'tr' ? 'Bu ürün' : 'This piece') : '') }) : ''}</div>`;
+        <div class="fstatus">${s.html}</div><div class="fbody">${s.look.length ? strip(s.look, { keep: [s.piece], changed: s.changed, badge: id => (id === s.piece ? (lang() === 'tr' ? 'Bu ürün' : 'This piece') : '') }) : ''}</div>`);
     },
     async play(w, gen) {
       for (const [season, plan] of SEQ) {
@@ -563,10 +629,10 @@ export function mountFeatures(ctx) {
       const top = [...used.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => byId(id));
       const sn = W_TEXT[lang()].seasons[season];
       w.s = { season };
-      w.box.innerHTML = `<div class="ftabs">${Object.keys(SEASON).map(k => `<button data-season="${k}" class="${season === k ? 'on' : ''}">${esc(W_TEXT[lang()].seasons[k])}</button>`).join('')}</div>
+      setHTML(w.box, `<div class="ftabs">${Object.keys(SEASON).map(k => `<button data-season="${k}" class="${season === k ? 'on' : ''}">${esc(W_TEXT[lang()].seasons[k])}</button>`).join('')}</div>
         <div class="ogrid"><div><div class="caps muted">${esc(tx('gapsH', { season: sn }))}</div>
           ${list.length ? list.map(([c, n], i) => `<div class="gbar" style="--i:${i}"><span>${esc(W_TEXT[lang()].gaps[c] || c)}</span><i style="--w:${Math.round((n / max) * 100)}%"></i></div>`).join('') : `<p class="muted">${esc(tx('gapsNone', { season: sn }))}</p>`}</div>
-          <div><div class="caps muted">${esc(tx('topH'))}</div><div class="tops">${top.map((it, i) => `<div class="bt" style="--i:${i}">${img(it)}</div>`).join('')}</div></div></div>`;
+          <div><div class="caps muted">${esc(tx('topH'))}</div><div class="tops">${top.map((it, i) => `<div class="bt" style="--i:${i}">${img(it)}</div>`).join('')}</div></div></div>`);
     },
     async play(w, gen) {
       for (const season of ['summer', 'rain', 'snow', 'spring']) {
@@ -593,6 +659,7 @@ export function mountFeatures(ctx) {
     if (!def) return;
     const w = new Widget(el, def);
     widgets.push(w);
+    el.addEventListener('change', e => { if (def.change) def.change(w, e.target); });
     el.addEventListener('click', e => {
       const b = e.target.closest('button');
       if (!b || b.classList.contains('replay') || !e.isTrusted) return;
