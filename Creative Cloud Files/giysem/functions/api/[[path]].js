@@ -30,6 +30,7 @@
 import { STYLIST_GUIDE } from '../../cloudflare/stylist_guide.js';
 import { buildOutfits, stylistCandidates, ENGINE_VERSION } from '../../engine.js';
 import { wornPrompt } from '../../worn.js';
+import { PLANS, PHOTO_COST_USD } from '../../plans.js';
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 // Quick text tasks stay on the fast, low-cost model. Reading a clothing photo
@@ -346,6 +347,52 @@ async function stylistChoose(body, env) {
   }
 }
 
+// Stores ("shops") and their monthly usage. Each shop has a plan (plans.js) with a
+// monthly quota of new model photos and of Claude calls; the counters live in KV under
+// usage/<shop>/<YYYY-MM>. When a quota is used up, nothing paid goes out for that shop
+// until next month: model photos are never swapped for a lower-quality backup.
+// The demo site is the shop "demo"; calls without a shop are the consumer app ("app").
+// KV writes aren't atomic, so two calls at the same moment can both pass the last
+// unit of a quota; that costs at most a photo or two and is fine.
+const monthKey = () => new Date().toISOString().slice(0, 7);
+const shopIdOf = v => (/^[a-z0-9-]{2,40}$/.test(String(v || '')) ? String(v) : null);
+async function shopInfo(env, id) {
+  let cfg = env.DATA ? await env.DATA.get(`shop/${id}`, 'json').catch(() => null) : null;
+  if (!cfg && id === 'demo') cfg = { id: 'demo', name: 'Demo site', plan: 'demo' };
+  // The consumer app earns nothing yet: no model photos and a small monthly AI allowance.
+  if (!cfg && id === 'app') cfg = { id: 'app', name: 'SkyStyle app', plan: 'boutique', photos: 0, ai: 300 };
+  if (!cfg) return null;
+  const plan = PLANS[cfg.plan] || PLANS.demo;
+  return { ...cfg, photos: Number.isFinite(cfg.photos) ? cfg.photos : plan.photos, ai: Number.isFinite(cfg.ai) ? cfg.ai : plan.ai };
+}
+async function usageOf(env, id) {
+  const empty = { photos: 0, ai: 0, saved: 0 };
+  if (!env.DATA) return empty;
+  return { ...empty, ...((await env.DATA.get(`usage/${id}/${monthKey()}`, 'json').catch(() => null)) || {}) };
+}
+async function addUsage(env, id, add) {
+  if (!env.DATA) return;
+  const u = await usageOf(env, id);
+  for (const [k, v] of Object.entries(add)) u[k] = (u[k] || 0) + v;
+  u.photoUsd = Math.round(u.photos * PHOTO_COST_USD * 100) / 100;
+  await env.DATA.put(`usage/${id}/${monthKey()}`, JSON.stringify(u), { expirationTtl: 400 * 24 * 3600 }).catch(() => {});
+}
+const quotaReply = what => json(402, { error: `this store's monthly ${what} quota is used up`, quota: what });
+
+// The owner sets a shop's plan (STATS_KEY): { key, id, name, plan, photos?, ai? }.
+async function adminShop(request, env, ip) {
+  if (overLimit('error', ip, ERROR_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
+  if (!env.STATS_KEY || !env.DATA) return json(503, { error: 'STATS_KEY or the DATA KV namespace is not set' });
+  const b = await request.json().catch(() => ({}));
+  if (!sameSecret(b.key, env.STATS_KEY)) return json(401, { error: 'wrong key' });
+  const id = shopIdOf(b.id);
+  if (!id || !PLANS[b.plan]) return json(400, { error: `id (a-z, 0-9, -) and plan (${Object.keys(PLANS).join(', ')}) are required` });
+  const cfg = { id, name: String(b.name || id).slice(0, 80), plan: b.plan, since: new Date().toISOString().slice(0, 10) };
+  for (const k of ['photos', 'ai']) if (Number.isFinite(Number(b[k])) && b[k] !== '' && b[k] != null) cfg[k] = Math.max(0, Math.round(Number(b[k])));
+  await env.DATA.put(`shop/${id}`, JSON.stringify(cfg));
+  return json(200, { ok: true, shop: await shopInfo(env, id) });
+}
+
 // "See it worn" for the demo store: a photo of a model wearing a look, made from the
 // store's own product photos. The prompt is built here from the catalog (worn.js), never
 // from text the browser sends. Each look is made once and kept in KV (DATA).
@@ -354,12 +401,13 @@ async function stylistChoose(body, env) {
 // photo as its own reference and keeps every piece on the model (in a side-by-side test
 // on 5 layered looks it kept all pieces; FLUX Kontext dropped a cardigan or scarf in 4).
 // About 25 s and about 8 cents a photo; the server reads the product photos itself, so
-// a browser can't swap in another picture. Backup: FLUX.1 Kontext on a Hugging Face Space
-// (HF_TOKEN), from a board of the photos the browser sends.
+// a browser can't swap in another picture. FLUX.1 Kontext (a Hugging Face Space, from a
+// board of the photos the browser sends) is only used when WORN_BACKUP is "kontext":
+// stores get OpenAI quality or the look without a model photo, never a weaker image.
 const KONTEXT = 'https://black-forest-labs-flux-1-kontext-dev.hf.space';
 const OPENAI_IMAGE_MODEL = 'gpt-image-2.6-sunburst';
 const WORN_HOURLY_LIMIT = 40;
-const WORN_DAILY_LIMIT = 200; // new photos a day, about 16 dollars at most with OpenAI
+const WORN_DAILY_LIMIT = 400; // new photos a day across all shops, a last safety net (about 34 dollars)
 const WORN_MAX_BYTES = 2 * 1024 * 1024;
 const WORN_KEEP_SECONDS = 180 * 24 * 3600;
 const b64bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
@@ -423,10 +471,14 @@ async function worn(request, env, ip) {
   const key = look.ids.join('+');
   const kv = env.DATA;
   const useOpenAI = !!env.OPENAI_API_KEY;
+  const backup = env.WORN_BACKUP === 'kontext' && !!env.HF_TOKEN;
+  const shop = await shopInfo(env, shopIdOf(body.shop) || 'demo');
+  if (!shop) return json(403, { error: 'unknown shop' });
   // OpenAI photos live under worn3/, the older Kontext ones under worn2/.
   if (kv && await hasKey(kv, `worn3/${key}`)) return json(200, { image: `/api/worn/${key}?v=3` });
   if (kv && !useOpenAI && await hasKey(kv, `worn2/${key}`)) return json(200, { image: `/api/worn/${key}?v=2` });
-  if (!useOpenAI && !env.HF_TOKEN) return json(503, { error: 'no image service set on the server' });
+  if (!useOpenAI && !backup) return json(503, { error: 'no image service set on the server' });
+  if ((await usageOf(env, shop.id)).photos >= shop.photos) return quotaReply('photo');
   if (overLimit('worn', ip, WORN_HOURLY_LIMIT)) return json(429, { error: 'too many requests, try again in a while' });
   const day = `worn-count/${new Date().toISOString().slice(0, 10)}`;
   const made = kv ? Number(await kv.get(day).catch(() => 0)) || 0 : 0;
@@ -435,13 +487,14 @@ async function worn(request, env, ip) {
   if (useOpenAI) {
     try { photo = await wornOpenAI(request, env, look); via = 'worn3'; } catch (e) { why = String(e && e.message || e); }
   }
-  if (!photo && env.HF_TOKEN) {
+  if (!photo && backup) {
     try { photo = await wornKontext(env, body, look); via = 'worn2'; } catch (e) { why += ` | ${String(e && e.message || e)}`; }
   }
   if (!photo) return json(502, { error: 'could not make the worn look', detail: why.slice(0, 300) });
   if (kv) {
     await kv.put(`${via}/${key}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type } });
     await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
+    if (via === 'worn3') await addUsage(env, shop.id, { photos: 1 });
     return json(200, { image: `/api/worn/${key}?v=${via === 'worn3' ? 3 : 2}` });
   }
   let bin = '';
@@ -636,6 +689,11 @@ async function signal(request, env, ip) {
   return new Response(null, { status: 204 });
 }
 
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 function sameSecret(a, b) {
   const x = new TextEncoder().encode(String(a || ''));
   const y = new TextEncoder().encode(String(b || ''));
@@ -671,7 +729,10 @@ async function stats(request, env, ip) {
   const examples = (await Promise.all(downs.map(x => kv.get(x.key, 'json').catch(() => null)))).filter(Boolean);
   const leadKeys = (await listAll(kv, 'leads/')).slice(-50);
   const leads = (await Promise.all(leadKeys.map(x => kv.get(x.key, 'json').catch(() => null)))).filter(Boolean);
-  return json(200, { signals, errors, examples, leads });
+  const shopKeys = await listAll(kv, 'shop/');
+  const ids = [...new Set(['demo', 'app', ...shopKeys.map(x => x.key.slice(5))])];
+  const shops = await Promise.all(ids.map(async id => ({ ...(await shopInfo(env, id)), usage: await usageOf(env, id) })));
+  return json(200, { signals, errors, examples, leads, shops: shops.filter(x => x.id), month: monthKey(), plans: PLANS, photoCost: PHOTO_COST_USD });
 }
 
 export async function onRequestPost({ request, env, params }) {
@@ -683,18 +744,34 @@ export async function onRequestPost({ request, env, params }) {
   if (route === 'engine') return engine(request, env, ip);
   if (route === 'worn') return worn(request, env, ip);
   if (route === 'lead') return lead(request, env, ip);
+  if (route === 'admin-shop') return adminShop(request, env, ip);
   if (!['analyze-photo', 'style-tip', 'adjust-outfit', 'stylist', 'judge'].includes(route)) return json(404, { error: 'not found' });
   const body = await request.json().catch(() => ({}));
   // Quality tests with the owner's key aren't counted against the hourly limit.
   if (!isEval(body, env) && overLimit('ai', ip, AI_HOURLY_LIMIT)) return json(429, { error: 'too many requests, try again in a while' });
   const keyError = checkApiKey(env);
   if (keyError) return keyError;
+  const ev = isEval(body, env);
+  const shop = await shopInfo(env, shopIdOf(body.shop) || 'app');
+  if (!shop) return json(403, { error: 'unknown shop' });
+  // A store's stylist note depends only on the looks and the conditions, so the same
+  // request gets the saved note instead of a new Claude call (120 days).
+  const noteKey = route === 'stylist' && body.store === true && !ev && env.DATA ? `note/${await sha256(JSON.stringify({ ...body, shop: shop.id }))}` : null;
+  if (noteKey) {
+    const saved = await env.DATA.get(noteKey, 'json').catch(() => null);
+    if (saved) { await addUsage(env, shop.id, { saved: 1 }); return json(200, saved); }
+  }
+  if (!ev && (await usageOf(env, shop.id)).ai >= shop.ai) return quotaReply('AI');
   try {
-    if (route === 'judge') return await judgePick(body, env);
-    if (route === 'style-tip') return await styleTip(body, env);
-    if (route === 'adjust-outfit') return await adjustOutfit(body, env);
-    if (route === 'stylist') return await stylistPick(body, env);
-    return await analyzePhoto(body, env);
+    let res;
+    if (route === 'judge') res = await judgePick(body, env);
+    else if (route === 'style-tip') res = await styleTip(body, env);
+    else if (route === 'adjust-outfit') res = await adjustOutfit(body, env);
+    else if (route === 'stylist') res = await stylistPick(body, env);
+    else res = await analyzePhoto(body, env);
+    if (!ev) await addUsage(env, shop.id, { ai: 1 });
+    if (noteKey && res.ok) await env.DATA.put(noteKey, await res.clone().text(), { expirationTtl: 120 * 24 * 3600 }).catch(() => {});
+    return res;
   } catch (e) {
     if (e instanceof UpstreamError) return json(502, { error: e.message, detail: e.detail });
     return json(500, { error: String(e && e.message ? e.message : e) });

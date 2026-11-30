@@ -1,0 +1,22 @@
+// Store packages: what each plan includes per calendar month. The server enforces
+// these (functions/api/[[path]].js): when a store's monthly quota is used up, no more
+// paid calls go out for it until the next month or a bigger plan.
+//
+// photos: new model photos (OpenAI image edit, high quality). A photo is made once
+//         per unique look and kept, so repeat views are free.
+// ai:     Claude calls that aren't served from the saved answers (photo reading,
+//         typed wishes, stylist notes).
+//
+// Prices and quotas come from the cost model in metinler/fiyatlandirma.md: even if a
+// store uses every photo and AI call in its quota, at least about 55% of the price is
+// left after costs (VAT on our API credit and card fees included).
+export const PLANS = {
+  demo: { name: 'Demo', photos: 150, ai: 300, price: null },
+  boutique: { name: 'Boutique', photos: 250, ai: 500, price: '129 EUR' },
+  growing: { name: 'Growing', photos: 700, ai: 1100, price: '299 EUR' },
+  traffic: { name: 'High traffic', photos: 1700, ai: 2600, price: '649 EUR' },
+};
+
+// Real cost of one 832x1248 high-quality photo with 6-7 product photos as references:
+// 5.63 dollars billed for 69 photos on 2026-11-29 (before VAT).
+export const PHOTO_COST_USD = 0.082;

@@ -98,6 +98,16 @@
     </div>
 
     <div class="card" style="margin-bottom:12px"><h2>Son 👎 alan öneriler</h2><div id="examples"></div></div>
+    <div class="card" style="margin-bottom:12px"><h2>Mağazalar ve bu ayki kullanım</h2><div id="shops"></div>
+      <form id="shop-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:end">
+        <label style="display:grid;font-size:12px">Kimlik (a-z, 0-9, -)<input name="id" required pattern="[a-z0-9-]{2,40}" style="padding:6px"></label>
+        <label style="display:grid;font-size:12px">Mağaza adı<input name="name" style="padding:6px"></label>
+        <label style="display:grid;font-size:12px">Paket<select name="plan" id="shop-plan" style="padding:6px"></select></label>
+        <label style="display:grid;font-size:12px">Görsel kotası (boş: paketinki)<input name="photos" type="number" min="0" style="padding:6px;width:110px"></label>
+        <label style="display:grid;font-size:12px">YZ kotası (boş: paketinki)<input name="ai" type="number" min="0" style="padding:6px;width:110px"></label>
+        <button type="submit" style="padding:7px 12px">Kaydet</button><span id="shop-msg" style="font-size:12px"></span>
+      </form>
+    </div>
     <div class="card" style="margin-bottom:12px"><h2>Pilot talepleri (pazarlama sitesi)</h2><div id="leads"></div></div>
     <div class="card"><h2>Uygulama hataları</h2><div id="errors"></div></div>
     <div class="card" style="margin-top:12px" id="pilot-card">
@@ -127,6 +137,31 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-');
 
 function sessionKey() { try { return sessionStorage.getItem(KEY_STORE) || ''; } catch { return ''; } }
 function setSessionKey(k) { try { k ? sessionStorage.setItem(KEY_STORE, k) : sessionStorage.removeItem(KEY_STORE); } catch { /* fine */ } }
+
+// Shops: plan, this month's model photos and Claude calls against the quota, and the photo cost.
+function drawShops() {
+  const shops = data.shops || [];
+  const bar = (a, b) => `<div style="height:6px;background:#eee;border-radius:3px;margin-top:4px"><div style="height:6px;border-radius:3px;width:${Math.min(100, Math.round((a / Math.max(1, b)) * 100))}%;background:${a >= b ? '#c0392b' : '#2f7d4f'}"></div></div>`;
+  $('shops').innerHTML = shops.length ? `<div style="font-size:12px;color:#6b7385;margin-bottom:6px">${esc(data.month || '')} · görsel başı ~${data.photoCost || 0.085} $</div>` + shops.map(x => {
+    const u = x.usage || {};
+    const plan = (data.plans || {})[x.plan] || {};
+    return `<div style="padding:8px 0;border-bottom:1px solid #eee"><b>${esc(x.name || x.id)}</b> <span style="color:#6b7385">(${esc(x.id)} · ${esc(plan.name || x.plan)}${plan.price ? ' · ' + esc(plan.price) : ''})</span>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px;font-size:13px">
+        <div>Model görseli: <b>${u.photos || 0}</b> / ${x.photos} · ${(u.photoUsd || 0).toFixed(2)} $${bar(u.photos || 0, x.photos)}</div>
+        <div>Yapay zekâ çağrısı: <b>${u.ai || 0}</b> / ${x.ai} · kayıttan: ${u.saved || 0}${bar(u.ai || 0, x.ai)}</div>
+      </div></div>`;
+  }).join('') : '<div style="color:#6b7385">Henüz mağaza yok.</div>';
+  $('shop-plan').innerHTML = Object.entries(data.plans || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name)} (${p.photos} görsel, ${p.ai} YZ)</option>`).join('');
+}
+document.addEventListener('submit', async e => {
+  if (e.target !== $('shop-form')) return; // (the form has an input named "id", so e.target.id is that input)
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target).entries());
+  const r = await fetch('/api/admin-shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: sessionKey(), ...f }) });
+  const j = await r.json().catch(() => ({}));
+  $('shop-msg').textContent = r.ok ? 'Kaydedildi' : (j.error || 'Olmadı');
+  if (r.ok) { data = await load(sessionKey()); drawShops(); }
+});
 
 async function load(key) {
   const res = await fetch('/api/stats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
@@ -273,6 +308,7 @@ function draw() {
   $('by-occasion').innerHTML = groupTable(m.byOccasion, OCC);
   $('by-band').innerHTML = groupTable(m.byBand, BAND);
   $('examples').innerHTML = examples();
+  drawShops();
   const L = (data.leads || []).slice().reverse();
   const e = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   $('leads').innerHTML = L.length ? L.map(x => `<div style="padding:8px 0;border-bottom:1px solid #eee"><b>${e(x.brand)}</b> · ${e(x.name)} · <a href="mailto:${e(x.email)}">${e(x.email)}</a>${x.site ? ` · ${e(x.site)}` : ''}<div style="color:#6b7385;font-size:13px">${e((x.at || '').slice(0, 16).replace('T', ' '))} · ${e(x.lang)} · denediği: ${e((x.tried || []).join(', ') || '-')}</div>${x.message ? `<div>${e(x.message)}</div>` : ''}</div>`).join('') : '<div style="color:#6b7385">Henüz talep yok.</div>';

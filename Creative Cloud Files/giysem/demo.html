@@ -799,7 +799,7 @@ const T = {
     picksUnsuited: "Your picks don't go together in the chosen season. Try another season.",
     wornLeft: 'Dressing the model, about {s} seconds left. Next time this look opens at once.', wornAlmost: 'Almost ready...',
     wornDone: "Made with AI from the store's product photos. Small details can differ from the product.",
-    wornFail: "Couldn't make the model photo right now. Try again in a bit.", wornNew: 'Model photos work for pieces with a studio photo. Add the new arrival to a look first, then try a look without it.',
+    wornFail: "Couldn't make the model photo right now. Try again in a bit.", wornQuota: "This month's new model photos for this store are used up. Every piece of the look is shown above.", wornNew: 'Model photos work for pieces with a studio photo. Add the new arrival to a look first, then try a look without it.',
     collEyebrow: 'The collection', collTitle: 'In stock', addNew: 'Add a new arrival', addNewSub: 'From one photo. It goes straight into looks.',
     sold: 'Sold out', restock: 'Restock',
     npTitle: 'Add a new arrival', npLead: 'Upload a product photo or use our sample. The AI reads the piece, then it goes straight into looks.',
@@ -930,7 +930,7 @@ const T = {
     picksUnsuited: 'Seçtiğin parçalar bu mevsimde birlikte giyilmiyor. Başka bir mevsim dene.',
     wornLeft: 'Model giydiriliyor, yaklaşık {s} saniye kaldı. Aynı görünüm bir dahaki sefere hemen açılır.', wornAlmost: 'Neredeyse hazır...',
     wornDone: 'Yapay zekâyla, mağazanın ürün fotoğraflarından üretildi. Küçük ayrıntılar üründen farklı olabilir.',
-    wornFail: 'Şu an model görseli hazırlanamadı. Biraz sonra tekrar dene.', wornNew: 'Model görseli stüdyo fotoğrafı olan parçalarla çalışıyor. Yeni ürünün olmadığı bir görünümü dene.',
+    wornFail: 'Şu an model görseli hazırlanamadı. Biraz sonra tekrar dene.', wornQuota: 'Bu mağazanın bu ayki yeni model görselleri doldu. Görünümün bütün parçaları yukarıda.', wornNew: 'Model görseli stüdyo fotoğrafı olan parçalarla çalışıyor. Yeni ürünün olmadığı bir görünümü dene.',
     collEyebrow: 'Koleksiyon', collTitle: 'Stoktaki ürünler', addNew: 'Yeni ürün ekle', addNewSub: 'Tek fotoğraftan. Hemen kombinlere girer.',
     sold: 'Tükendi', restock: 'Stoğa geri koy',
     npTitle: 'Yeni ürün ekle', npLead: 'Bir ürün fotoğrafı yükle ya da örneği kullan. Yapay zekâ parçayı okur, ürün hemen kombinlere girer.',
@@ -1245,7 +1245,7 @@ function renderOutfits(fresh = false) {
 // The AI stylist picks the best look and writes a short note for the shopper.
 async function askStylist(outfits, input, ticket) {
   const w = input.weather;
-  const body = { lang, store: true, occasion: input.customer.occasion, recent: [],
+  const body = { shop: 'demo', lang, store: true, occasion: input.customer.occasion, recent: [],
     weather: { feelsLike: w.feelsLike, wind: w.wind, rain: w.rain, uv: w.uv, sky: w.sky, late: !!w.evening },
     person: { gender: fit() === 'women' ? 'kadin' : 'erkek', styleVibe: input.customer.style, comfort: 'normal', learned: '', taste: '' },
     candidates: stylistCandidates(outfits) };
@@ -1351,7 +1351,7 @@ async function readPhoto(src) {
   state.newp = { photo, status: 'reading', fields: { name: '', category: 'dis', art: 'jacket', color: 'siyah', warmth: 3 } };
   renderNewPanel();
   try {
-    const r = await fetch('/api/analyze-photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: photo, lang }) });
+    const r = await fetch('/api/analyze-photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop: 'demo', image: photo, lang }) });
     const j = await r.json();
     if (!r.ok || !j.category) throw new Error(j.error || 'no result');
     const cat = KINDS[j.category] ? j.category : 'ust';
@@ -1420,8 +1420,9 @@ function wornJob(pieces, hq = false) {
   job = { started: Date.now(), done: false };
   job.promise = (async () => {
     const image = await boardFor(pieces);
-    const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, image, hq }) });
+    const r = await fetch('/api/worn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop: 'demo', ids, image, hq }) });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 402) throw new Error('quota');
     if (!r.ok || !j.image) throw new Error(j.error || 'failed');
     return j.image;
   })();
@@ -1459,8 +1460,8 @@ async function seeWorn(ids, box) {
     const src = await job.promise;
     box.innerHTML = `<img src="${esc(src)}" alt=""><div class="muted" style="font-size:12px;margin-top:6px">${esc(t('wornDone'))}</div>`;
     done('worn');
-  } catch {
-    box.innerHTML = `<div class="wait">${esc(t('wornFail'))}</div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="wait">${esc(String(e && e.message) === 'quota' ? t('wornQuota') : t('wornFail'))}</div>`;
   } finally { clearInterval(timer); }
 }
 

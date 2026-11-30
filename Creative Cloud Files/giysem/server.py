@@ -187,6 +187,40 @@ PRIVATE_FILES = {'/server.py'}
 # ever sent to the Space). Made looks are kept in memory for this run.
 KONTEXT = 'https://black-forest-labs-flux-1-kontext-dev.hf.space'
 WORN_HOURLY_LIMIT = 40
+
+# Shops and their monthly quotas (same plans as plans.js; Cloudflare keeps the counters
+# in KV, this local server keeps them in memory for the run).
+def _load_plans():
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plans.js'), encoding='utf-8').read()
+    plans = {}
+    for m in re.finditer(r"(\w+): \{ name: '([^']+)', photos: (\d+), ai: (\d+)", src):
+        plans[m.group(1)] = {'name': m.group(2), 'photos': int(m.group(3)), 'ai': int(m.group(4))}
+    return plans
+
+
+PLANS = _load_plans()
+PHOTO_COST_USD = 0.085
+_shops = {'demo': {'id': 'demo', 'name': 'Demo site', 'plan': 'demo'}, 'app': {'id': 'app', 'name': 'SkyStyle app', 'plan': 'boutique', 'photos': 0, 'ai': 300}}
+_usage = {}
+
+
+def shop_info(sid):
+    cfg = _shops.get(sid)
+    if not cfg:
+        return None
+    plan = PLANS.get(cfg['plan']) or PLANS['demo']
+    return {**cfg, 'photos': cfg.get('photos', plan['photos']), 'ai': cfg.get('ai', plan['ai'])}
+
+
+def usage_of(sid):
+    return _usage.setdefault((sid, time.strftime('%Y-%m')), {'photos': 0, 'ai': 0, 'saved': 0})
+
+
+def add_usage(sid, **add):
+    u = usage_of(sid)
+    for k, v in add.items():
+        u[k] = u.get(k, 0) + v
+    u['photoUsd'] = round(u['photos'] * PHOTO_COST_USD, 2)
 _worn_hits = {}
 _worn_cache = {}
 _WORN_SLOT = {'ust': 'top', 'ustune': 'mid', 'dis': 'outer', 'alt': 'bottom', 'ayak': 'shoes', 'yanina': 'accessory'}
@@ -472,6 +506,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == '/api/worn':
             self._handle_worn()
             return
+        if self.path == '/api/admin-shop':
+            body = self._read_json()
+            sid = str(body.get('id') or '')
+            if not hmac.compare_digest(str(body.get('key') or ''), STATS_KEY):
+                self._send_json(401, {'error': 'wrong key'})
+            elif not re.match(r'^[a-z0-9-]{2,40}$', sid) or body.get('plan') not in PLANS:
+                self._send_json(400, {'error': 'id and plan are required'})
+            else:
+                cfg = {'id': sid, 'name': str(body.get('name') or sid)[:80], 'plan': body['plan']}
+                for k in ('photos', 'ai'):
+                    if str(body.get(k) or '').isdigit():
+                        cfg[k] = int(body[k])
+                _shops[sid] = cfg
+                self._send_json(200, {'ok': True, 'shop': shop_info(sid)})
+            return
         if self.path == '/api/lead':
             body = self._read_json()
             _leads.append({k: str(body.get(k) or '')[:300] for k in ('brand', 'name', 'email', 'site', 'message', 'lang')} | {'tried': body.get('tried') or [], 'at': time.strftime('%Y-%m-%dT%H:%M:%S')})
@@ -554,6 +603,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if key in _worn_cache:
             self._send_json(200, {'image': f'/api/worn/{key}?v=3'})
             return
+        sid = str(body.get('shop') or 'demo')
+        shop = shop_info(sid)
+        if not shop:
+            self._send_json(403, {'error': 'unknown shop'})
+            return
+        if usage_of(sid)['photos'] >= shop['photos']:
+            self._send_json(402, {'error': "this store's monthly photo quota is used up", 'quota': 'photo'})
+            return
         auth = _hf_auth()
         okey = _openai_key()
         if not auth and not okey:
@@ -571,10 +628,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if okey:
             try:
                 _worn_cache[key] = make_worn_openai(look['ids'], look['refPrompt'], okey)
+                add_usage(sid, photos=1)
             except Exception as e:
                 why = str(e)[:200]
         m = re.match(r'^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$', str(body.get('image') or ''))
-        if key not in _worn_cache and auth and m:
+        if key not in _worn_cache and auth and m and os.environ.get('WORN_BACKUP') == 'kontext':
             try:
                 _worn_cache[key] = make_worn(base64.b64decode(m.group(1)), look['prompt'], auth, 28 if body.get('hq') else 14)
             except Exception as e:
@@ -593,7 +651,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         signals = [{'key': x['key'], **x['meta']} for x in _signals]
         errors = [{'key': x['key'], **x['meta']} for x in _errors][-200:]
         downs = [x['entry'] for x in _signals if x['meta']['t'] == 'rate' and x['meta']['r'] == 'down'][-25:]
-        self._send_json(200, {'signals': signals, 'errors': errors, 'examples': downs, 'leads': _leads})
+        shops = [{**shop_info(k), 'usage': usage_of(k)} for k in _shops]
+        self._send_json(200, {'signals': signals, 'errors': errors, 'examples': downs, 'leads': _leads,
+                              'shops': shops, 'month': time.strftime('%Y-%m'), 'plans': PLANS, 'photoCost': PHOTO_COST_USD})
 
     def _check_api_key(self):
         """Returns True if the key is usable. Otherwise writes the error response and returns False."""

@@ -437,7 +437,7 @@ export function mountFeatures(ctx) {
         if (!cache[key]) {
           const rows = s.look.map(id => { const it = byId(id); return { slot: it.category, item: it.name, kind: it.art }; });
           const r = await fetch('/api/adjust-outfit', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text, lang: lang(), feelsLike: 12, wind: 18, rain: 10, gender: 'kadin', styleVibe: 'casual', rows }) });
+            body: JSON.stringify({ shop: 'demo', text, lang: lang(), feelsLike: 12, wind: 18, rain: 10, gender: 'kadin', styleVibe: 'casual', rows }) });
           const j = await r.json();
           if (!r.ok || j.error) throw new Error('no answer');
           cache[key] = j;
@@ -512,7 +512,7 @@ export function mountFeatures(ctx) {
         let f = null;
         if (live) {
           try {
-            const r = await fetch('/api/analyze-photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: s.photo, lang: lang() }) });
+            const r = await fetch('/api/analyze-photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop: 'demo', image: s.photo, lang: lang() }) });
             const j = await r.json();
             if (!r.ok || !j.category) throw new Error('no answer');
             f = j;
