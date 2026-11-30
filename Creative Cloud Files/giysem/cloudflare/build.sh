@@ -13,6 +13,8 @@ cp stats.html dist/
 cp review.html dist/
 # The boutique demo page (sample store, outfits from the engine).
 cp demo.html dist/
+# The 30-second film page (plays the story for a screen recording).
+cp film.html dist/
 # Its product photos (AI-generated studio shots of the made-up items).
 [ -d demo_img ] && mkdir -p dist/demo_img && cp demo_img/*.jpg dist/demo_img/
 # The look studio: AI-made worn photos of a few demo outfits.
