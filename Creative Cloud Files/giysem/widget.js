@@ -1,0 +1,681 @@
+// SkyStyle store widget: one script tag on a Shopify store.
+//
+//   <script src="https://skystyle.pages.dev/widget.js" data-city="Eindhoven"
+//           data-lat="51.44" data-lon="5.48" defer></script>
+//
+// On a product page it adds a "Complete the look" block under the add to cart
+// form. The store's own site stays as it is: the block takes the page's fonts,
+// text colour and button colour, and lives in a shadow root so neither side's
+// CSS leaks into the other.
+//
+// Everything runs in the shopper's browser and costs nothing per view:
+//   1. the store's public catalog (/products.json) is read and labelled with
+//      simple word rules (slot, kind, colour, warmth, formality, pattern),
+//   2. today's weather for the store's city comes from Open-Meteo,
+//   3. the SkyStyle engine (engine.js, same as the app) builds looks around the
+//      product on the page, from pieces that are in stock right now.
+// Sold-out pieces never reach the engine, so they leave the look by themselves.
+//
+// Options come from data- attributes on the script tag, or from
+// window.SkyStyleConfig = { city, lat, lon, fit, lang, mount, exclude, weather, engine }.
+//   fit: women | men | unisex (default: read from the product tags, else unisex)
+//   mount: a CSS selector to put the block in (default: after the add to cart form)
+//   exclude: product handles to keep out of looks (gift cards, samples ...)
+//   weather: { feelsLike, wind, rain, sky } to pin the weather (previews, tests)
+//   engine: the URL of engine.js, for stores that host it themselves
+(function () {
+  'use strict';
+  if (window.__skystyleWidget) return;
+  window.__skystyleWidget = true;
+
+  const script = document.currentScript;
+  const data = (script && script.dataset) || {};
+  const cfg = Object.assign({}, data, window.SkyStyleConfig || {});
+  const BASE = cfg.base || (script && script.src ? new URL('.', script.src).href : 'https://skystyle.pages.dev/');
+  const CATALOG_TTL = 20 * 60 * 1000;
+  const WEATHER_TTL = 60 * 60 * 1000;
+  const MAX_PAGES = 3;
+  const ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];
+
+  // ---------- small helpers ----------
+  const store = {
+    get(k) { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' ? v : null; } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or blocked: fine */ } },
+  };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const strip = html => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ');
+  const shopRoot = () => (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
+
+  // ---------- copy ----------
+  const COPY = {
+    en: { title: 'Complete the look', another: 'Another idea', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for today', by: 'Looks by SkyStyle', error: 'Could not add it, please try again' },
+    nl: { title: 'Maak de look compleet', another: 'Ander idee', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor vandaag', by: 'Looks door SkyStyle', error: 'Toevoegen lukte niet, probeer het opnieuw' },
+    de: { title: 'Komplettiere den Look', another: 'Andere Idee', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für heute', by: 'Looks von SkyStyle', error: 'Hat nicht geklappt, bitte nochmal versuchen' },
+    fr: { title: 'Complétez le look', another: 'Une autre idée', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Stylé pour aujourd’hui', by: 'Looks par SkyStyle', error: 'Ajout impossible, réessayez' },
+    es: { title: 'Completa el look', another: 'Otra idea', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para hoy', by: 'Looks de SkyStyle', error: 'No se pudo añadir, inténtalo de nuevo' },
+    it: { title: 'Completa il look', another: 'Un’altra idea', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per oggi', by: 'Look di SkyStyle', error: 'Non è stato possibile aggiungerlo, riprova' },
+    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na dzisiejszą pogodę', by: 'Stylizacje SkyStyle', error: 'Nie udało się dodać, spróbuj ponownie' },
+    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Bugünün havasına göre', by: 'Kombinler SkyStyle', error: 'Eklenemedi, tekrar dene' },
+  };
+  const lang = String(cfg.lang || document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
+  const T = COPY[lang] || COPY.en;
+
+  // ---------- labelling a store product ----------
+  // Rules run over the title and product type first (they name the garment),
+  // then the description and tags for material, pattern and fit.
+  const SKIP = /\b(socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|bra|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit)\b/i;
+  const KINDS = [
+    // [pattern, slot, kind]  first match wins, so specific words come first
+    [/\b(dress|jurk|robe|kleid|vestido|abito)\b/i, 'bottom', 'dress'],
+    [/\b(jumpsuit|overall|playsuit|combinaison)\b/i, 'bottom', 'jumpsuit'],
+    [/\b(skirt|rok|jupe|rock|falda|gonna)\b/i, 'bottom', 'skirt'],
+    [/\b(jeans|denim pants|spijkerbroek)\b/i, 'bottom', 'jeans'],
+    [/\b(leggings?)\b/i, 'bottom', 'leggings'],
+    [/\b(shorts|bermuda)\b/i, 'bottom', 'shorts'],
+    [/\b(chinos?)\b/i, 'bottom', 'chinos'],
+    [/\b(trousers?|pants|broek|pantalon|hose|joggers?|culottes?)\b/i, 'bottom', 'trousers'],
+    [/\b(trench ?coat|trench)\b/i, 'outer', 'trench'],
+    [/\b(puffer|down jacket|donsjas|doudoune|padded coat)\b/i, 'outer', 'puffer'],
+    [/\b(parka)\b/i, 'outer', 'parka'],
+    [/\b(wrap coat)\b/i, 'outer', 'wrapcoat'],
+    [/\b(coat|mantel|manteau|jas)\b/i, 'outer', 'coat'],
+    [/\b(blazer|colbert)\b/i, 'outer', 'blazer'],
+    [/\b(bomber)\b/i, 'outer', 'bomber'],
+    [/\b(windbreaker|anorak)\b/i, 'outer', 'windbreaker'],
+    [/\b(gilet|bodywarmer|body warmer|quilted vest|padded vest|puffer vest)\b/i, 'outer', 'vest'],
+    [/\b(jacket|jack|jasje|veste|blouson|shacket|overshirt)\b/i, 'outer', 'jacket'],
+    [/\b(knitted vest|knit vest|spencer|waistcoat|slipover|sleeveless sweater)\b/i, 'mid', 'vest'],
+    [/\b(cardigan|cardi|vest)\b/i, 'mid', 'cardigan'],
+    [/\b(hoodie|hooded)\b/i, 'top', 'hoodie'],
+    [/\b(sweaters?|jumper|pullover|knit|knitwear|trui|turtleneck|rollneck|col roul[eé]|maglione)\b/i, 'top', 'sweater'],
+    [/\b(sweatshirt|sweat|crew ?neck|crew)\b/i, 'top', 'sweatshirt'],
+    [/\b(blouses?|bluse|blusa)\b/i, 'top', 'blouse'],
+    [/\b(short[- ]sleeve(d)? shirt)\b/i, 'top', 'shortshirt'],
+    [/(?<!t-?)\b(shirt|overhemd|chemise|hemd|camicia|camisa)\b/i, 'top', 'shirt'],
+    [/\b(polo)\b/i, 'top', 'polo'],
+    [/\b(tank|singlet|camisole|cami|hemdje)\b/i, 'top', 'tank'],
+    [/\b(long ?sleeves?|longsleeve)\b/i, 'top', 'longsleeve'],
+    [/\b(t-?shirts?|tee|tshirt)\b/i, 'top', 'tee'],
+    [/\b(tops?|body)\b/i, 'top', 'longsleeve'],
+    [/\b(sneakers?|trainers?|baskets)\b/i, 'shoes', 'sneaker'],
+    [/\b(chelsea)\b/i, 'shoes', 'chelsea'],
+    [/\b(boots?|laarzen|laars|enkellaars|bottines?|stiefel\w*|botas?)\b/i, 'shoes', 'boot'],
+    [/\b(loafers?|moccasins?|mocassins?)\b/i, 'shoes', 'loafer'],
+    [/\b(ballerinas?|ballet flats?|flats|mary ?janes?)\b/i, 'shoes', 'flat'],
+    [/\b(heels?|pumps?|slingbacks?|hakken|escarpins)\b/i, 'shoes', 'heel'],
+    [/\b(espadrilles?)\b/i, 'shoes', 'espadrille'],
+    [/\b(sandals?|sandalen)\b/i, 'shoes', 'sandal'],
+    [/\b(slides?|slippers?|mules?|slippers)\b/i, 'shoes', 'slide'],
+    [/\b(umbrella|paraplu)\b/i, 'accessory', 'umbrella'],
+    [/\b(tote|shopper)\b/i, 'accessory', 'tote'],
+    [/\b(cross-?body|crossbody|schoudertas)\b/i, 'accessory', 'crossbody'],
+    [/\b(bags?|tas|tasje|handbag|purse|clutch|pouch|sac|tasche|bolso)\b/i, 'accessory', 'bag'],
+    [/\b(scarf|scarves|sjaal|shawl|[eé]charpe|foulard|stole|bandana|schal)\b/i, 'accessory', 'scarf'],
+    [/\b(beanie|muts|bonnet|m[uü]tze)\b/i, 'accessory', 'beanie'],
+    [/\b(bucket hat)\b/i, 'accessory', 'bucket'],
+    [/\b(straw hat)\b/i, 'accessory', 'strawhat'],
+    [/\b(cap|baseball cap)\b/i, 'accessory', 'cap'],
+    [/\b(sunglasses|zonnebril|lunettes de soleil)\b/i, 'accessory', 'sunglasses'],
+    [/\b(belts?|riem|ceinture|g[uü]rtel|cintur[oó]n)\b/i, 'accessory', 'belt'],
+    [/\b(watch|horloge|montre)\b/i, 'accessory', 'watch'],
+  ];
+  // Shop colour words in the languages stores use, to the engine's palette.
+  const COLORS = [
+    ['Burgundy', /\b(burgundy|bordeaux|bordo|wine|merlot|eggplant|aubergine|plum|cherry|oxblood|carmin)\b/i],
+    ['Navy', /\b(navy|marine|midnight|dark ?blue|donkerblauw|bleu fonc[eé])\b/i],
+    ['Denim', /\b(denim|indigo|raw blue|washed blue|mid blue|stone ?wash)\b/i],
+    ['Khaki', /\b(khaki|kaki|oliv\w*|army|moss\w*)\b/i],
+    ['Green', /\b(green|groen|vert|verde|sage|mint|forest|emerald|gr[uü]n|lime|teal|pistachio|bottle)\b/i],
+    ['White', /\b(white|wit|blanc|blanche|wei[sß]|bianco|blanco|off ?white|ivory|cream|cr[eè]me|ecru|[eé]cru|milk|optical|almond|oyster|pearl|bone|vanilla|chalk|snow|porcelain|coquille|sib[eé]rie)\b/i],
+    ['Beige', /\b(beige|sand|camel|taupe|stone|nude|oat(meal)?|latte|tan|biscuit|mushroom|greige|sable|kamel|toffee|honey|wheat|fawn|desert|dune|champagne|gr[eè]s)\b/i],
+    ['Brown', /\b(brown|bruin|marron\w*|noyer|expresso|braun|chocolate|choco|cacao|cocoa|coffee|espresso|mocc?a|mocha|chestnut|cognac|caramel|mud|walnut|tobacco)\b/i],
+    ['Grey', /\b(grey|gray|grijs|gris|grau|grigio|anthracite|antraciet|charcoal|silver|steel|acier|ash|smoke|slate|pewter|heather|brumeux|grisaille)\b/i],
+    ['Black', /\b(black|zwart|noir|schwarz|nero|negro|jet|onyx|ink|tenebr\w*|obscurit[eé])\b/i],
+    ['Blue', /\b(blue|blauw|bleu|blau|azul|sky|ciel|cobalt|azure|iris)\b/i],
+    ['Red', /\b(red|rood|rouge|rot|rosso|rojo|scarlet)\b/i],
+    ['Pink', /\b(pink|roze|rose|rosa|blush|fuchsia|magenta|coral|salmon|peach)\b/i],
+    ['Purple', /\b(purple|lilac|lila|lavender|violet|paars|mauve|grape|parme)\b/i],
+    ['Yellow', /\b(yellow|geel|jaune|gelb|giallo|mustard|lemon|butter|citron\w*)\b/i],
+    ['Orange', /\b(orange|oranje|rust|terracotta|brick|roest)\b/i],
+  ];
+  // Colours in the order they appear in the text: the first is the main one.
+  function colorsIn(s) {
+    const hits = [];
+    for (const [name, re] of COLORS) {
+      const m = re.exec(s);
+      if (m) hits.push([m.index, name]);
+    }
+    return hits.sort((a, b) => a[0] - b[0]).map(h => h[1]).filter((c, i, a) => a.indexOf(c) === i);
+  }
+  const BASE_WARMTH = {
+    tank: 1, tee: 2, shortshirt: 1, polo: 2, longsleeve: 2, shirt: 2, blouse: 2, sweatshirt: 3, hoodie: 3, sweater: 3,
+    cardigan: 3, vest: 3, fleece: 3, jacket: 3, blazer: 3, blazerw: 3, bomber: 3, trench: 3, windbreaker: 2, cropjacket: 3,
+    coat: 4, wrapcoat: 4, parka: 5, puffer: 5, pufferw: 5, trousers: 3, chinos: 3, jeans: 3, leggings: 3, skirt: 2, dress: 2,
+    jumpsuit: 2, shorts: 1, minishorts: 1, boot: 4, chelsea: 4, loafer: 3, sneaker: 3, flat: 2, heel: 2, sandal: 1, slide: 1,
+    espadrille: 1, scarf: 3, beanie: 4,
+  };
+  const RELAXED = new Set(['tee', 'tank', 'hoodie', 'sweatshirt', 'sneaker', 'leggings', 'shorts', 'minishorts', 'slide', 'cap', 'beanie', 'tote', 'windbreaker', 'puffer', 'pufferw', 'parka']);
+  const SMART = new Set(['blazer', 'blazerw', 'heel', 'wrapcoat']);
+
+  function optionValue(p, re) {
+    const i = (p.options || []).findIndex(o => re.test(typeof o === 'string' ? o : o.name));
+    if (i < 0) return '';
+    const o = p.options[i];
+    const vals = typeof o === 'string' ? [] : (o.values || []);
+    return vals[0] || ((p.variants || [])[0] || {})[`option${i + 1}`] || '';
+  }
+  const COLOR_OPT = /^(colou?r|kleur|farbe|couleur|colore|kolor|renk)$/i;
+  const SIZE_OPT = /^(size|maat|gr[oö][sß]e|taille|talla|taglia|rozmiar|beden)$/i;
+
+  function label(p, shopFit) {
+    const title = String(p.title || '');
+    const type = String(p.product_type || p.type || '');
+    const tags = (Array.isArray(p.tags) ? p.tags : String(p.tags || '').split(',')).map(t => String(t).trim());
+    const head = `${title} ${type}`;
+    if (SKIP.test(title) || (SKIP.test(type) && !KINDS.some(([re]) => re.test(title)))) return null;
+    let hit = KINDS.find(([re]) => re.test(title)) || KINDS.find(([re]) => re.test(type));
+    // A knitted hat reads as a beanie; other hats are left out.
+    if (!hit && /\bhats?\b/i.test(head) && /\b(wool|wol|knit|merino|cashmere|alpaca|mohair|rib)\b/i.test(`${head} ${p.body_html || p.description || ''}`)) hit = [null, 'accessory', 'beanie'];
+    if (!hit) return null;
+    let [, slot, kind] = hit;
+    const body = strip(p.body_html || p.description).slice(0, 1500);
+    const all = `${head} ${tags.join(' ')} ${body}`;
+    const fit = /\bmen\b|\bheren\b|\bhommes?\b/i.test(tags.join(' ')) && !/\bwomen\b|\bdames\b/i.test(tags.join(' ')) ? 'men'
+      : /\bwomen\b|\bdames\b|\bfemmes?\b|\bdamen\b/i.test(tags.join(' ')) ? 'women' : (shopFit || 'unisex');
+    // Women's cuts have their own drawings for a few kinds.
+    if (fit === 'women' && kind === 'blazer') kind = 'blazerw';
+    if (fit === 'women' && kind === 'puffer') kind = 'pufferw';
+    if (kind === 'jacket' && /\bcropped\b/i.test(head)) kind = 'cropjacket';
+    if (kind === 'longsleeve' && /\b(knit|wool|cashmere|merino|alpaca|mohair|gebreid|tricot)\b/i.test(all)) kind = 'sweater';
+    if (kind === 'longsleeve' && /\b(sleeveless|mouwloos|strap)\b/i.test(all)) kind = 'tank';
+    if (kind === 'longsleeve' && /\bshort sleeves?|korte mouw/i.test(all)) kind = 'tee';
+
+    let warmth = BASE_WARMTH[kind] || 3;
+    if (/\b(wool|wol|cashmere|merino|alpaca|mohair|teddy|shearling|sherpa|fleece|lined|gevoerd|padded|quilted|down|dons|thermal|chunky|thick|boiled)\b/i.test(all)) warmth += 1;
+    if (/\b(linen|linnen|lin|seersucker|mesh|sheer|crochet|gauze|voile)\b/i.test(all) || (kind !== 'scarf' && /\bsilk|zijde|satin\b/i.test(head))) warmth -= 1;
+    if (kind === 'scarf' && /\b(silk|zijde|satin|cotton|katoen|bandana)\b/i.test(head)) warmth = 1;
+    warmth = Math.max(1, Math.min(5, warmth));
+
+    let formality;
+    if (RELAXED.has(kind) || /\b(jogg\w*|sweat ?pants?|track ?pants?|training)\b/i.test(head)) formality = 1;
+    else if (SMART.has(kind) || /\b(tailored|pleated|satin|silk|suit)\b/i.test(head)) formality = 3;
+
+    const pattern = /\b(stripes?|striped|streep|gestreept|rayures?|marini[eè]re|breton)\b/i.test(head) ? 'stripes'
+      : /\b(check|checked|plaid|ruit|geruit|tartan|houndstooth|pied[- ]de[- ]poule|carreaux)\b/i.test(head) ? 'checks'
+      : /\b(dots?|polka|stip|stippen|pois)\b/i.test(head) ? 'dots'
+      : /\b(floral|flowers?|bloemen|fleurs?|fleuri)\b/i.test(head) ? 'floral'
+      : /\b(print|printed|paisley|leopard|luipaard|animal|graphic|motif|zebra|snake|slang)\b/i.test(head) ? 'print' : 'solid';
+    const silhouette = /\b(barrel|balloon|wide|wijde|flared?|palazzo|large)\b/i.test(head) ? 'wide'
+      : /\b(oversized?)\b/i.test(head) ? 'oversized'
+      : /\b(relaxed|loose|baggy|slouchy)\b/i.test(head) ? 'relaxed'
+      : /\b(slim|skinny|fitted)\b/i.test(head) ? 'slim'
+      : /\bcropped\b/i.test(head) ? 'cropped' : undefined;
+
+    const colorText = optionValue(p, COLOR_OPT);
+    let colors = colorsIn(colorText);
+    if (!colors.length) colors = colorsIn(title);
+    if (!colors.length) colors = colorsIn(tags.join(' '));
+    // Blue jeans read as denim, not as a flat blue.
+    if ((kind === 'jeans' || /\bdenim\b/i.test(head)) && ['Blue', 'Navy'].includes(colors[0])) colors[0] = 'Denim';
+    if (pattern === 'stripes' && colors.length < 2) colors = colors.concat(colorsIn(body).filter(c => !colors.includes(c))).slice(0, 2);
+
+    return {
+      id: String(p.handle), name: title, slot, kind, fit, warmth, formality, pattern, silhouette,
+      color: colors[0], color2: pattern !== 'solid' ? colors[1] : undefined,
+      rainproof: /\b(waterproof|water-?repellent|waterdicht|waterafstotend|imperm[eé]able|rain ?proof)\b/i.test(all) && (slot === 'outer' || slot === 'shoes'),
+      windproof: /\b(windproof|wind-?resistant|winddicht)\b/i.test(all) && slot === 'outer',
+    };
+  }
+
+  // What the block shows for a product: vendor, title without the vendor, price, picture, sizes.
+  function card(p) {
+    const vendor = String(p.vendor || '');
+    let name = String(p.title || '');
+    if (vendor && name.toLowerCase().startsWith(vendor.toLowerCase())) name = name.slice(vendor.length).trim();
+    // Style codes (JIT03AH26, VITO19EH26) mean something to the buyer, not the shopper.
+    name = name.replace(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,}\b/g, '').replace(/\s{2,}/g, ' ').trim();
+    const colorIdx = (p.options || []).findIndex(o => COLOR_OPT.test(typeof o === 'string' ? o : o.name));
+    const sizeIdx = (p.options || []).findIndex(o => SIZE_OPT.test(typeof o === 'string' ? o : o.name));
+    const firstColor = colorIdx >= 0 ? ((p.variants || []).find(v => v.available) || {})[`option${colorIdx + 1}`] : null;
+    const variants = (p.variants || []).filter(v => v.available && (colorIdx < 0 || v[`option${colorIdx + 1}`] === firstColor))
+      .map(v => ({ id: v.id, size: sizeIdx >= 0 ? v[`option${sizeIdx + 1}`] : v.title, price: Number(v.price) }));
+    const imgs = (p.images || []).slice(0, 6).map(i => (typeof i === 'string' ? i : i && i.src)).filter(Boolean);
+    const src = imgs[0];
+    const cents = typeof (p.variants || [])[0]?.price === 'number' && !String(p.variants[0].price).includes('.');
+    const prices = variants.map(v => v.price).filter(Number.isFinite);
+    let price = prices.length ? Math.min(...prices) : 0;
+    if (cents) { price /= 100; variants.forEach(v => { v.price /= 100; }); }
+    return { handle: p.handle, vendor, name: name || p.title, price, img: src || '', imgs, variants, url: `${shopRoot()}products/${p.handle}` };
+  }
+
+  // Prices the way the store writes them: the theme's money format when it has
+  // one ("€ {{amount_with_comma_separator}}"), else the browser's own format.
+  function moneyFormatter() {
+    const fmt = (window.theme && window.theme.moneyFormat) || (window.Shopify && window.Shopify.money_format) || cfg.moneyFormat;
+    const dashes = [...document.querySelectorAll('[class*="price"]')].slice(0, 30).some(e => /\d,-/.test(e.textContent));
+    if (!fmt || !/\{\{\s*amount/.test(fmt)) {
+      const cur = (window.Shopify && window.Shopify.currency && window.Shopify.currency.active) || 'EUR';
+      return n => new Intl.NumberFormat(document.documentElement.lang || 'en', { style: 'currency', currency: cur }).format(n);
+    }
+    const group = (n, dec, th, sep) => {
+      const [i, f] = n.toFixed(dec).split('.');
+      return i.replace(/\B(?=(\d{3})+(?!\d))/g, th) + (f ? sep + f : '');
+    };
+    return n => fmt.replace(/\{\{\s*(\w+)\s*\}\}/, (m, k) => {
+      if (k === 'amount_no_decimals') return group(n, 0, ',', '.');
+      if (k === 'amount_with_comma_separator') { const s = group(n, 2, '.', ','); return dashes ? s.replace(/,00$/, ',-') : s; }
+      if (k === 'amount_no_decimals_with_comma_separator') return group(n, 0, '.', ',');
+      if (k === 'amount_with_apostrophe_separator') return group(n, 2, "'", '.');
+      return group(n, 2, ',', '.');
+    }).replace(/<[^>]*>/g, '');
+  }
+
+  // ---------- product photos ----------
+  // Shops mix model shots and packshots. The block reads best with packshots
+  // (one piece on a plain light background), so each tile looks for one among
+  // the product's first photos by checking how plain and light the corners are.
+  // The same small sample gives the piece's colour when its name has none.
+  const PALETTE = {
+    Black: [28, 28, 28], White: [244, 242, 236], Grey: [150, 150, 152], Navy: [34, 42, 78], Beige: [212, 194, 168],
+    Brown: [108, 74, 52], Denim: [82, 108, 146], Khaki: [118, 114, 72], Green: [62, 116, 72], Blue: [72, 118, 196],
+    Red: [188, 44, 44], Burgundy: [104, 32, 46], Pink: [228, 162, 178], Purple: [118, 82, 148], Yellow: [232, 204, 76], Orange: [218, 122, 54],
+  };
+  function nearest(rgb) {
+    let best = null, d0 = Infinity;
+    for (const [name, c] of Object.entries(PALETTE)) {
+      const d = (rgb[0] - c[0]) ** 2 * 0.3 + (rgb[1] - c[1]) ** 2 * 0.59 + (rgb[2] - c[2]) ** 2 * 0.11;
+      if (d < d0) { d0 = d; best = name; }
+    }
+    return best;
+  }
+  function sample(url) {
+    return new Promise(res => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onload = () => {
+        try {
+          const W = 24, H = 30;
+          const c = document.createElement('canvas'); c.width = W; c.height = H;
+          const g = c.getContext('2d', { willReadFrequently: true });
+          g.drawImage(im, 0, 0, W, H);
+          const d = g.getImageData(0, 0, W, H).data;
+          const px = (x, y) => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+          const corners = [];
+          for (const [x0, y0] of [[0, 0], [W - 3, 0], [0, H - 3], [W - 3, H - 3]]) {
+            for (let y = y0; y < y0 + 3; y++) for (let x = x0; x < x0 + 3; x++) corners.push(px(x, y));
+          }
+          const lum = corners.map(([r, g2, b]) => (r + g2 + b) / 3);
+          const mean = lum.reduce((a, b) => a + b, 0) / lum.length;
+          const spread = Math.sqrt(lum.reduce((a, b) => a + (b - mean) ** 2, 0) / lum.length);
+          // The piece itself: the middle of the photo, minus background-coloured pixels.
+          const bg = corners.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]).map(v => v / corners.length);
+          const mid = [];
+          for (let y = Math.round(H * 0.25); y < Math.round(H * 0.75); y++) {
+            for (let x = Math.round(W * 0.25); x < Math.round(W * 0.75); x++) {
+              const p = px(x, y);
+              if (Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]) > 36) mid.push(p);
+            }
+          }
+          mid.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
+          const med = mid.length ? mid[Math.floor(mid.length / 2)] : null;
+          res({ plain: mean > 225 && spread < 10, center: med });
+        } catch { res(null); }
+      };
+      im.onerror = () => res(null);
+      try { const u = new URL(url, location.href); u.searchParams.set('width', '48'); im.src = u.href; } catch { res(null); }
+    });
+  }
+  async function packshot(c) {
+    if (!c) return null;
+    if (c.pk !== undefined) return c.pk;
+    let found = null;
+    for (const src of (c.imgs || [c.img]).slice(0, 5)) {
+      const s = await sample(src);
+      if (s && s.plain) { found = { src, color: s.center ? nearest(s.center) : null }; break; }
+    }
+    c.pk = found;
+    return found;
+  }
+
+
+  // ---------- data ----------
+  async function getJSON(url) {
+    const r = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error(`${r.status} ${url}`);
+    return r.json();
+  }
+
+  // The store's catalog, labelled. Kept for a few minutes so a shopper moving
+  // between product pages doesn't fetch it again.
+  async function loadCatalog(shopFit) {
+    const key = `skystyle:catalog:${location.host}`;
+    const cached = store.get(key);
+    if (cached && Date.now() - cached.t < CATALOG_TTL) return cached;
+    try {
+      const products = [];
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const j = await getJSON(`${shopRoot()}products.json?limit=250&page=${page}`);
+        products.push(...(j.products || []));
+        if (!j.products || j.products.length < 250) break;
+      }
+      const items = [];
+      const cards = {};
+      for (const p of products) {
+        if (!(p.variants || []).some(v => v.available)) continue;
+        const l = label(p, shopFit);
+        if (!l) continue;
+        items.push(l);
+        cards[l.id] = card(p);
+      }
+      // Pieces whose colour has a name no word list knows ("Rocky Road"):
+      // read it from the product photo instead.
+      await Promise.all(items.filter(i => !i.color).slice(0, 40).map(async i => {
+        const pk = await packshot(cards[i.id]);
+        if (pk && pk.color) i.color = pk.color;
+      }));
+      const out = { t: Date.now(), items, cards };
+      store.set(key, out);
+      return out;
+    } catch (e) {
+      if (cached) return cached; // rate limited or offline: an older copy still works
+      throw e;
+    }
+  }
+
+  function skyOf(code) {
+    if (code >= 95) return 'storm';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+    if (code === 45 || code === 48) return 'fog';
+    if (code === 3) return 'cloudy';
+    if (code === 2) return 'partly';
+    return 'clear';
+  }
+  // A month-by-month guess for when no city is set or the weather can't load
+  // (a mild northern European day).
+  const MONTH_FEELS = [1, 2, 5, 9, 13, 17, 19, 19, 15, 11, 6, 2];
+
+  async function loadWeather() {
+    if (cfg.weather && Number.isFinite(Number(cfg.weather.feelsLike))) return { ...cfg.weather, pinned: true };
+    const lat = Number(cfg.lat), lon = Number(cfg.lon);
+    const fallback = { feelsLike: MONTH_FEELS[new Date().getMonth()], wind: 12, rain: 20, sky: 'cloudy', guess: true };
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return fallback;
+    const key = `skystyle:weather:${lat.toFixed(2)},${lon.toFixed(2)}`;
+    const cached = store.get(key);
+    if (cached && Date.now() - cached.t < WEATHER_TTL) return cached.w;
+    try {
+      const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+        + '&current=apparent_temperature,wind_speed_10m,weather_code,is_day&daily=precipitation_probability_max,uv_index_max&forecast_days=1&timezone=auto');
+      const w = {
+        feelsLike: Math.round(j.current.apparent_temperature), wind: Math.round(j.current.wind_speed_10m),
+        rain: (j.daily.precipitation_probability_max || [0])[0] || 0, uv: (j.daily.uv_index_max || [null])[0],
+        sky: skyOf(j.current.weather_code), evening: j.current.is_day === 0,
+      };
+      store.set(key, { t: Date.now(), w });
+      return w;
+    } catch {
+      return fallback;
+    }
+  }
+
+  // ---------- where the block goes and how it looks ----------
+  function findMount() {
+    if (cfg.mount) { const m = document.querySelector(cfg.mount); if (m) return { el: m, inside: true }; }
+    const marked = document.querySelector('[data-skystyle]');
+    if (marked) return { el: marked, inside: true };
+    const forms = [...document.querySelectorAll('form[action*="/cart/add"]')].filter(f => f.offsetWidth > 0 && f.querySelector('[type=submit], button[name=add]'));
+    if (!forms.length) return null;
+    // Best spot: under the buy button and its small print (price notes, pickup),
+    // before the description, accordions or app blocks start.
+    const btn = forms[0].querySelector('button[name=add], [type=submit]');
+    let row = btn;
+    while (row.parentElement && row.parentElement !== document.body && row.parentElement.children.length < 4) row = row.parentElement;
+    for (let e = row.nextElementSibling; e; e = e.nextElementSibling) {
+      const sig = `${e.tagName} ${e.className}`;
+      if (/description|accordion|collaps|details|tabs?\b|app-block|share|sku|complementary|recommend/i.test(sig) && e.offsetHeight >= 0) {
+        return { el: e, inside: false, before: true };
+      }
+    }
+    return { el: forms[0], inside: false };
+  }
+
+  function theme(form) {
+    const btn = form && (form.querySelector('button[name=add], [type=submit]'));
+    const title = document.querySelector('h1');
+    const bs = btn ? getComputedStyle(btn) : null;
+    const hs = title ? getComputedStyle(title) : null;
+    const body = getComputedStyle(document.body);
+    const clear = c => !c || c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
+    return {
+      font: body.fontFamily, heading: hs ? hs.fontFamily : body.fontFamily, text: body.color,
+      accent: bs && !clear(bs.backgroundColor) ? bs.backgroundColor : body.color,
+      accentText: bs && !clear(bs.backgroundColor) ? bs.color : body.backgroundColor,
+      btnRadius: bs ? bs.borderRadius : '0px', btnCase: bs ? bs.textTransform : 'none', btnSpacing: bs ? bs.letterSpacing : 'normal',
+      btnSize: bs ? bs.fontSize : '13px', btnWeight: bs ? bs.fontWeight : '400',
+    };
+  }
+
+  const CSS = th => `
+    :host { all: initial; display: block; font-family: ${th.font}; color: ${th.text}; margin: 28px 0 8px; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    .box { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); padding-top: 22px; }
+    .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    h3 { font-family: ${th.heading}; font-weight: 400; font-size: 21px; line-height: 1.2; margin: 0; letter-spacing: 0; }
+    .again { all: unset; cursor: pointer; font-size: 13px; opacity: .7; white-space: nowrap; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+    .again:hover, .again:focus-visible { opacity: 1; }
+    .ctx { font-size: 12.5px; opacity: .6; margin: 6px 0 14px; }
+    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; transition: opacity .25s ease; }
+    ul.fade { opacity: 0; }
+    li { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; padding: 8px 0; }
+    .pic { width: 64px; height: 80px; background: color-mix(in srgb, currentColor 5%, transparent); overflow: hidden; display: block; }
+    .pic img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; display: block; }
+    .pic.pk { background: #fff; }
+    .pic.pk img { object-fit: contain; padding: 4px; }
+    .txt { min-width: 0; }
+    .ven { font-size: 11px; text-transform: lowercase; opacity: .6; margin: 0 0 2px; }
+    .nm { font-size: 14px; line-height: 1.3; margin: 0; color: inherit; text-decoration: none; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nm:hover { text-decoration: underline; }
+    .pr { font-size: 13px; opacity: .8; margin: 3px 0 0; }
+    .add { all: unset; cursor: pointer; font-size: 12px; padding: 7px 12px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: ${th.btnRadius}; }
+    .add:hover, .add:focus-visible { border-color: currentColor; }
+    .add.done { border-color: transparent; opacity: .7; cursor: default; }
+    .sizes { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: -2px; }
+    .sz { all: unset; cursor: pointer; font-size: 12px; min-width: 34px; text-align: center; padding: 6px 8px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: ${th.btnRadius}; }
+    .sz.on { border-color: currentColor; background: color-mix(in srgb, currentColor 8%, transparent); }
+    .foot { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); margin-top: 10px; padding-top: 14px; }
+    .sum { display: flex; justify-content: space-between; font-size: 14px; margin: 0 0 12px; }
+    .all { all: unset; box-sizing: border-box; cursor: pointer; display: block; width: 100%; text-align: center; padding: 15px 16px;
+      background: ${th.accent}; color: ${th.accentText}; border-radius: ${th.btnRadius}; text-transform: ${th.btnCase};
+      letter-spacing: ${th.btnSpacing}; font-size: ${th.btnSize}; font-weight: ${th.btnWeight}; }
+    .all:hover, .all:focus-visible { filter: brightness(.95); }
+    .msg { font-size: 13px; margin: 10px 0 0; min-height: 1em; }
+    .msg a { color: inherit; }
+    .by { font-size: 11px; opacity: .45; margin: 12px 0 0; text-align: right; }
+    .by a { color: inherit; text-decoration: none; }
+  `;
+
+  // ---------- the block ----------
+  async function run() {
+    const handle = (location.pathname.match(/\/products\/([^/?#]+)/) || [])[1];
+    if (!handle) return;
+    const mount = findMount();
+    if (!mount) return;
+
+    const exclude = new Set([].concat(cfg.exclude || []).flatMap(x => String(x).split(',')).map(x => x.trim()).filter(Boolean));
+    const [current, engine] = await Promise.all([
+      getJSON(`${shopRoot()}products/${handle}.js`),
+      import(cfg.engine || `${BASE}engine.js`),
+    ]);
+    const shopFit = cfg.fit || null;
+    const [cat, weather] = await Promise.all([loadCatalog(shopFit), loadWeather()]);
+
+    // The product on the page is read fresh (its stock may have changed since the catalog was cached).
+    const self = label(current, shopFit);
+    if (!self || !current.available) return;
+    const cards = { ...cat.cards, [self.id]: card({ ...current, images: current.images }) };
+    const catalog = cat.items.filter(i => i.id !== self.id && !exclude.has(i.id)).concat(self).map(i => ({ ...i, fit: i.fit || self.fit }));
+
+    const t0 = performance.now();
+    const res = engine.buildOutfits({
+      catalog, weather, include: [self.id], count: 4, date: new Date().toISOString().slice(0, 10),
+      customer: { fit: self.fit, style: 'casual', occasion: cfg.occasion || null },
+    });
+    const ms = Math.round(performance.now() - t0);
+    const looks = res.outfits
+      .map(o => o.items.map(x => x.id).filter(id => cards[id]).sort((a, b) => ORDER.indexOf(catalog.find(i => i.id === a).slot) - ORDER.indexOf(catalog.find(i => i.id === b).slot)))
+      .filter(ids => ids.length >= 3);
+    if (!looks.length) return;
+
+    // Its own tag, not a div: many themes hide empty divs (div:empty), and from
+    // outside a shadow root always looks empty.
+    const host = document.createElement('skystyle-look');
+    host.className = 'skystyle-look';
+    host.style.setProperty('display', 'block', 'important');
+    if (mount.inside) mount.el.appendChild(host); else if (mount.before) mount.el.before(host); else mount.el.after(host);
+    const root = host.attachShadow({ mode: 'open' });
+    const th = theme(document.querySelector('form[action*="/cart/add"]'));
+    const money = moneyFormatter();
+    const ctx = weather.guess || weather.pinned ? T.today : `${T.today}${cfg.city ? `, ${esc(cfg.city)}` : ''} · ${weather.feelsLike}°`;
+
+    const pks = store.get(`skystyle:pk:${location.host}`) || {};
+    for (const [h, pk] of Object.entries(pks)) if (cards[h] && cards[h].pk === undefined) cards[h].pk = pk;
+    const sized = (src, w) => { if (!src) return ''; try { const u = new URL(src, location.href); u.searchParams.set('width', w * 2); return u.href; } catch { return src; } };
+    let n = 0;
+    const chosen = {}; // handle -> variant id
+    root.innerHTML = `<style>${CSS(th)}</style>
+      <section class="box" aria-label="${esc(T.title)}">
+        <div class="head"><h3>${esc(T.title)}</h3>${looks.length > 1 ? `<button class="again" type="button">${esc(T.another)} ↻</button>` : ''}</div>
+        <p class="ctx">${ctx}</p>
+        <ul></ul>
+        <div class="foot"><p class="sum"><span class="cnt"></span><span class="tot"></span></p>
+          <button class="all" type="button">${esc(T.addAll)}</button><p class="msg" role="status"></p></div>
+        <p class="by"><a href="https://skystyle.pages.dev/demo" target="_blank" rel="noopener">${esc(T.by)}</a></p>
+      </section>`;
+    const $ = s => root.querySelector(s);
+    host.dataset.ms = ms;
+
+    // Swap model shots for packshots once they're found (and remember them).
+    async function upgradePhotos() {
+      for (const li of root.querySelectorAll('li')) {
+        const c = cards[li.dataset.h];
+        if (!c || c.pk !== undefined) continue;
+        const pk = await packshot(c);
+        const img = li.querySelector('.pic img');
+        if (pk && img && li.isConnected) { img.src = sized(pk.src, 160); li.querySelector('.pic').classList.add('pk'); }
+      }
+      store.set(`skystyle:pk:${location.host}`, Object.fromEntries(Object.entries(cards).filter(([, c]) => c.pk !== undefined).map(([h, c]) => [h, c.pk])));
+    }
+    function others() { return looks[n].filter(id => id !== self.id); }
+    function draw() {
+      const ids = others();
+      $('ul').innerHTML = ids.map(id => {
+        const c = cards[id];
+        const one = c.variants.length === 1;
+        return `<li data-h="${esc(id)}">
+          <a class="pic${c.pk ? ' pk' : ''}" href="${esc(c.url)}"><img src="${esc(sized(c.pk ? c.pk.src : c.img, 160))}" alt="" loading="lazy"></a>
+          <div class="txt"><p class="ven">${esc(c.vendor)}</p><a class="nm" href="${esc(c.url)}">${esc(c.name)}</a><p class="pr">${esc(money(c.price))}</p></div>
+          <button class="add${chosen[id] === 'added' ? ' done' : ''}" type="button" data-add="${esc(id)}">${chosen[id] === 'added' ? '✓' : esc(T.add)}</button>
+          ${one ? '' : `<div class="sizes" hidden>${c.variants.map(v => `<button class="sz${chosen[id] === v.id ? ' on' : ''}" type="button" data-v="${v.id}">${esc(v.size)}</button>`).join('')}</div>`}
+        </li>`;
+      }).join('');
+      const total = [self.id, ...ids].reduce((s, id) => s + (cards[id] ? cards[id].price : 0), 0);
+      $('.cnt').textContent = T.whole(ids.length + 1);
+      $('.tot').textContent = money(total);
+    }
+    draw();
+    upgradePhotos();
+
+    // Dawn and the themes built on it redraw the header cart count from a section;
+  // ask the shop for it again so the number matches what was just added.
+  async function refreshCartIcon() {
+    const el = document.getElementById('cart-icon-bubble');
+    if (!el) return;
+    try {
+      const j = await getJSON(`${shopRoot()}?sections=cart-icon-bubble`);
+      const html = j && j['cart-icon-bubble'];
+      if (!html) return;
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      el.innerHTML = (doc.querySelector('.shopify-section') || doc.body).innerHTML;
+    } catch { /* the count catches up on the next page */ }
+  }
+
+  async function addToCart(variantIds) {
+      const r = await fetch(`${shopRoot()}cart/add.js`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ items: variantIds.map(id => ({ id, quantity: 1 })) }),
+      });
+      if (!r.ok) throw new Error('cart');
+      // Themes listen for different events; these cover the common ones.
+      for (const ev of ['cart:refresh', 'cart:updated', 'theme:cart:refresh']) document.dispatchEvent(new CustomEvent(ev, { bubbles: true }));
+      window.dispatchEvent(new CustomEvent('skystyle:added', { detail: { variants: variantIds } }));
+      refreshCartIcon();
+      $('.msg').innerHTML = `${esc(T.added)} · <a href="${shopRoot()}cart">${esc(T.view)}</a>`;
+    }
+
+    root.addEventListener('click', async e => {
+      const again = e.target.closest('.again');
+      if (again) {
+        n = (n + 1) % looks.length;
+        $('ul').classList.add('fade');
+        setTimeout(() => { draw(); upgradePhotos(); $('ul').classList.remove('fade'); }, 220);
+        $('.msg').textContent = '';
+        return;
+      }
+      const add = e.target.closest('[data-add]');
+      if (add && !add.classList.contains('done')) {
+        const id = add.dataset.add;
+        const c = cards[id];
+        if (c.variants.length === 1) {
+          try { await addToCart([c.variants[0].id]); chosen[id] = 'added'; add.classList.add('done'); add.textContent = '✓'; } catch { $('.msg').textContent = T.error; }
+        } else {
+          const s = add.parentElement.querySelector('.sizes');
+          s.hidden = !s.hidden;
+        }
+        return;
+      }
+      const sz = e.target.closest('.sz');
+      if (sz) {
+        const li = sz.closest('li');
+        const id = li.dataset.h;
+        li.querySelectorAll('.sz').forEach(b => b.classList.toggle('on', b === sz));
+        chosen[id] = Number(sz.dataset.v);
+        if (!$('.all').dataset.wait) {
+          try { await addToCart([chosen[id]]); chosen[id] = 'added'; const b = li.querySelector('.add'); b.classList.add('done'); b.textContent = '✓'; li.querySelector('.sizes').hidden = true; } catch { $('.msg').textContent = T.error; }
+        }
+        return;
+      }
+      if (e.target.closest('.all')) {
+        // The page's own size choice counts for the product on the page.
+        const form = host.closest('form') || document.querySelector('form[action*="/cart/add"]');
+        const own = form && form.querySelector('[name=id]');
+        const ids = others().filter(id => chosen[id] !== 'added');
+        const open = ids.filter(id => !chosen[id] && cards[id].variants.length > 1);
+        if (open.length) {
+          $('.all').dataset.wait = '1';
+          root.querySelectorAll('li').forEach(li => { if (open.includes(li.dataset.h)) li.querySelector('.sizes').hidden = false; });
+          $('.msg').textContent = T.pick;
+          return;
+        }
+        const variants = ids.map(id => chosen[id] || cards[id].variants[0].id);
+        if (own && own.value) variants.unshift(Number(own.value));
+        try {
+          await addToCart(variants);
+          ids.forEach(id => { chosen[id] = 'added'; });
+          delete $('.all').dataset.wait;
+          draw();
+          upgradePhotos();
+        } catch { $('.msg').textContent = T.error; }
+      }
+    });
+
+    window.dispatchEvent(new CustomEvent('skystyle:shown', { detail: { product: self.id, looks: looks.length, ms } }));
+  }
+
+  // The look is a nice-to-have: wait for the page to settle and never break it.
+  const start = () => run().catch(err => { if (cfg.debug) console.warn('[SkyStyle]', err); });
+  window.SkyStyleWidget = { label, card, start };
+  if (cfg.manual) return;
+  if (document.readyState === 'complete') setTimeout(start, 0);
+  else window.addEventListener('load', () => setTimeout(start, 0), { once: true });
+})();

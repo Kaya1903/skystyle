@@ -375,6 +375,9 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
     // On a mild day going without one costs little; in the cold it costs more.
     if (mid) mid.cands = mid.cands.concat({ item: null, score: mid.cands[0].score - (['ilik', 'sicak', 'cok_sicak'].includes(bandKey) ? 0.3 : 1.2) });
   }
+  // The pinned pieces (the product a shopper is looking at, or the user's swap)
+  // set the tone: the rest of the look stays within one step of their dressiness.
+  const anchors = Object.values(locks).map(id => items.find(i => i.id === id)).filter(Boolean);
   let best = null;
   let bestScore = -Infinity;
   const chosen = [];
@@ -386,7 +389,7 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
       // instead, so an unneeded layer doesn't win just for being there.
       const pairs = picked.length * (picked.length - 1) / 2 || 1;
       const color = relaxed ? (outfitColorScore(picked) / pairs) * 6 : outfitColorScore(picked);
-      const total = weatherScore + COLOR_WEIGHT * color - layerPenalty(picked) - darkDayPenalty(picked, bandKey) + houseTaste(picked) + reviewTaste(picked, bandKey);
+      const total = weatherScore + COLOR_WEIGHT * color - layerPenalty(picked) - darkDayPenalty(picked, bandKey) + houseTaste(picked) + reviewTaste(picked, bandKey) - anchorPenalty(picked, anchors);
       if (total > bestScore) { bestScore = total; best = [...chosen]; }
       return;
     }
@@ -480,6 +483,22 @@ export function houseTaste(items) {
   return t;
 }
 
+// A look built around one piece keeps to its register: joggers or a hoodie
+// under a tailored blazer, or a satin blouse with track pants, read as a mistake
+// rather than a high-low mix. Pieces two steps away from an anchor cost a point.
+export function anchorPenalty(items, anchors) {
+  if (!anchors || !anchors.length) return 0;
+  let p = 0;
+  for (const a of anchors) {
+    const fa = itemFormality(a);
+    for (const i of items) {
+      if (!i || i.id === a.id || i.category === 'yanina') continue;
+      if (Math.abs(itemFormality(i) - fa) >= 2) p += 1;
+    }
+  }
+  return p;
+}
+
 // How much a set of pieces fights itself when worn together (0 = fine).
 export function layerPenalty(items) {
   const by = {};
@@ -487,6 +506,9 @@ export function layerPenalty(items) {
   let p = 0;
   // A chunky top or an overshirt under a cardigan or sweater: bulky, wrong order.
   if (by.ust && by.ustune && isBulkyTop(by.ust)) p += 3;
+  // A blazer is cut close: a cardigan or a second knit under it bunches at the
+  // shoulders and sleeves. Under a blazer the top layer is the last one.
+  if (by.dis && by.ustune && ['blazer', 'blazerw'].includes(itemLook(by.dis).art) && ['cardigan', 'sweater', 'fleece', 'hoodie', 'sweatshirt'].includes(itemLook(by.ustune).art)) p += 2.5;
   // Two knits on top of each other (a crewneck under a quarter-zip).
   else if (by.ust && by.ustune && itemLook(by.ust).art === 'sweater' && itemLook(by.ustune).art === 'sweater') p += 2.5;
   // Under a dress only a thin fitted top works, not a sweater, blouse or shirt.

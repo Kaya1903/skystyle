@@ -493,7 +493,7 @@ function chooseVariant(base, { language, bandKey, slot, genderKey, vibe, seed, a
   pool = pool.map((o, i) => [hashStr(`${i}|${slot}|${bandKey}|${genderKey}`), o]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   // The pick walks forward one step per day and one step per 2°, so -1° and
   // -23° (same band) or two neighbouring days don't give the same outfit.
-  const dayNum = Math.floor(Date.parse(seed) / 86400000);
+  const dayNum = Math.floor(Date.parse(String(seed).slice(0, 10)) / 86400000);
   const day = Number.isFinite(dayNum) ? dayNum : hashStr(String(seed));
   const tempStep = Number.isFinite(feelsLike) ? Math.floor(feelsLike / 2) : 0;
   const idx = (((day + tempStep + hashStr(`${slot}|${bandKey}|${genderKey}`)) % pool.length) + pool.length) % pool.length;

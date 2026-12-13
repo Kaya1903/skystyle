@@ -171,10 +171,13 @@ export function buildOutfits(input = {}) {
   const include = pinned ? pinned.id : null;
   const outfits = [];
   const seen = new Set();
+  // The day's small nudges also follow the pinned piece, so two product pages in
+  // one shop don't both end on the same scarf and bag when several fit equally well.
+  const seed = include ? `${date}|${include}` : date;
   for (let roll = 0; roll < count * 3 + 4 && outfits.length < count; roll++) {
     const o = generateOutfit({
       feelsLike, wind: num(w.wind), rainMax: num(w.rain), uv: w.uv == null ? null : num(w.uv), kind: sky,
-      gender: fit, lang: 'en', vibe: style, seed: date, late: !!w.evening, occasion, wardrobeOnly: true,
+      gender: fit, lang: 'en', vibe: style, seed, late: !!w.evening, occasion, wardrobeOnly: true,
       adjust: roll ? { reroll: roll } : null,
     }, items, locks);
     const rows = o.rows.filter(r => r.fromWardrobe && byId.has(r.itemId));

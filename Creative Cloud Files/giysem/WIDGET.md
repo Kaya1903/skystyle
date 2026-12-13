@@ -1,0 +1,56 @@
+# SkyStyle store widget: install guide
+
+One script tag adds a "Complete the look" block to every product page of a Shopify
+store. The store's site stays exactly as it is. The block sits under the add to cart
+button, takes the theme's fonts and colours, and builds looks for today's weather
+from pieces that are in stock.
+
+## Install (about two minutes)
+
+1. In Shopify admin open **Online Store > Themes > ... > Edit code**.
+2. Open `layout/theme.liquid`.
+3. Paste this just before `</body>`, with the shop's own city:
+
+```html
+<script src="https://skystyle.pages.dev/widget.js"
+        data-city="Eindhoven" data-lat="51.44" data-lon="5.48" defer></script>
+```
+
+4. Save and open any product page.
+
+Nothing else is needed: no app install, no product feed, no tagging. The widget reads
+the shop's public catalog and labels it by itself.
+
+## Options
+
+Set them as `data-` attributes on the tag, or before the tag as
+`window.SkyStyleConfig = { ... }`.
+
+| Option | What it does |
+| --- | --- |
+| `city`, `lat`, `lon` | Where the weather comes from (the shop's city). |
+| `fit` | `women`, `men` or `unisex`. Default: read from product tags. |
+| `lang` | Text language (en, nl, de, fr, es, it, pl, tr). Default: the page's language. |
+| `mount` | A CSS selector to place the block somewhere else. |
+| `exclude` | Product handles to keep out of looks, comma separated (gift cards, samples). |
+| `occasion` | Bias the looks toward an occasion (for example `work`). |
+
+To place the block by hand inside a theme section, add an empty
+`<div data-skystyle></div>` where it should go.
+
+## What the shopper sees
+
+* Up to four looks built around the product on the page, with "Another idea" to cycle.
+* Each piece with its photo, brand, price and an Add button (sizes open inline).
+* "Add the look to cart" adds every piece, plus the product on the page, in one go.
+* When a piece sells out it simply leaves the next look. Nothing to update.
+
+## Events for analytics
+
+The widget fires `skystyle:shown` (looks shown) and `skystyle:added` (variants added)
+on `window`, so the shop's analytics can count them.
+
+## Tested on
+
+* A custom Shopify theme (boutique with about 460 products).
+* Dawn and themes built on it (the cart count in the header updates after adding).
