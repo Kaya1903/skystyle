@@ -105,6 +105,7 @@
         <label style="display:grid;font-size:12px">Paket<select name="plan" id="shop-plan" style="padding:6px"></select></label>
         <label style="display:grid;font-size:12px">Görsel kotası (boş: paketinki)<input name="photos" type="number" min="0" style="padding:6px;width:110px"></label>
         <label style="display:grid;font-size:12px">YZ kotası (boş: paketinki)<input name="ai" type="number" min="0" style="padding:6px;width:110px"></label>
+        <label style="display:grid;font-size:12px">Site adresi (widget için, virgülle)<input name="domains" placeholder="magaza.com" style="padding:6px;width:180px"></label>
         <button type="submit" style="padding:7px 12px">Kaydet</button><span id="shop-msg" style="font-size:12px"></span>
       </form>
     </div>
@@ -145,7 +146,7 @@ function drawShops() {
   $('shops').innerHTML = shops.length ? `<div style="font-size:12px;color:#6b7385;margin-bottom:6px">${esc(data.month || '')} · görsel başı ~${data.photoCost || 0.085} $</div>` + shops.map(x => {
     const u = x.usage || {};
     const plan = (data.plans || {})[x.plan] || {};
-    return `<div style="padding:8px 0;border-bottom:1px solid #eee"><b>${esc(x.name || x.id)}</b> <span style="color:#6b7385">(${esc(x.id)} · ${esc(plan.name || x.plan)}${plan.price ? ' · ' + esc(plan.price) : ''})</span>
+    return `<div style="padding:8px 0;border-bottom:1px solid #eee"><b>${esc(x.name || x.id)}</b> <span style="color:#6b7385">(${esc(x.id)} · ${esc(plan.name || x.plan)}${plan.price ? ' · ' + esc(plan.price) : ''}${x.domains ? ' · ' + esc(x.domains.join(', ')) : ''})</span>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px;font-size:13px">
         <div>Model görseli: <b>${u.photos || 0}</b> / ${x.photos} · ${(u.photoUsd || 0).toFixed(2)} $${bar(u.photos || 0, x.photos)}</div>
         <div>Yapay zekâ çağrısı: <b>${u.ai || 0}</b> / ${x.ai} · kayıttan: ${u.saved || 0}${bar(u.ai || 0, x.ai)}</div>

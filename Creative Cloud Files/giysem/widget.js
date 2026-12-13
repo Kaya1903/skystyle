@@ -11,7 +11,7 @@
 // Everything runs in the shopper's browser and costs nothing per view:
 //   1. the store's public catalog (/products.json) is read and labelled with
 //      simple word rules (slot, kind, colour, warmth, formality, pattern),
-//   2. today's weather for the store's city comes from Open-Meteo,
+//   2. the next two weeks' weather for the store's city comes from Open-Meteo,
 //   3. the SkyStyle engine (engine.js, same as the app) builds looks around the
 //      product on the page, from pieces that are in stock right now.
 // Sold-out pieces never reach the engine, so they leave the look by themselves.
@@ -33,7 +33,7 @@
   const cfg = Object.assign({}, data, window.SkyStyleConfig || {});
   const BASE = cfg.base || (script && script.src ? new URL('.', script.src).href : 'https://skystyle.pages.dev/');
   const CATALOG_TTL = 20 * 60 * 1000;
-  const WEATHER_TTL = 60 * 60 * 1000;
+  const WEATHER_TTL = 6 * 60 * 60 * 1000;
   const MAX_PAGES = 3;
   const ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];
 
@@ -48,14 +48,14 @@
 
   // ---------- copy ----------
   const COPY = {
-    en: { title: 'Complete the look', another: 'Another idea', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for today', by: 'Looks by SkyStyle', error: 'Could not add it, please try again' },
-    nl: { title: 'Maak de look compleet', another: 'Ander idee', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor vandaag', by: 'Looks door SkyStyle', error: 'Toevoegen lukte niet, probeer het opnieuw' },
-    de: { title: 'Komplettiere den Look', another: 'Andere Idee', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für heute', by: 'Looks von SkyStyle', error: 'Hat nicht geklappt, bitte nochmal versuchen' },
-    fr: { title: 'Complétez le look', another: 'Une autre idée', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Stylé pour aujourd’hui', by: 'Looks par SkyStyle', error: 'Ajout impossible, réessayez' },
-    es: { title: 'Completa el look', another: 'Otra idea', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para hoy', by: 'Looks de SkyStyle', error: 'No se pudo añadir, inténtalo de nuevo' },
-    it: { title: 'Completa il look', another: 'Un’altra idea', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per oggi', by: 'Look di SkyStyle', error: 'Non è stato possibile aggiungerlo, riprova' },
-    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na dzisiejszą pogodę', by: 'Stylizacje SkyStyle', error: 'Nie udało się dodać, spróbuj ponownie' },
-    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Bugünün havasına göre', by: 'Kombinler SkyStyle', error: 'Eklenemedi, tekrar dene' },
+    en: { title: 'Complete the look', another: 'Another idea', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for the weeks ahead', by: 'Looks by SkyStyle', error: 'Could not add it, please try again', model: 'See it on a model', modelWait: 'Dressing the model, about {s} seconds', modelNote: 'Made with AI from the shop’s own product photos. Small details can differ.', modelFail: 'Couldn’t make it right now, try again in a bit', stylist: 'Stylist’s note' },
+    nl: { title: 'Maak de look compleet', another: 'Ander idee', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor de komende weken', by: 'Looks door SkyStyle', error: 'Toevoegen lukte niet, probeer het opnieuw', model: 'Bekijk het op een model', modelWait: 'Het model wordt aangekleed, nog zo’n {s} seconden', modelNote: 'Met AI gemaakt van de eigen productfoto’s. Kleine details kunnen afwijken.', modelFail: 'Dat lukte nu niet, probeer het zo nog eens', stylist: 'Tip van de stylist' },
+    de: { title: 'Komplettiere den Look', another: 'Andere Idee', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für die nächsten Wochen', by: 'Looks von SkyStyle', error: 'Hat nicht geklappt, bitte nochmal versuchen', model: 'Am Model ansehen', modelWait: 'Das Model wird angezogen, noch etwa {s} Sekunden', modelNote: 'Mit KI aus den eigenen Produktfotos des Shops erstellt. Kleine Details können abweichen.', modelFail: 'Hat gerade nicht geklappt, bitte gleich nochmal versuchen', stylist: 'Tipp der Stylistin' },
+    fr: { title: 'Complétez le look', another: 'Une autre idée', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Pensé pour les semaines à venir', by: 'Looks par SkyStyle', error: 'Ajout impossible, réessayez', model: 'Voir sur un mannequin', modelWait: 'On habille le mannequin, encore environ {s} secondes', modelNote: 'Créé par IA à partir des photos produits de la boutique. De petits détails peuvent varier.', modelFail: 'Impossible pour le moment, réessayez dans un instant', stylist: 'Le conseil de la styliste' },
+    es: { title: 'Completa el look', another: 'Otra idea', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para las próximas semanas', by: 'Looks de SkyStyle', error: 'No se pudo añadir, inténtalo de nuevo', model: 'Verlo en una modelo', modelWait: 'Vistiendo a la modelo, unos {s} segundos', modelNote: 'Creado con IA a partir de las fotos de producto de la tienda. Pueden variar pequeños detalles.', modelFail: 'No se pudo ahora, inténtalo en un momento', stylist: 'Nota de la estilista' },
+    it: { title: 'Completa il look', another: 'Un’altra idea', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per le prossime settimane', by: 'Look di SkyStyle', error: 'Non è stato possibile aggiungerlo, riprova', model: 'Guardalo indossato', modelWait: 'Stiamo vestendo la modella, circa {s} secondi', modelNote: 'Creato con l’IA dalle foto prodotto del negozio. Piccoli dettagli possono variare.', modelFail: 'Non è stato possibile ora, riprova tra poco', stylist: 'Il consiglio della stylist' },
+    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na najbliższe tygodnie', by: 'Stylizacje SkyStyle', error: 'Nie udało się dodać, spróbuj ponownie', model: 'Zobacz na modelce', modelWait: 'Ubieramy modelkę, jeszcze około {s} sekund', modelNote: 'Stworzone przez AI ze zdjęć produktów sklepu. Drobne szczegóły mogą się różnić.', modelFail: 'Teraz się nie udało, spróbuj za chwilę', stylist: 'Rada stylistki' },
+    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Önümüzdeki haftaların havasına göre', by: 'Kombinler SkyStyle', error: 'Eklenemedi, tekrar dene', model: 'Modelin üzerinde gör', modelWait: 'Model giydiriliyor, yaklaşık {s} saniye', modelNote: 'Mağazanın kendi ürün fotoğraflarından yapay zekâyla üretildi. Küçük ayrıntılar farklı olabilir.', modelFail: 'Şu an olmadı, birazdan tekrar dene', stylist: 'Stilistin notu' },
   };
   const lang = String(cfg.lang || document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
   const T = COPY[lang] || COPY.en;
@@ -63,7 +63,7 @@
   // ---------- labelling a store product ----------
   // Rules run over the title and product type first (they name the garment),
   // then the description and tags for material, pattern and fit.
-  const SKIP = /\b(socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|bra|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit)\b/i;
+  const SKIP = /\b(socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens?|wanten|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|bra|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit)\b/i;
   const KINDS = [
     // [pattern, slot, kind]  first match wins, so specific words come first
     [/\b(dress|jurk|robe|kleid|vestido|abito)\b/i, 'bottom', 'dress'],
@@ -121,7 +121,7 @@
   ];
   // Shop colour words in the languages stores use, to the engine's palette.
   const COLORS = [
-    ['Burgundy', /\b(burgundy|bordeaux|bordo|wine|merlot|eggplant|aubergine|plum|cherry|oxblood|carmin)\b/i],
+    ['Burgundy', /\b(burgundy|bordeaux|bordo|wine|lie de vin|vin|merlot|eggplant|aubergine|plum|cherry|oxblood|carmin)\b/i],
     ['Navy', /\b(navy|marine|midnight|dark ?blue|donkerblauw|bleu fonc[eé])\b/i],
     ['Denim', /\b(denim|indigo|raw blue|washed blue|mid blue|stone ?wash)\b/i],
     ['Khaki', /\b(khaki|kaki|oliv\w*|army|moss\w*)\b/i],
@@ -400,16 +400,24 @@
     const lat = Number(cfg.lat), lon = Number(cfg.lon);
     const fallback = { feelsLike: MONTH_FEELS[new Date().getMonth()], wind: 12, rain: 20, sky: 'cloudy', guess: true };
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return fallback;
-    const key = `skystyle:weather:${lat.toFixed(2)},${lon.toFixed(2)}`;
+    const key = `skystyle:weather2:${lat.toFixed(2)},${lon.toFixed(2)}`;
     const cached = store.get(key);
     if (cached && Date.now() - cached.t < WEATHER_TTL) return cached.w;
     try {
+      // A shopper gets the order days later and wears it for weeks, so the looks
+      // follow the next two weeks in the shop's city, not this afternoon.
       const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
-        + '&current=apparent_temperature,wind_speed_10m,weather_code,is_day&daily=precipitation_probability_max,uv_index_max&forecast_days=1&timezone=auto');
+        + '&daily=apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max,weather_code&forecast_days=16&timezone=auto');
+      const d = j.daily;
+      const avg = a => { const v = (a || []).filter(Number.isFinite); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : NaN; };
+      const feels = (avg(d.apparent_temperature_max) * 2 + avg(d.apparent_temperature_min)) / 3;
+      if (!Number.isFinite(feels)) return fallback;
+      const skies = (d.weather_code || []).map(skyOf);
+      const count = k => skies.filter(x => x === k).length;
       const w = {
-        feelsLike: Math.round(j.current.apparent_temperature), wind: Math.round(j.current.wind_speed_10m),
-        rain: (j.daily.precipitation_probability_max || [0])[0] || 0, uv: (j.daily.uv_index_max || [null])[0],
-        sky: skyOf(j.current.weather_code), evening: j.current.is_day === 0,
+        feelsLike: Math.round(feels), wind: Math.round(avg(d.wind_speed_10m_max) * 0.7) || 12,
+        rain: Math.round(avg(d.precipitation_probability_max)) || 0, uv: Math.round(avg(d.uv_index_max)) || null,
+        sky: count('snow') >= 4 ? 'snow' : count('rain') + count('storm') >= 6 ? 'rain' : 'cloudy',
       };
       store.set(key, { t: Date.now(), w });
       return w;
@@ -492,8 +500,29 @@
     .msg { font-size: 13px; margin: 10px 0 0; min-height: 1em; }
     .msg a { color: inherit; }
     .by { font-size: 11px; opacity: .45; margin: 12px 0 0; text-align: right; }
+    .note { margin: -4px 0 14px; font-size: 14px; line-height: 1.45; font-style: italic; }
+    .note b { display: block; font-style: normal; font-weight: 600; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: .55; margin-bottom: 2px; }
+    .model { margin-top: 10px; width: 100%; padding: 11px 14px; background: transparent; color: inherit; border: 1px solid currentColor; border-radius: ${th.radius}; font: inherit; font-size: 13px; cursor: pointer; }
+    .model:disabled { opacity: .5; cursor: default; }
+    .worn { margin-top: 12px; }
+    .worn img { display: block; width: 100%; height: auto; background: #f3f1ee; border-radius: ${th.radius}; }
+    .worn p { font-size: 11.5px; opacity: .55; margin: 6px 0 0; }
     .by a { color: inherit; text-decoration: none; }
   `;
+
+  // A look a shopper takes in at a glance: the engine dresses for the weather in
+  // full layers, but on a product page four or five pieces read better than seven.
+  // With a coat on, the extra knit layer goes (unless it is the product), and one
+  // accessory is enough (a bag first, since it finishes most looks).
+  const BAGS = ['bag', 'tote', 'crossbody'];
+  function trimLook(items, selfId) {
+    const has = slot => items.some(x => x.slot === slot);
+    let out = items.filter(x => x.id === selfId || x.slot !== 'mid' || !has('outer'));
+    const self = items.find(x => x.id === selfId);
+    const accs = out.filter(x => x.slot === 'accessory' && x.id !== selfId);
+    const keep = self && self.slot === 'accessory' ? null : (accs.find(x => BAGS.includes(x.kind)) || accs[0]);
+    return out.filter(x => x.slot !== 'accessory' || x.id === selfId || x === keep);
+  }
 
   // ---------- the block ----------
   async function run() {
@@ -518,13 +547,17 @@
 
     const t0 = performance.now();
     const res = engine.buildOutfits({
-      catalog, weather, include: [self.id], count: 4, date: new Date().toISOString().slice(0, 10),
+      catalog, weather, include: [self.id], count: 6, date: new Date().toISOString().slice(0, 10),
       customer: { fit: self.fit, style: 'casual', occasion: cfg.occasion || null },
     });
     const ms = Math.round(performance.now() - t0);
+    const slotOf = id => (catalog.find(i => i.id === id) || {}).slot;
+    const seenLook = new Set();
     const looks = res.outfits
-      .map(o => o.items.map(x => x.id).filter(id => cards[id]).sort((a, b) => ORDER.indexOf(catalog.find(i => i.id === a).slot) - ORDER.indexOf(catalog.find(i => i.id === b).slot)))
-      .filter(ids => ids.length >= 3);
+      .map(o => trimLook(o.items, self.id))
+      .map(items => items.map(x => x.id).filter(id => cards[id]).sort((a, b) => ORDER.indexOf(slotOf(a)) - ORDER.indexOf(slotOf(b))))
+      .filter(ids => ids.length >= 3 && !seenLook.has(ids.join('|')) && seenLook.add(ids.join('|')))
+      .slice(0, 4);
     if (!looks.length) return;
 
     // Its own tag, not a div: many themes hide empty divs (div:empty), and from
@@ -536,20 +569,24 @@
     const root = host.attachShadow({ mode: 'open' });
     const th = theme(document.querySelector('form[action*="/cart/add"]'));
     const money = moneyFormatter();
-    const ctx = weather.guess || weather.pinned ? T.today : `${T.today}${cfg.city ? `, ${esc(cfg.city)}` : ''} · ${weather.feelsLike}°`;
+    const ctx = weather.guess || weather.pinned || !cfg.city ? T.today : `${T.today}, ${esc(cfg.city)}`;
 
     const pks = store.get(`skystyle:pk:${location.host}`) || {};
     for (const [h, pk] of Object.entries(pks)) if (cards[h] && cards[h].pk === undefined) cards[h].pk = pk;
     const sized = (src, w) => { if (!src) return ''; try { const u = new URL(src, location.href); u.searchParams.set('width', w * 2); return u.href; } catch { return src; } };
     let n = 0;
     const chosen = {}; // handle -> variant id
+    const notes = {}; // look -> the stylist's note
+    const wornUrls = store.get(`skystyle:worn:${location.host}`) || {};
     root.innerHTML = `<style>${CSS(th)}</style>
       <section class="box" aria-label="${esc(T.title)}">
         <div class="head"><h3>${esc(T.title)}</h3>${looks.length > 1 ? `<button class="again" type="button">${esc(T.another)} ↻</button>` : ''}</div>
         <p class="ctx">${ctx}</p>
+        <p class="note" hidden></p>
         <ul></ul>
         <div class="foot"><p class="sum"><span class="cnt"></span><span class="tot"></span></p>
-          <button class="all" type="button">${esc(T.addAll)}</button><p class="msg" role="status"></p></div>
+          <button class="all" type="button">${esc(T.addAll)}</button><p class="msg" role="status"></p>
+          ${cfg.shop ? `<button class="model" type="button">${esc(T.model)}</button><div class="worn" hidden></div>` : ''}</div>
         <p class="by"><a href="https://skystyle.pages.dev/demo" target="_blank" rel="noopener">${esc(T.by)}</a></p>
       </section>`;
     const $ = s => root.querySelector(s);
@@ -582,9 +619,72 @@
       const total = [self.id, ...ids].reduce((s, id) => s + (cards[id] ? cards[id].price : 0), 0);
       $('.cnt').textContent = T.whole(ids.length + 1);
       $('.tot').textContent = money(total);
+      const note = notes[looks[n].join('|')];
+      $('.note').hidden = !note;
+      if (note) $('.note').innerHTML = `<b>${esc(T.stylist)}</b>“${esc(note)}”`;
+      if (cfg.shop) showWorn(false);
     }
+    // ---------- the paid extras (only for a registered shop: data-shop) ----------
+    const api = path => new URL(`api/${path}`, BASE).href;
+    async function askStylist() {
+      try {
+        const outs = looks.map(ids => ({ items: ids.map(id => { const i = catalog.find(x => x.id === id); return { slot: i.slot, id, name: cards[id] ? cards[id].name : i.name, kind: i.kind, color: i.color ? String(i.color).toLowerCase() : null }; }) }));
+        const body = { shop: cfg.shop, lang, store: true, occasion: cfg.occasion || null, recent: [],
+          weather: { feelsLike: weather.feelsLike, wind: weather.wind, rain: weather.rain, uv: weather.uv, sky: weather.sky },
+          person: { gender: self.fit === 'men' ? 'erkek' : 'kadin', styleVibe: 'casual', comfort: 'normal', learned: '', taste: '' },
+          candidates: engine.stylistCandidates(outs) };
+        const r = await fetch(api('stylist'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (!r.ok) return;
+        const j = await r.json();
+        const pick = Number(j.pick);
+        if (!looks[pick] || !j.note) return;
+        notes[looks[pick].join('|')] = String(j.note).slice(0, 300);
+        // The stylist's pick goes first, unless the shopper has already moved on.
+        if (n === 0 && pick !== 0) { looks.unshift(looks.splice(pick, 1)[0]); draw(); upgradePhotos(); } else if (looks[n] === looks[pick]) draw();
+      } catch { /* no note: the looks still show */ }
+    }
+    function showWorn(make) {
+      const key = looks[n].join('|');
+      const box = $('.worn'), btn = $('.model');
+      const url = wornUrls[key];
+      if (url) {
+        box.hidden = false; btn.hidden = true;
+        box.innerHTML = `<img src="${esc(url)}" alt="${esc(T.model)}"><p>${esc(T.modelNote)}</p>`;
+        return;
+      }
+      box.hidden = true; box.innerHTML = ''; btn.hidden = false; btn.disabled = false; btn.textContent = T.model;
+      if (make) makeWorn(key);
+    }
+    async function makeWorn(key) {
+      const btn = $('.model');
+      btn.disabled = true;
+      let left = 35;
+      btn.textContent = T.modelWait.replace('{s}', left);
+      const tick = setInterval(() => { left = Math.max(3, left - 1); if (looks[n].join('|') === key) btn.textContent = T.modelWait.replace('{s}', left); }, 1000);
+      try {
+        const pieces = key.split('|').map(id => {
+          const i = catalog.find(x => x.id === id) || {};
+          const c = cards[id] || {};
+          const idx = c.pk && c.imgs ? Math.max(0, c.imgs.indexOf(c.pk.src)) : 0;
+          return { handle: id, image: idx, slot: i.slot, kind: i.kind, silhouette: i.silhouette };
+        });
+        const r = await fetch(api('worn'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop: cfg.shop, fit: self.fit, pieces }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.image) throw new Error(j.error || r.status);
+        wornUrls[key] = j.image;
+        store.set(`skystyle:worn:${location.host}`, wornUrls);
+        window.dispatchEvent(new CustomEvent('skystyle:model', { detail: { look: key.split('|') } }));
+      } catch (e) {
+        if (looks[n].join('|') === key) { $('.msg').textContent = T.modelFail; }
+      } finally {
+        clearInterval(tick);
+        if (looks[n].join('|') === key) showWorn(false);
+      }
+    }
+
     draw();
     upgradePhotos();
+    if (cfg.shop) askStylist();
 
     // Dawn and the themes built on it redraw the header cart count from a section;
   // ask the shop for it again so the number matches what was just added.
@@ -614,6 +714,7 @@
     }
 
     root.addEventListener('click', async e => {
+      if (e.target.closest('.model')) { showWorn(true); return; }
       const again = e.target.closest('.again');
       if (again) {
         n = (n + 1) % looks.length;

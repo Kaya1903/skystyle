@@ -2,7 +2,7 @@
 
 One script tag adds a "Complete the look" block to every product page of a Shopify
 store. The store's site stays exactly as it is. The block sits under the add to cart
-button, takes the theme's fonts and colours, and builds looks for today's weather
+button, takes the theme's fonts and colours, and builds looks for the weather of the coming weeks
 from pieces that are in stock.
 
 ## Install (about two minutes)
@@ -34,6 +34,7 @@ Set them as `data-` attributes on the tag, or before the tag as
 | `mount` | A CSS selector to place the block somewhere else. |
 | `exclude` | Product handles to keep out of looks, comma separated (gift cards, samples). |
 | `occasion` | Bias the looks toward an occasion (for example `work`). |
+| `shop` | The shop's SkyStyle id. Turns on the stylist's note and "See it on a model" (paid plans, counted against the monthly quota). |
 
 To place the block by hand inside a theme section, add an empty
 `<div data-skystyle></div>` where it should go.
@@ -44,11 +45,21 @@ To place the block by hand inside a theme section, add an empty
 * Each piece with its photo, brand, price and an Add button (sizes open inline).
 * "Add the look to cart" adds every piece, plus the product on the page, in one go.
 * When a piece sells out it simply leaves the next look. Nothing to update.
+* Looks stay short: four or five pieces, one accessory.
+* With a `shop` id: a one or two sentence note from the AI stylist on its favourite look, and a
+  "See it on a model" button that dresses a model in the look from the shop's own product photos.
+  Each look's photo is made once (about 30 seconds) and then opens at once for every shopper.
+
+## Setting up a paid shop
+
+On the stats page, add the shop with its id, plan and site address (for example `shop.com`).
+The stylist note and model photos only work from that address, and stop for the month when
+the plan's quota is used up (the looks keep working without them).
 
 ## Events for analytics
 
 The widget fires `skystyle:shown` (looks shown) and `skystyle:added` (variants added)
-on `window`, so the shop's analytics can count them.
+and `skystyle:model` (a model photo made) on `window`, so the shop's analytics can count them.
 
 ## Tested on
 
