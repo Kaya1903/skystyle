@@ -79,7 +79,7 @@
     [/\b(shorts|bermuda)\b/i, 'bottom', 'shorts'],
     [/\b(chinos?)\b/i, 'bottom', 'chinos'],
     [/\b(trousers?|pants?|broek|pantalon|hose|joggers?|culottes?)\b/i, 'bottom', 'trousers'],
-    [/\b(trench ?coat|trench)\b/i, 'outer', 'trench'],
+    [/\b(trench ?coat|trench|rain ?coat|regenjas)\b/i, 'outer', 'trench'],
     [/\b(puffer|down jacket|donsjas|doudoune|padded coat)\b/i, 'outer', 'puffer'],
     [/\b(parka)\b/i, 'outer', 'parka'],
     [/\b(wrap coat)\b/i, 'outer', 'wrapcoat'],
@@ -92,13 +92,13 @@
     [/\b(knitted vest|knit vest|spencer|waistcoat|slipover|sleeveless sweater)\b/i, 'mid', 'vest'],
     [/\b(cardigan|cardi|vest)\b/i, 'mid', 'cardigan'],
     [/\b(hoodie|hooded)\b/i, 'top', 'hoodie'],
-    [/\b(sweaters?|jumper|pullover|knit|knitwear|trui|turtleneck|rollneck|col roul[eé]|maglione)\b/i, 'top', 'sweater'],
+    [/\b(sweaters?|jumper|pullover|knit|knitwear|trui|coltrui|turtleneck|rollneck|col roul[eé]|maglione)\b/i, 'top', 'sweater'],
     [/\b(sweatshirt|sweat|crew ?neck|crew)\b/i, 'top', 'sweatshirt'],
     [/\b(blouses?|bluse|blusa)\b/i, 'top', 'blouse'],
     [/\b(short[- ]sleeve(d)? shirt)\b/i, 'top', 'shortshirt'],
     [/(^|[^-\w]|\w\w-)(shirt|overhemd|chemise|hemd|camicia|camisa)\b/i, 'top', 'shirt'],
     [/\b(polo)\b/i, 'top', 'polo'],
-    [/\b(tank|singlet|camisole|cami|hemdje)\b/i, 'top', 'tank'],
+    [/\b(tank ?tops?|tank|singlet|camisole|cami|hemdje)\b/i, 'top', 'tank'],
     [/\b(long ?sleeves?|longsleeve)\b/i, 'top', 'longsleeve'],
     [/\b(t-?shirts?|tee|tshirt)\b/i, 'top', 'tee'],
     [/\b(tops?|body)\b/i, 'top', 'longsleeve'],
@@ -114,7 +114,7 @@
     [/\b(umbrella|paraplu)\b/i, 'accessory', 'umbrella'],
     [/\b(tote|shopper)\b/i, 'accessory', 'tote'],
     [/\b(cross-?body|crossbody|schoudertas)\b/i, 'accessory', 'crossbody'],
-    [/\b(bags?|tas|tasje|handbag|purse|clutch|pouch|sac|tasche|bolso)\b/i, 'accessory', 'bag'],
+    [/\b(bags?|tas|tasje|handbag|purse|clutch|pouch|sacoche|backpack|rugzak|sac|tasche|bolso)\b/i, 'accessory', 'bag'],
     [/\b(scarf|scarves|sjaal|shawl|[eé]charpe|foulard|stole|bandana|schal)\b/i, 'accessory', 'scarf'],
     [/\b(beanie|muts|bonnet|m[uü]tze)\b/i, 'accessory', 'beanie'],
     [/\b(bucket hat)\b/i, 'accessory', 'bucket'],
@@ -181,7 +181,7 @@
     // "Knit beanie", "sweater hat", "boot bag": the last word says what it is, and the
     // shop's own product type settles it when the two disagree.
     const plain = /\b(with|met|mit|avec|con|and|en|und|et|neck|neckline|collar|detail|details|hals|kraag|kragen|top)\b/i.test(title) ? title
-      : title.replace(/\b(knit|knitwear|rib|sweater|boots?|coat|jacket)\b(?=.*\b(beanie|muts|hats?|scarf|sjaal|shawl|bags?|tas|tote)\b)/gi, ' ');
+      : title.replace(/\b(knit|knitwear|rib|sweater|boots?|coat|jacket|puffer|denim|jeans)\b(?=.*\b(beanie|muts|hats?|scarf|sjaal|shawl|bags?|tas|tote|sacoche|backpack|rugzak|pouch|clutch|purse)\b)/gi, ' ');
     let hit = KINDS.find(([re]) => re.test(plain)) || KINDS.find(([re]) => re.test(type));
     // Shops name their types in the plural ("Coats", "Dresses"), and the title may be only
     // a name ("Ezra"). A type of two things ("Dresses & Skirts") doesn't say which it is.
@@ -191,6 +191,9 @@
       if (kinds.length === 1 || !/[&\/,+>]|\b(and|en|und|et)\b/i.test(type)) hit = kinds[0];
     }
     if (hit && hit[1] !== 'accessory' && !/[&\/,+>]|\b(and|en|und|et)\b/i.test(type)) hit = KINDS.filter(k => k[1] === 'accessory' && k[0].test(type) && !KINDS.some(o => o[1] !== 'accessory' && o[0].test(type)))[0] || hit;
+    // The shop files it under accessories, but the title sounds like clothing ("Puffer Phone
+    // Case"): then it is something we don't know, not a coat.
+    if (hit && hit[1] !== 'accessory' && /\baccessor|\baccessoires?\b/i.test(type) && !KINDS.some(o => o[1] !== 'accessory' && o[0].test(type))) hit = null;
     // A knitted hat reads as a beanie; other hats are left out.
     if (!hit && /\bhats?\b/i.test(head) && /\b(wool|wol|knit|merino|cashmere|alpaca|mohair|rib)\b/i.test(`${head} ${p.body_html || p.description || ''}`)) hit = [null, 'accessory', 'beanie'];
     if (!hit) return null;
@@ -552,7 +555,7 @@
   function card(p) {
     const vendor = String(p.vendor || '');
     let name = String(p.title || '');
-    if (vendor && name.toLowerCase().startsWith(vendor.toLowerCase())) name = name.slice(vendor.length).trim();
+    if (vendor && name.toLowerCase().startsWith(vendor.toLowerCase())) name = name.slice(vendor.length).replace(/^[\s|:·•,\-–—]+/, '').trim();
     // Style codes (JIT03AH26, VITO19EH26) mean something to the buyer, not the shopper.
     name = name.replace(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,}\b/g, '').replace(/\s{2,}/g, ' ').trim();
     const colorIdx = (p.options || []).findIndex(o => COLOR_OPT.test(typeof o === 'string' ? o : o.name));
@@ -606,11 +609,13 @@
     return null;
   }
   function moneyFormatter(product) {
-    const fmt = (window.theme && window.theme.moneyFormat) || (window.Shopify && window.Shopify.money_format) || cfg.moneyFormat;
+    const fmt = cfg.moneyFormat || (window.theme && window.theme.moneyFormat) || (window.Shopify && window.Shopify.money_format);
+    // The page's own price comes first: some themes carry a money format nobody set right
+    // (dollars, in a shop that sells in euros).
+    const own = cfg.moneyFormat ? null : pageMoney(product);
+    if (own) return own;
     const dashes = [...document.querySelectorAll('[class*="price"]')].slice(0, 30).some(e => /\d,-/.test(e.textContent));
     if (!fmt || !/\{\{\s*amount/.test(fmt)) {
-      const own = pageMoney(product);
-      if (own) return own;
       const cur = (window.Shopify && window.Shopify.currency && window.Shopify.currency.active) || 'EUR';
       return n => new Intl.NumberFormat(document.documentElement.lang || 'en', { style: 'currency', currency: cur }).format(n);
     }
@@ -837,12 +842,30 @@
     return list.find(f => !floats(f)) || list[0] || null;
   }
 
+  // Some themes have no buy form on the page at all, only a button of their own that
+  // opens a size window. Then the block goes under that button.
+  function buyButton() {
+    const WORDS = /add to (my )?(cart|bag|basket)|(select|choose|pick) (a |your )?size|in (de |mijn |den )?(winkel\w+|warenkorb|warenkob)|toevoegen|(kies|selecteer) (een |je |jouw )?maat|gr[oö][sß]e w[aä]hlen|ajouter au panier|(choisir|s[eé]lectionne\w*) (une |la |votre )?taille|a[ñn]adir (al|a la)|(elige|selecciona) (una |tu )?talla|aggiungi al|(scegli|seleziona) (una |la )?taglia|do koszyka|wybierz (sw[oó]j )?rozmiar|sepete ekle|beden se[cç]/i;
+    return [...(document.querySelector('main, #MainContent') || document.body).querySelectorAll('button, [role=button]')].find(b => {
+      const t = b.textContent.replace(/\s+/g, ' ').trim();
+      if (!t || t.length > 45 || !WORDS.test(t) || b.offsetWidth < 160 || b.closest('dialog, [role=dialog], header, footer, a, li, [aria-hidden=true], [class*="card"], [class*="recommend"], skystyle-look')) return false;
+      for (let e = b; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') return false;
+      return true;
+    }) || null;
+  }
+
   function findMount(product) {
     if (cfg.mount) { const m = document.querySelector(cfg.mount); if (m) return { el: m, inside: true }; }
     const marked = document.querySelector('[data-skystyle]');
     if (marked) return { el: marked, inside: true };
     const main = buyForm(product);
-    if (!main) return null;
+    if (!main) {
+      const b = buyButton();
+      if (!b) return null;
+      let box = b;
+      while (box.parentElement && box.parentElement.tagName !== 'MAIN' && box.parentElement.offsetHeight <= b.offsetHeight + 60) box = box.parentElement;
+      return { el: box, inside: false };
+    }
     // Best spot: under the buy button and its small print (price notes, pickup),
     // before the description, accordions or app blocks start.
     const btn = main.querySelector('button[name=add], [type=submit]');
@@ -872,7 +895,7 @@
   }
 
   function theme(form) {
-    const btn = form && (form.querySelector('button[name=add], [type=submit]'));
+    const btn = form ? form.querySelector('button[name=add], [type=submit]') : buyButton();
     const title = document.querySelector('h1');
     const bs = btn ? getComputedStyle(btn) : null;
     const hs = title ? getComputedStyle(title) : null;
@@ -886,7 +909,7 @@
     // The shop's button colours are used only if they can be read: some themes give an
     // outlined button the page's own colour, or draw its label in another layer.
     let page = '#fff';
-    for (let e = form || document.body; e; e = e.parentElement) {
+    for (let e = form || btn && btn.parentElement || document.body; e; e = e.parentElement) {
       const c = getComputedStyle(e).backgroundColor;
       if (!clear(c)) { page = c; break; }
     }
@@ -1101,7 +1124,12 @@
     const host = document.createElement('skystyle-look');
     host.className = 'skystyle-look';
     host.style.setProperty('display', 'block', 'important');
-    const place = m => { if (m.inside) m.el.appendChild(host); else if (m.before) m.el.before(host); else m.el.after(host); };
+    // Themes that lay their column out in an order of their own (often another one on
+    // a phone) get the block at the same place in that order as the piece it belongs to.
+    let beside = null;
+    const inOrder = () => { if (beside && beside.isConnected) host.style.order = getComputedStyle(beside).order; };
+    window.addEventListener('resize', inOrder);
+    const place = m => { if (m.inside) m.el.appendChild(host); else if (m.before) m.el.before(host); else m.el.after(host); beside = m.inside ? null : m.el; inOrder(); };
     place(mount);
     const root = host.attachShadow({ mode: 'open' });
     const th = theme(buyForm(current));
@@ -1550,13 +1578,17 @@
     const sizeAt = (() => { const o = (current.options || []).map(x => String(typeof x === 'string' ? x : x.name)); const i = o.findIndex(x => SIZE_OPT.test(x)); return i >= 0 ? i : -1; })();
     const sizeOf = v => (sizeAt >= 0 && v ? String(v[`option${sizeAt + 1}`]) : '');
     const ownFits = sizeAt >= 0 ? sizeInfo(current.variants.map(sizeOf)) : null;
-    function pageVariant() {
+    const pageIds = () => {
       const form = buyForm(current);
       const own = form && form.querySelector('[name=id]');
+      return [own && Number(own.value), Number(new URLSearchParams(location.search).get('variant'))];
+    };
+    const pageReads = () => pageIds().some(id => current.variants.some(v => v.id === id));
+    function pageVariant() {
       // Only ever a variant of this product: the form found may sell something else.
       // Without a readable choice it is the one themes start on, the first in stock.
       const byId = id => current.variants.find(v => v.id === id);
-      return [own && Number(own.value), Number(new URLSearchParams(location.search).get('variant'))].map(byId).find(Boolean) || current.variants.find(v => v.available);
+      return pageIds().map(byId).find(Boolean) || current.variants.find(v => v.available);
     }
     const startSize = sizeOf(pageVariant()), sizeTexts = new Set(current.variants.map(sizeOf).filter(Boolean));
     let sizeTouched = false, toldOut = '';
@@ -1586,6 +1618,14 @@
         return;
       }
       waiting = false;
+      // Nothing on the page says which size: ask once, instead of quietly taking the smallest.
+      if (!pageReads() && !ownAdded && sizeTexts.size > 1 && toldOut !== 'size' && !mine[sizeKey(ownFits, self, who)]) {
+        toldOut = 'size';
+        drawAll();
+        say(T.pick);
+        if (!$('.mine').hidden) { $('.fitbox').hidden = false; $('.mine').setAttribute('aria-expanded', 'true'); }
+        return;
+      }
       const { id: ownId, out } = ownPick();
       if (out && !ownAdded && toldOut !== out.m + out.x) {
         toldOut = out.m + out.x;

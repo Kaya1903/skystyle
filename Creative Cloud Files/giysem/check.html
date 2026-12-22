@@ -100,6 +100,9 @@ function partsOf(src) {
   return new Function(`const strip = html => String(html || '').replace(/<[^>]*>/g, ' ');\nconst ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];\n${src.slice(a, b)}\nreturn { label, pickLooks, startLooks: typeof startLooks === 'function' ? startLooks : null, tasteOf: typeof tasteOf === 'function' ? tasteOf : null, tasteNote: typeof tasteNote === 'function' ? tasteNote : null, IS: typeof IS === 'object' ? IS : null, sizeInfo: typeof sizeInfo === 'function' ? sizeInfo : null, inMySize: typeof inMySize === 'function' ? inMySize : null, knitSpot: typeof knitSpot === 'function' ? knitSpot : null, trimLook };`)();
 }
 const WORDS = [
+  // Read wrong in shops we looked at: a bag as a puffer coat, a tank top as a warm top.
+  ['Puffer Mini Ripstop Sacoche Brown', 'Accessories', 'accessory', 'bag'], ['Quilted Tote Black', 'Bags', 'accessory', 'tote'], ['Puffer Coat Brown', 'Coats', 'outer'], ['Puffer Phone Case', 'Accessories', null],
+  ['Tuna tanktop zwart', 'Top', 'top', 'tank'], ['Rue Tank Top', 'Tops', 'top', 'tank'], ['Dylan coltrui', 'Knitwear', 'top', 'sweater'], ['Original Navy regenjas', 'Jas', 'outer', 'trench'], ['Yellow Raincoat', '', 'outer', 'trench'],
   ['Leinen-Hemd Weiss', '', 'top', 'shirt'], ['Polo-Shirt Navy', '', 'top'], ['Over-shirt Green', '', 'top', 'shirt'], ['T-shirt Navy', '', 'top', 'tee'],
   ['Long Sleeve T-shirt Red', 'tops', 'top'], ['Merino Trui Blauw', 'Truien', 'top'], ['Bluse Weiß', 'Blusen', 'top'],
   ['Spijkerbroek Blauw', 'Broeken', 'bottom', 'jeans'], ['Pantalon Noir', 'Pantalons', 'bottom'], ['Satin Rok Groen', 'Rokken', 'bottom', 'skirt'], ['Maxi Jurk Zwart', 'Jurken', 'bottom', 'dress'],
@@ -424,6 +427,7 @@ const LAYOUTS = {
   'parantezli sayaç': { html: (o) => page({ head: '<a href="/cart" class="cart-link">Cart <span class="cart-count">(0)</span></a>', main: btn(o) }) },
   'telefon, 360 piksel': { width: 360, html: (o) => page({ main: btn(o) }) },
   'telefon, kart ve çubuk birlikte': { width: 390, html: (o, x) => page({ main: card(x) + btn(o), after: `<div style="position:fixed;bottom:0;left:0;right:0;background:#fff">${btn(o)}</div>` }) },
+  'sepet formu olmayan tema': { html: () => page({ main: '<form action="/cart/add" style="position:absolute;width:1px;height:1px;overflow:hidden"><input name="id" value="1"><a href="#">bis</a></form><div style="display:flex;flex-direction:column"><div style="order:1;height:160px">Name and price</div><div style="order:3">Delivery</div><div class="pdp-actions" style="order:2"><size-button><button type="button" class="buy" style="width:320px">Select your size</button></size-button></div></div>' }) },
   'boş kutuları gizleyen tema': { html: (o) => page({ main: btn(o), css: 'div:empty,section:empty{display:none!important}' }) },
 };
 
@@ -553,7 +557,7 @@ async function addAll(S) {
   await settle(S);
   for (let g = 0; g < 8 && S.r.querySelector('li.need'); g++) { S.r.querySelector('li.need .sz').click(); await settle(S); }
   // Their size is sold out for the page's own product: the second press is a yes to the other one.
-  if (/sold out in/.test(S.r.querySelector('.msg').textContent)) { S.r.querySelector('.all').click(); await settle(S); }
+  if (/sold out in|Pick a size/.test(S.r.querySelector('.msg').textContent)) { S.r.querySelector('.all').click(); await settle(S); }
 }
 const wantAll = S => {
   const e = truth(S, 'kombin eklendi');
@@ -812,14 +816,27 @@ ownSize('kayıtlı beden tükendiyse sorar', S => c1(S) + '/' + S.self.variants[
 const NB = /[\s\u00a0\u202f]+/g;
 for (const [shown, want, big, sc = {}] of [
   ['39,00 zł', '89,00 zł', '1 234,50 zł', { cur: 'PLN' }], ['€39,00', '€89,00', '€1.234,50'], ['€ 39,-', '€ 89,-', '€ 1.234,50'], ['$39.00', '$89.00', '$1,234.50', { cur: 'USD' }],
-  ['39 €', '89 €', '1.234,50 €', { lang: 'de' }], ['£39.00 GBP', '£89.00 GBP', '£1,234.50 GBP', { cur: 'GBP' }], ['39,00 Kč', '89,00 Kč', '1 234,50 Kč', { cur: 'CZK' }],
+  ['€39,00', '€89,00', '€1.234,50', { theme: { moneyFormat: '${{amount}}' } }], ['39 €', '89 €', '1.234,50 €', { lang: 'de' }], ['£39.00 GBP', '£89.00 GBP', '£1,234.50 GBP', { cur: 'GBP' }], ['39,00 Kč', '89,00 Kč', '1 234,50 Kč', { cur: 'CZK' }],
   ['From €39,00', '€89.00', '€1,234.50'], ['ab 39,00 €', '€89.00', '€1,234.50'], ['€55,00', '€89.00', '€1,234.50'],
 ]) add(`Fiyat: mağaza gibi yazılır (${shown})`, { lang: sc.lang, layout: { html: o => page({ main: `<div class="product-price"><span>${shown}</span></div>` + btn(o) }) },
-  before: W => { W.Shopify = { currency: { active: sc.cur || 'EUR' } }; },
+  before: W => { W.Shopify = { currency: { active: sc.cur || 'EUR' } }; if (sc.theme) W.theme = sc.theme; },
   edit: (P, s) => { P.forEach((p, i) => p.variants.forEach(v => { v.price = i % 2 ? '89.00' : '1234.50'; })); s.variants.forEach(v => { v.price = '39.00'; }); } }, S => {
   const got = [...new Set([...S.r.querySelectorAll('.pr')].map(x => x.textContent.trim().replace(NB, ' ')))], ok = [want, big], e = [];
   for (const g of got) if (!ok.includes(g)) e.push(`"${g}" yazıyor, beklenen ${ok.join(' veya ')}`);
   if (!got.length) e.push('fiyat yok');
+  return e;
+});
+add('Ürün adı: markadan kalan işaretler temizlenir', { edit: P => P.forEach((p, i) => { p.vendor = 'Baum'; p.title = `Baum ${['|', '-', '–', ':'][i % 4]} ${p.title}`; }) }, S => {
+  const bad = [...S.r.querySelectorAll('.nm')].map(x => x.textContent).filter(t => !/^[A-Za-z]/.test(t) || /Baum/.test(t));
+  return bad.length ? ['ad: ' + bad[0]] : [];
+});
+add('Beden: sayfada beden okunamıyorsa sessizce ilkini almaz', { layout: LAYOUTS['sepet formu olmayan tema'], edit: P => P.forEach(p => { if (p.handle !== 'x' && !/^tailored-blazer/.test(p.handle)) p.variants = p.variants.slice(0, 1); }) }, async S => {
+  if (!S.r) return ['bölüm çıkmadı'];
+  const e = [];
+  if (S.host.getBoundingClientRect().top < S.D.querySelector('.pdp-actions').getBoundingClientRect().bottom - 1) e.push('bölüm düğmenin üstüne çıktı');
+  S.r.querySelector('.all').click(); await settle(S);
+  if (S.cart.size) e.push('beden sormadan ekledi');
+  if (S.r.querySelector('.fitbox').hidden) e.push('beden kutusu açılmadı');
   return e;
 });
 add('Telefon: alt çizgi yazının hemen altında', { width: 390, mem: MINE }, S => {
@@ -1000,7 +1017,10 @@ const PLANTS = [
   ['sayfadaki ürün yanlış bedende', "const want = ownFits && mine[sizeKey(ownFits, self, who)];", "const want = null;", 'kayıtlı bedende'],
   ['sayfada seçilen bedeni ezme', "sizeTouched || sizeOf(v) !== startSize", "false", 'sayfada seçilen'],
   ['tükenen bedeni sormadan ekleme', "if (out && !ownAdded &&", "if (false &&", 'tükendiyse sorar'],
-  ['fiyat mağazadan farklı yazılıyor', "const own = pageMoney(product);", "const own = null;", '^Fiyat'],
+  ['temanın dizilişine uymama', "host.style.order = getComputedStyle(beside).order;", "", 'okunamıyorsa'],
+  ['formsuz temada bölüm yok', "const b = buyButton();", "const b = null;", 'formu olmayan'],
+  ['beden okunamayınca sormadan ekleme', "if (!pageReads()", "if (false && !pageReads()", 'okunamıyorsa'],
+  ['fiyat mağazadan farklı yazılıyor', "const own = cfg.moneyFormat ? null : pageMoney(product);", "const own = null;", '^Fiyat'],
   ['başka bir fiyatı örnek alma', "if (!prices.has(", "if (false && !prices.has(", '55'],
   ['erkek numaraları kadın sayfasında', "['women', 'men'].includes(self.fit) && ['women', 'men'].includes(i.fit) && i.fit !== self.fit) continue;", "false) continue;", 'erkek numaraları yok'],
   ['beden düğmesi açıklamasız', "<small>${esc(T.setWhy)}</small>", "", 'ne işe'],
