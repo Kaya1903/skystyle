@@ -485,7 +485,7 @@ async function openShop(sc, src) {
   D.body.innerHTML = (sc.layout || LAYOUTS['sade sayfa']).html(self.variants[0].id, other.variants[0].id);
   W.SkyStyleConfig = { base: location.origin + '/', city: 'Eindhoven', lat: '51.44', lon: '5.48', fit: 'women', shop: 'test', ...(sc.cfg || {}) };
   const s = D.createElement('script');
-  s.textContent = src;
+  s.textContent = sc.code ? sc.code(src) : src;
   D.head.append(s);
   if (sc.early) await sc.early(S);
   for (let i = 0; i < 80 && !S.host; i++) { await wait(50); S.host = D.querySelector('skystyle-look'); if (sc.none && i > 24) break; }
@@ -581,6 +581,15 @@ for (const [name, layout] of Object.entries(LAYOUTS)) add('Düzen: ' + name, { l
 add('Sayfa: ürün tükenmiş', { none: true, edit: (P, s) => s.variants.forEach(v => { v.available = false; }) }, S => (S.host ? ['bölüm çıkmamalıydı'] : []));
 add('Sayfa: hediye kartı', { none: true, edit: (P, s) => { s.title = 'Gift Card'; s.product_type = 'Gift cards'; } }, S => (S.host ? ['bölüm çıkmamalıydı'] : []));
 add('Sayfa: mağaza cevap vermiyor', { none: true, catalogDown: true }, S => (S.host ? ['bölüm çıkmamalıydı'] : []));
+// Just after an update a browser can be given the old engine under the new address, and
+// it would keep that for a year. The widget has to notice and ask again, elsewhere.
+const engineAsks = S => [...new Set(S.W.performance.getEntriesByType('resource').map(x => x.name).filter(n => /engine_shop\.js/.test(n)))];
+add('Motor: eski dosya gelirse yeniden sorar', { code: src => src.replace(/const ENGINE_BUILD = '[^']*'/, "const ENGINE_BUILD = 'yeni-surum'") }, async S => {
+  const e = await full(S), n = engineAsks(S);
+  if (n.length !== 2) e.push(`motor ${n.length} ayrı adresten istendi, 2 olmalıydı`);
+  return e;
+});
+add('Motor: doğru dosya bir kez istenir', {}, async S => { const e = await full(S), n = engineAsks(S); if (n.length !== 1) e.push(`motor ${n.length} ayrı adresten istendi`); return e; });
 add('Sayfa: aralıkta sandalet', { self: 'strappy-sandals', temp: 3 }, async S => { const e = await full(S); if (S.r.querySelector('.ctx')) e.push('mevsim dışı üründe "önümüzdeki haftalar" yazıyor'); return e; });
 add('Sayfa: ekimde kalın palto', { self: 'wool-coat', temp: 12 }, full);
 add('Sepet: temanın formu numarasını geç dolduruyor', { edit: null, layout: { html: (o, x) => page({ main: card(x) + btn('') }) } }, async S => { await addAll(S); const e = truth(S, 'kombin eklendi'); const shown = new Set([S.self.handle, ...[...S.r.querySelectorAll('li')].map(li => li.dataset.h)]); for (const id of S.cart.keys()) { const p = S.products.find(q => q.variants.some(v => v.id === id)); if (!shown.has(p.handle)) e.push('istenmeyen ürün sepette: ' + p.handle); } return e; });
@@ -918,6 +927,7 @@ const PLANTS = [
   ['zevk havayı unutur', "let pool = inWeather(all.filter(i => i.slot === slot), slot, w);\n      // Pieces against", "let pool = all.filter(i => i.slot === slot && i.warmth <= 2);\n      // Pieces against", 'rules'],
   ['kadın ve erkek zevkini karıştırma', "x.h !== selfId && x.f === who", "x.h !== selfId", 'rules'],
   ['blazer kışın mont sayılıyor', "const isLight = i => i.slot === 'outer' &&", "const isLight = i => false &&", 'rules'],
+  ['eski motor fark edilmiyor', "m.BUILD === ENGINE_BUILD", "true", 'eski dosya'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
   ['soğukta ince üstün hırkasını atma', "const bareTop = (items, w) => w.feelsLike <= 8", "const bareTop = (items, w) => false", 'rules'],
   ['ilk kombin bütün stoku bekler', "return { first: read(products), rest: finish().catch(() => null) };", "return { first: await finish(), rest: null };", 'geri kalanını'],

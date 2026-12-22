@@ -941,6 +941,15 @@
   `;
 
   // ---------- the block ----------
+  // While an update is going out, the old engine can arrive under the new address, and the
+  // browser would keep it there for a year. Then it is asked for again under another one
+  // (new every hour, so that can't go stale either). An old engine still beats no looks.
+  async function getEngine() {
+    if (cfg.engine) return import(cfg.engine);
+    const url = `${BASE}engine_shop.js?v=${ENGINE_BUILD}`, m = await import(url);
+    if (m.BUILD === ENGINE_BUILD) return m;
+    return import(`${url}&h=${Math.floor(Date.now() / 36e5)}`).catch(() => m);
+  }
   // Everything the block needs is asked for as soon as the script runs, quietly behind
   // the shop's own files, so it is there when the page is ready for the block.
   function gather() {
@@ -948,7 +957,7 @@
     if (!handle) return null;
     const all = Promise.all([
       getJSON(`${shopRoot()}products/${handle}.js`, true),
-      import(cfg.engine || `${BASE}engine_shop.js?v=${ENGINE_BUILD}`),
+      getEngine(),
       openCatalog(cfg.fit || null),
       loadWeather(),
     ]);
