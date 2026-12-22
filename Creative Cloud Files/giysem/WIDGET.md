@@ -46,6 +46,9 @@ To place the block by hand inside a theme section, add an empty
 * "Add the look to cart" adds every piece, plus the product on the page, in one go.
 * When a piece sells out it simply leaves the next look. Nothing to update.
 * Looks stay short: four or five pieces, one accessory.
+* "Shop in my sizes": a shopper picks their sizes once, and from then on looks use pieces in stock
+  in those sizes, already selected. The sizes stay in the shopper's own browser and are never sent anywhere.
+* The whole stock takes part, up to 3,000 products, a different part of it on every page.
 * With a `shop` id: a one or two sentence note from the AI stylist on its favourite look, and a
   "See it on a model" button that dresses a model in the look from the shop's own product photos.
   Each look's photo is made once (about 30 seconds) and then opens at once for every shopper.

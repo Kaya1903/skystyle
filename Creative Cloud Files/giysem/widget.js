@@ -34,7 +34,7 @@
   const BASE = cfg.base || (script && script.src ? new URL('.', script.src).href : 'https://skystyle.pages.dev/');
   const CATALOG_TTL = 20 * 60 * 1000;
   const WEATHER_TTL = 6 * 60 * 60 * 1000;
-  const MAX_PAGES = 3;
+  const MAX_PAGES = 12; // 250 products each
   const ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];
 
   // ---------- small helpers ----------
@@ -48,14 +48,14 @@
 
   // ---------- copy ----------
   const COPY = {
-    en: { title: 'Complete the look', another: 'Another idea', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for the weeks ahead', by: 'Looks by SkyStyle', error: 'Could not add it, please try again', model: 'See it on a model', modelWait: 'Dressing the model, about {s} seconds', modelNote: 'Made with AI from the shop’s own product photos. Small details can differ.', modelFail: 'Couldn’t make it right now, try again in a bit', stylist: 'Stylist’s note' },
-    nl: { title: 'Maak de look compleet', another: 'Ander idee', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor de komende weken', by: 'Looks door SkyStyle', error: 'Toevoegen lukte niet, probeer het opnieuw', model: 'Bekijk het op een model', modelWait: 'Het model wordt aangekleed, nog zo’n {s} seconden', modelNote: 'Met AI gemaakt van de eigen productfoto’s. Kleine details kunnen afwijken.', modelFail: 'Dat lukte nu niet, probeer het zo nog eens', stylist: 'Tip van de stylist' },
-    de: { title: 'Komplettiere den Look', another: 'Andere Idee', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für die nächsten Wochen', by: 'Looks von SkyStyle', error: 'Hat nicht geklappt, bitte nochmal versuchen', model: 'Am Model ansehen', modelWait: 'Das Model wird angezogen, noch etwa {s} Sekunden', modelNote: 'Mit KI aus den eigenen Produktfotos des Shops erstellt. Kleine Details können abweichen.', modelFail: 'Hat gerade nicht geklappt, bitte gleich nochmal versuchen', stylist: 'Tipp der Stylistin' },
-    fr: { title: 'Complétez le look', another: 'Une autre idée', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Pensé pour les semaines à venir', by: 'Looks par SkyStyle', error: 'Ajout impossible, réessayez', model: 'Voir sur un mannequin', modelWait: 'On habille le mannequin, encore environ {s} secondes', modelNote: 'Créé par IA à partir des photos produits de la boutique. De petits détails peuvent varier.', modelFail: 'Impossible pour le moment, réessayez dans un instant', stylist: 'Le conseil de la styliste' },
-    es: { title: 'Completa el look', another: 'Otra idea', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para las próximas semanas', by: 'Looks de SkyStyle', error: 'No se pudo añadir, inténtalo de nuevo', model: 'Verlo en una modelo', modelWait: 'Vistiendo a la modelo, unos {s} segundos', modelNote: 'Creado con IA a partir de las fotos de producto de la tienda. Pueden variar pequeños detalles.', modelFail: 'No se pudo ahora, inténtalo en un momento', stylist: 'Nota de la estilista' },
-    it: { title: 'Completa il look', another: 'Un’altra idea', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per le prossime settimane', by: 'Look di SkyStyle', error: 'Non è stato possibile aggiungerlo, riprova', model: 'Guardalo indossato', modelWait: 'Stiamo vestendo la modella, circa {s} secondi', modelNote: 'Creato con l’IA dalle foto prodotto del negozio. Piccoli dettagli possono variare.', modelFail: 'Non è stato possibile ora, riprova tra poco', stylist: 'Il consiglio della stylist' },
-    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na najbliższe tygodnie', by: 'Stylizacje SkyStyle', error: 'Nie udało się dodać, spróbuj ponownie', model: 'Zobacz na modelce', modelWait: 'Ubieramy modelkę, jeszcze około {s} sekund', modelNote: 'Stworzone przez AI ze zdjęć produktów sklepu. Drobne szczegóły mogą się różnić.', modelFail: 'Teraz się nie udało, spróbuj za chwilę', stylist: 'Rada stylistki' },
-    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Önümüzdeki haftaların havasına göre', by: 'Kombinler SkyStyle', error: 'Eklenemedi, tekrar dene', model: 'Modelin üzerinde gör', modelWait: 'Model giydiriliyor, yaklaşık {s} saniye', modelNote: 'Mağazanın kendi ürün fotoğraflarından yapay zekâyla üretildi. Küçük ayrıntılar farklı olabilir.', modelFail: 'Şu an olmadı, birazdan tekrar dene', stylist: 'Stilistin notu' },
+    en: { title: 'Complete the look', another: 'Another idea', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for the weeks ahead', by: 'Looks by SkyStyle', error: 'Could not add it, please try again', model: 'See it on a model', modelWait: 'Dressing the model, about {s} seconds', modelNote: 'Made with AI from the shop’s own product photos. Small details can differ.', modelFail: 'Couldn’t make it right now, try again in a bit', stylist: 'Stylist’s note', setMine: 'Shop in my sizes', mine: 'My sizes', fitHint: 'Looks only use pieces in stock in your size. Saved on this device.', few: 'Not enough left in your sizes, so some pieces come in others.', gTop: 'Tops and jackets', gBottom: 'Trousers, skirts, dresses', gShoes: 'Shoes', done: 'Done' },
+    nl: { title: 'Maak de look compleet', another: 'Ander idee', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor de komende weken', by: 'Looks door SkyStyle', error: 'Toevoegen lukte niet, probeer het opnieuw', model: 'Bekijk het op een model', modelWait: 'Het model wordt aangekleed, nog zo’n {s} seconden', modelNote: 'Met AI gemaakt van de eigen productfoto’s. Kleine details kunnen afwijken.', modelFail: 'Dat lukte nu niet, probeer het zo nog eens', stylist: 'Tip van de stylist', setMine: 'Toon mijn maten', mine: 'Mijn maten', fitHint: 'Looks met alleen items die er in jouw maat zijn. Bewaard op dit apparaat.', few: 'Er is te weinig in jouw maten, dus sommige items zijn er alleen in een andere maat.', gTop: 'Tops en jassen', gBottom: 'Broeken, rokken, jurken', gShoes: 'Schoenen', done: 'Klaar' },
+    de: { title: 'Komplettiere den Look', another: 'Andere Idee', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für die nächsten Wochen', by: 'Looks von SkyStyle', error: 'Hat nicht geklappt, bitte nochmal versuchen', model: 'Am Model ansehen', modelWait: 'Das Model wird angezogen, noch etwa {s} Sekunden', modelNote: 'Mit KI aus den eigenen Produktfotos des Shops erstellt. Kleine Details können abweichen.', modelFail: 'Hat gerade nicht geklappt, bitte gleich nochmal versuchen', stylist: 'Tipp der Stylistin', setMine: 'In meinen Größen zeigen', mine: 'Meine Größen', fitHint: 'Looks nur mit Teilen, die es in deiner Größe gibt. Auf diesem Gerät gespeichert.', few: 'In deinen Größen ist zu wenig da, einige Teile gibt es nur in anderen.', gTop: 'Oberteile und Jacken', gBottom: 'Hosen, Röcke, Kleider', gShoes: 'Schuhe', done: 'Fertig' },
+    fr: { title: 'Complétez le look', another: 'Une autre idée', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Pensé pour les semaines à venir', by: 'Looks par SkyStyle', error: 'Ajout impossible, réessayez', model: 'Voir sur un mannequin', modelWait: 'On habille le mannequin, encore environ {s} secondes', modelNote: 'Créé par IA à partir des photos produits de la boutique. De petits détails peuvent varier.', modelFail: 'Impossible pour le moment, réessayez dans un instant', stylist: 'Le conseil de la styliste', setMine: 'Voir dans mes tailles', mine: 'Mes tailles', fitHint: 'Des looks avec seulement des pièces en stock dans votre taille. Enregistré sur cet appareil.', few: 'Il reste trop peu de pièces dans vos tailles, certaines n’existent que dans une autre.', gTop: 'Hauts et vestes', gBottom: 'Pantalons, jupes, robes', gShoes: 'Chaussures', done: 'OK' },
+    es: { title: 'Completa el look', another: 'Otra idea', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para las próximas semanas', by: 'Looks de SkyStyle', error: 'No se pudo añadir, inténtalo de nuevo', model: 'Verlo en una modelo', modelWait: 'Vistiendo a la modelo, unos {s} segundos', modelNote: 'Creado con IA a partir de las fotos de producto de la tienda. Pueden variar pequeños detalles.', modelFail: 'No se pudo ahora, inténtalo en un momento', stylist: 'Nota de la estilista', setMine: 'Ver en mis tallas', mine: 'Mis tallas', fitHint: 'Looks solo con prendas disponibles en tu talla. Guardado en este dispositivo.', few: 'Queda poco en tus tallas, así que algunas prendas están en otra.', gTop: 'Tops y chaquetas', gBottom: 'Pantalones, faldas, vestidos', gShoes: 'Zapatos', done: 'Listo' },
+    it: { title: 'Completa il look', another: 'Un’altra idea', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per le prossime settimane', by: 'Look di SkyStyle', error: 'Non è stato possibile aggiungerlo, riprova', model: 'Guardalo indossato', modelWait: 'Stiamo vestendo la modella, circa {s} secondi', modelNote: 'Creato con l’IA dalle foto prodotto del negozio. Piccoli dettagli possono variare.', modelFail: 'Non è stato possibile ora, riprova tra poco', stylist: 'Il consiglio della stylist', setMine: 'Mostra le mie taglie', mine: 'Le mie taglie', fitHint: 'Look solo con capi disponibili nella tua taglia. Salvato su questo dispositivo.', few: 'È rimasto poco nelle tue taglie, quindi alcuni capi ci sono solo in un’altra.', gTop: 'Top e giacche', gBottom: 'Pantaloni, gonne, abiti', gShoes: 'Scarpe', done: 'Fatto' },
+    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na najbliższe tygodnie', by: 'Stylizacje SkyStyle', error: 'Nie udało się dodać, spróbuj ponownie', model: 'Zobacz na modelce', modelWait: 'Ubieramy modelkę, jeszcze około {s} sekund', modelNote: 'Stworzone przez AI ze zdjęć produktów sklepu. Drobne szczegóły mogą się różnić.', modelFail: 'Teraz się nie udało, spróbuj za chwilę', stylist: 'Rada stylistki', setMine: 'Pokaż w moich rozmiarach', mine: 'Moje rozmiary', fitHint: 'Stylizacje tylko z rzeczy dostępnych w twoim rozmiarze. Zapisane na tym urządzeniu.', few: 'W twoich rozmiarach zostało za mało, więc niektóre rzeczy są w innym.', gTop: 'Góry i kurtki', gBottom: 'Spodnie, spódnice, sukienki', gShoes: 'Buty', done: 'Gotowe' },
+    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Önümüzdeki haftaların havasına göre', by: 'Kombinler SkyStyle', error: 'Eklenemedi, tekrar dene', model: 'Modelin üzerinde gör', modelWait: 'Model giydiriliyor, yaklaşık {s} saniye', modelNote: 'Mağazanın kendi ürün fotoğraflarından yapay zekâyla üretildi. Küçük ayrıntılar farklı olabilir.', modelFail: 'Şu an olmadı, birazdan tekrar dene', stylist: 'Stilistin notu', setMine: 'Bedenime göre göster', mine: 'Bedenlerim', fitHint: 'Kombinlerde yalnızca senin bedeninde olan parçalar çıkar. Bu cihazda saklanır.', few: 'Senin bedeninde az parça kaldı, bazıları başka bedende.', gTop: 'Üst ve ceket', gBottom: 'Pantolon, etek, elbise', gShoes: 'Ayakkabı', done: 'Tamam' },
   };
   const lang = String(cfg.lang || document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
   const T = COPY[lang] || COPY.en;
@@ -91,7 +91,7 @@
     [/\b(sweatshirt|sweat|crew ?neck|crew)\b/i, 'top', 'sweatshirt'],
     [/\b(blouses?|bluse|blusa)\b/i, 'top', 'blouse'],
     [/\b(short[- ]sleeve(d)? shirt)\b/i, 'top', 'shortshirt'],
-    [/(?<!t-?)\b(shirt|overhemd|chemise|hemd|camicia|camisa)\b/i, 'top', 'shirt'],
+    [/(^|[^-\w]|\w\w-)(shirt|overhemd|chemise|hemd|camicia|camisa)\b/i, 'top', 'shirt'],
     [/\b(polo)\b/i, 'top', 'polo'],
     [/\b(tank|singlet|camisole|cami|hemdje)\b/i, 'top', 'tank'],
     [/\b(long ?sleeves?|longsleeve)\b/i, 'top', 'longsleeve'],
@@ -242,13 +242,87 @@
   // With a coat on, the extra knit layer goes (unless it is the product), and one
   // accessory is enough (a bag first, since it finishes most looks).
   const BAGS = ['bag', 'tote', 'crossbody'];
-  function trimLook(items, selfId) {
+  // `knit` keeps the knit layer instead: in place of the jacket on a mild day, else
+  // under a roomy coat and in place of the bag.
+  const ROOMY = ['coat', 'wrapcoat', 'parka', 'puffer', 'pufferw', 'trench'];
+  function trimLook(items, selfId, knit) {
     const has = slot => items.some(x => x.slot === slot);
+    if (knit) return items.filter(x => x.slot !== knit);
     let out = items.filter(x => x.id === selfId || x.slot !== 'mid' || !has('outer'));
     const self = items.find(x => x.id === selfId);
     const accs = out.filter(x => x.slot === 'accessory' && x.id !== selfId);
     const keep = self && self.slot === 'accessory' ? null : (accs.find(x => BAGS.includes(x.kind)) || accs[0]);
     return out.filter(x => x.slot !== 'accessory' || x.id === selfId || x === keep);
+  }
+
+  // Which slot makes room for the knit layer in this look, if it can have one.
+  function knitSpot(items, selfId, w) {
+    const at = slot => items.find(x => x.slot === slot);
+    const outer = at('outer');
+    if (!at('mid') || !outer || at('mid').id === selfId) return null;
+    // The jacket only goes on a dry, calm day.
+    if (w.feelsLike >= 12 && !(w.rain >= 40) && !(w.wind >= 30) && !['rain', 'snow', 'storm'].includes(w.sky) && outer.id !== selfId) return items.filter(x => x.slot === 'accessory').length < 2 ? 'outer' : null;
+    return ROOMY.includes(outer.kind) && !items.some(x => x.slot === 'accessory' && x.id === selfId) ? 'accessory' : null;
+  }
+
+  // The engine compares everything with everything, so it gets a part of each shelf:
+  // up to 50 pieces a slot, every kind in turn, a different part on every page. That
+  // way a shop of 3,000 is as quick as one of 300 and all of its stock gets shown.
+  const SHELF = 50;
+  function shelves(all, self, date) {
+    const mix = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; };
+    const out = [self];
+    for (const slot of ORDER) {
+      const pool = all.filter(i => i.slot === slot && i.id !== self.id);
+      if (pool.length <= SHELF) { out.push(...pool); continue; }
+      const kinds = {};
+      pool.map(i => [mix(`${date}|${self.id}|${i.id}`) - (i.rainproof || i.windproof ? 2 ** 32 : 0), i]).sort((a, b) => a[0] - b[0]).forEach(([, i]) => (kinds[i.kind] = kinds[i.kind] || []).push(i));
+      const rows = Object.values(kinds);
+      for (let k = 0, n = 0; n < SHELF; k++) for (const row of rows) if (row[k] && n < SHELF) { out.push(row[k]); n++; }
+    }
+    return out;
+  }
+
+  // ---------- sizes ----------
+  // What a piece's size texts mean: which system they are in and which sizes each fits
+  // ("S/M" fits S and M). Systems are never converted into each other: a shopper who
+  // wears M is asked once for a trouser size in numbers. No system: one size.
+  function sizeInfo(texts) {
+    const HALF = { '½': '.5', '⅓': '.3', '⅔': '.7', ' 1/2': '.5', ' 1/3': '.3', ' 2/3': '.7' };
+    // Every way of writing it becomes XS, S, M, L, XXL ("2X-Large", "XX-L", "Extra Small").
+    const clean = texts.map(t => String(t == null ? '' : t).toUpperCase()
+      .replace(/(\d) ?([½⅓⅔])/g, (m, d, f) => d + HALF[f]).replace(/(\d)( 1\/2| 1\/3| 2\/3)(?!\d)/g, (m, d, f) => d + HALF[f]).replace(/(\d),(\d)(?!\d)/g, '$1.$2')
+      .replace(/\bEXTRA[ -]?(?=EXTRA|X|S|L)/g, 'X').replace(/\bSMALL\b/g, 'S').replace(/\bMEDIUM\b/g, 'M').replace(/\bLARGE\b/g, 'L').replace(/\b(X+)SMALL\b/g, '$1S').replace(/\b(X+)LARGE\b/g, '$1L')
+      .replace(/\b([1-5]) ?X[ -]?(SMALL|LARGE|S|L)\b/g, (m, n, x) => 'X'.repeat(n) + x[0]).replace(/\b(X+)[ -](S|L)\b/g, '$1$2'));
+    const none = { sys: null, fits: clean.map(() => []) };
+    if (clean.every(t => /\bO ?\/ ?S\b|^OS$|\bONE[ -]?SIZE\b/.test(t))) return none;
+    const abc = clean.map(t => t.match(/\bX{0,5}[SL]\b(?!['’])|\bM\b(?!['’])/g) || []);
+    if (!clean.some(t => /\bW ?\d\d/.test(t)) && abc.some(a => a.length)) return { sys: 'abc', fits: abc };
+    const tag = ['EU', 'UK', 'US', 'IT', 'FR', 'DE'].find(k => clean.some(t => new RegExp(`\\b${k} ?\\d`).test(t)));
+    const nums = clean.map(t => (tag ? (t.match(new RegExp(`\\b${tag} ?(\\d{1,2}(?:\\.\\d)?(?: ?[/-] ?\\d{1,2}(?:\\.\\d)?)?)`)) || [])[1] || '' : t).replace(/\bW ?(?=\d)/g, ' ').match(/\b\d{1,2}(?:\.\d)?\b/g) || []);
+    const all = nums.flat().map(Number);
+    if (!all.length) return none;
+    const first = nums.filter(a => a.length).map(a => Number(a[0]));
+    // Women's clothes start at 32 and go up in twos; anything below that is a jeans size.
+    const waist = !tag && (clean.some(t => /\bW ?\d\d/.test(t)) || (first.some(n => n < 32 || n === 33) && first.every(n => n >= 22)));
+    if (waist) return { sys: 'waist', fits: nums.map(a => a.slice(0, 1)) };
+    // A brand's own 1, 2, 3 is not a US 2.
+    if (!tag && all.every(n => n <= 5) && all.some(n => n % 2)) return { sys: 'nr', fits: nums };
+    return { sys: tag ? tag.toLowerCase() : first.every(n => n >= 32) ? 'eu' : 'us', fits: nums };
+  }
+  const SIZE_GROUP = { top: 'top', mid: 'top', outer: 'top', bottom: 'bottom', shoes: 'shoes' };
+  // Where the shopper's size for this piece is kept ("w:bottom:eu"), or null when it has none.
+  const sizeKey = (c, item, who) => (c && c.sys && item && SIZE_GROUP[item.slot] ? `${who}:${SIZE_GROUP[item.slot]}:${c.sys}` : null);
+  // Unknown sizes don't rule a piece out: the shopper is asked, as before.
+  function inMySize(c, item, mine, who) {
+    const want = mine[sizeKey(c, item, who)];
+    if (!want) return true;
+    return c.variants.some(v => v.fit.includes(want));
+  }
+  function myVariant(c, item, mine, who) {
+    const want = mine[sizeKey(c, item, who)];
+    if (!want) return null;
+    return c.variants.find(v => v.fit.length === 1 && v.fit[0] === want) || c.variants.find(v => v.fit.includes(want)) || null;
   }
 
   // The looks for one product. Runs on the shop's weather; a product that is out of
@@ -260,7 +334,7 @@
     for (const w of tries) {
       // Near freezing, nobody is shown a sleeveless jacket or summer shoes to go with it.
       const cold = i => w.feelsLike <= 6 && ((i.slot === 'outer' && i.kind === 'vest') || (i.slot === 'shoes' && (i.warmth <= 1 || i.openHeel)));
-      const catalog = all.filter(i => i.id === self.id || !cold(i));
+      const catalog = shelves(all.filter(i => i.id === self.id || !cold(i)), self, date);
       const slotOf = id => (catalog.find(i => i.id === id) || {}).slot;
       // The engine cuts ids at 80 characters and some product addresses are longer.
       const short = new Map(), full = new Map();
@@ -270,8 +344,15 @@
         customer: { fit: self.fit, style: 'casual', occasion: occasion || null },
       });
       const seen = new Set();
+      // One of the four keeps its cardigan or knitted vest: elsewhere those give way to the coat.
+      let knit = 0;
+      const dress = (items, k) => {
+        const spot = k > 0 && k < 4 && !knit && self.slot !== 'mid' ? knitSpot(items, self.id, w) : null;
+        if (spot) knit++;
+        return trimLook(items, self.id, spot);
+      };
       const looks = res.outfits
-        .map(o => trimLook(o.items.map(x => ({ ...x, id: full.get(x.id) })), self.id).map(x => x.id).filter(Boolean).sort((a, b) => ORDER.indexOf(slotOf(a)) - ORDER.indexOf(slotOf(b))))
+        .map((o, k) => dress(o.items.map(x => ({ ...x, id: full.get(x.id) })), k).map(x => x.id).filter(Boolean).sort((a, b) => ORDER.indexOf(slotOf(a)) - ORDER.indexOf(slotOf(b))))
         .filter(ids => ids.length >= 3 && !seen.has(ids.join('|')) && seen.add(ids.join('|')))
         .slice(0, 4);
       if (looks.length) return { looks, weather: w, inSeason: w === weather };
@@ -294,13 +375,17 @@
     // Some shops put colour and size in one option ("chocolate / 37"): show only what differs.
     const lead = variants.length > 1 && (String(variants[0].size).match(/^.+ \/ /) || [])[0];
     if (lead && variants.every(v => String(v.size).startsWith(lead))) variants.forEach(v => { v.size = String(v.size).slice(lead.length); });
+    // The system is read from every size the piece is made in, also the sold-out ones.
+    const sized = (p.variants || []).map(v => (sizeIdx >= 0 ? v[`option${sizeIdx + 1}`] : v.title));
+    const info = sizeInfo(sized);
+    variants.forEach(v => { v.fit = info.fits[p.variants.findIndex(x => x.id === v.id)] || []; });
     const imgs = (p.images || []).slice(0, 6).map(i => (typeof i === 'string' ? i : i && i.src)).filter(Boolean);
     const src = imgs[0];
     const cents = typeof (p.variants || [])[0]?.price === 'number' && !String(p.variants[0].price).includes('.');
     const prices = variants.map(v => v.price).filter(Number.isFinite);
     let price = prices.length ? Math.min(...prices) : 0;
     if (cents) { price /= 100; variants.forEach(v => { v.price /= 100; }); }
-    return { handle: p.handle, vendor, name: name || p.title, price, img: src || '', imgs, variants, url: `${shopRoot()}products/${p.handle}` };
+    return { handle: p.handle, vendor, name: name || p.title, price, img: src || '', imgs, variants, sys: info.sys, url: `${shopRoot()}products/${p.handle}` };
   }
 
   // Prices the way the store writes them: the theme's money format when it has
@@ -403,15 +488,18 @@
   // The store's catalog, labelled. Kept for a few minutes so a shopper moving
   // between product pages doesn't fetch it again.
   async function loadCatalog(shopFit) {
-    const key = `skystyle:catalog:${location.host}`;
+    const key = `skystyle:catalog2:${location.host}`; // 2: with sizes
     const cached = store.get(key);
     if (cached && Date.now() - cached.t < CATALOG_TTL) return cached;
     try {
-      const products = [];
-      for (let page = 1; page <= MAX_PAGES; page++) {
-        const j = await getJSON(`${shopRoot()}products.json?limit=250&page=${page}`);
-        products.push(...(j.products || []));
-        if (!j.products || j.products.length < 250) break;
+      const pageOf = async n => (await getJSON(`${shopRoot()}products.json?limit=250&page=${n}`)).products || [];
+      const products = await pageOf(1);
+      // The rest comes three pages at a time. If the shop refuses one, the looks are made
+      // from what is there and the catalog is read again soon.
+      let partial = false;
+      for (let n = 2, more = products.length >= 250; more && n <= MAX_PAGES && !partial; n += 3) {
+        const got = await Promise.all([n, n + 1, n + 2].filter(k => k <= MAX_PAGES).map(k => pageOf(k).catch(() => null)));
+        for (const list of got) { if (!list) partial = true; else { products.push(...list); if (list.length < 250) more = false; } }
       }
       const items = [];
       const cards = {};
@@ -424,12 +512,22 @@
       }
       // Pieces whose colour has a name no word list knows ("Rocky Road"):
       // read it from the product photo instead.
-      await Promise.all(items.filter(i => !i.color).slice(0, 40).map(async i => {
+      const colours = Promise.all(items.filter(i => !i.color).slice(0, 40).map(async i => {
         const pk = await packshot(cards[i.id]);
         if (pk && pk.color) i.color = pk.color;
       }));
-      const out = { t: Date.now(), items, cards };
-      store.set(key, out);
+      const out = { t: Date.now() - (partial ? CATALOG_TTL - 2 * 60 * 1000 : 0), items, cards };
+      // Browsers give a site about 5 million characters, and the theme needs some too:
+      // a big catalog is kept with fewer photos, a huge one is read again on each page.
+      const keep = () => {
+        let text = JSON.stringify(out);
+        if (text.length > 1.5e6) text = JSON.stringify({ ...out, cards: Object.fromEntries(Object.entries(cards).map(([h, c]) => [h, { ...c, imgs: c.imgs.slice(0, 2) }])) });
+        try { localStorage.removeItem(`skystyle:catalog:${location.host}`); if (text.length > 2.4e6) localStorage.removeItem(key); else localStorage.setItem(key, text); } catch { /* full or blocked: fine */ }
+      };
+      keep();
+      // Slow photos don't hold the block up: what comes later counts from the next page on.
+      colours.then(keep);
+      await Promise.race([colours, new Promise(res => setTimeout(res, 1200))]);
       return out;
     } catch (e) {
       if (cached) return cached; // rate limited or offline: an older copy still works
@@ -566,6 +664,18 @@
     .again { all: unset; cursor: pointer; font-size: 13px; opacity: .7; white-space: nowrap; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
     .again:hover, .again:focus-visible { opacity: 1; }
     .ctx { font-size: 12.5px; opacity: .6; margin: 6px 0 14px; }
+    .mine { all: unset; cursor: pointer; font-size: 12.5px; margin: -4px 0 14px; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+    .mine:hover, .mine:focus-visible, .psz:is(button):hover, .psz:is(button):focus-visible { border-color: currentColor; }
+    .fitbox { border: 1px solid color-mix(in srgb, currentColor 16%, transparent); padding: 14px; margin: 0 0 14px; }
+    .fg { font-size: 12.5px; margin: 0 0 6px; }
+    .fr { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+    .fs { all: unset; box-sizing: border-box; cursor: pointer; font-size: 12px; min-width: 38px; text-align: center; padding: 7px 8px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: ${th.btnRadius}; }
+    .fs:hover, .fs:focus-visible { border-color: currentColor; }
+    .fs.on { border-color: currentColor; background: color-mix(in srgb, currentColor 10%, transparent); font-weight: 600; }
+    .fh, .few { font-size: 12px; opacity: .65; margin: 0 0 12px; }
+    .fitdone { all: unset; cursor: pointer; font-size: 13px; padding: 8px 14px; border: 1px solid currentColor; border-radius: ${th.btnRadius}; }
+    .psz { all: unset; font-size: 12px; opacity: .8; }
+    button.psz { cursor: pointer; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; transition: opacity .25s ease; }
     ul.fade { opacity: 0; }
     li { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; padding: 8px 0; }
@@ -593,7 +703,7 @@
       letter-spacing: ${th.btnSpacing}; font-size: ${th.btnSize}; font-weight: ${th.btnWeight}; }
     .all:hover, .all:focus-visible { filter: brightness(.95); }
     .all:disabled { opacity: .6; cursor: default; }
-    @media (max-width: 749px), (pointer: coarse) { .add { padding: 11px 13px; } .sz { padding: 11px 12px; } .again { padding-top: 8px; padding-bottom: 8px; } }
+    @media (max-width: 749px), (pointer: coarse) { .add { padding: 11px 13px; } .sz { padding: 11px 12px; } .fs { padding: 11px 12px; } .fitdone { padding: 11px 16px; } .mine, button.psz { padding-top: 6px; padding-bottom: 6px; } .again { padding-top: 8px; padding-bottom: 8px; } }
     .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483000; display: flex; align-items: center; gap: 16px; width: max-content; box-sizing: border-box; max-width: calc(100vw - 32px);
       padding: 14px 16px 14px 20px; background: #1c1b19; color: #fff; font-size: 14px; line-height: 1.35; border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.28); }
     .toast a { color: #1c1b19; background: #fff; text-decoration: none; padding: 9px 14px; border-radius: 4px; white-space: nowrap; font-weight: 600; font-size: 13px; }
@@ -633,10 +743,29 @@
     // It goes first: the engine reads up to 600 pieces, and in a bigger shop the last ones are left out.
     const catalog = [self].concat(cat.items.filter(i => i.id !== self.id && !exclude.has(i.id))).map(i => ({ ...i, fit: i.fit || self.fit }));
 
+    // The shopper's own sizes, kept in this browser only.
+    const mineKey = `skystyle:size:${location.host}`;
+    const who = self.fit === 'men' ? 'm' : 'w';
+    const mine = Object.fromEntries(Object.entries(store.get(mineKey) || {}).filter(([, v]) => typeof v === 'string' && /^[A-Z0-9.]{1,6}$/.test(v)));
+    const itemOf = new Map(catalog.map(i => [i.id, i]));
+    let few = false;
+    function plan() {
+      const day = new Date().toISOString().slice(0, 10);
+      const stock = catalog.filter(i => cards[i.id]);
+      const fitting = stock.filter(i => i.id === self.id || inMySize(cards[i.id], i, mine, who));
+      few = false;
+      let p = pickLooks(engine, fitting, self, weather, cfg.occasion, day);
+      // Too little left in these sizes: then the whole stock, and the block says so.
+      if (fitting.length < stock.length && (p.looks.length < 2 || !p.inSeason)) {
+        const q = pickLooks(engine, stock, self, weather, cfg.occasion, day);
+        if (q.looks.length > p.looks.length || (q.inSeason && !p.inSeason)) { p = q; few = true; }
+      }
+      return p;
+    }
     const t0 = performance.now();
-    const picked = pickLooks(engine, catalog.filter(i => cards[i.id]), self, weather, cfg.occasion, new Date().toISOString().slice(0, 10));
+    const picked = plan();
     const ms = Math.round(performance.now() - t0);
-    const looks = picked.looks;
+    let looks = picked.looks;
     if (!looks.length) return;
 
     // Its own tag, not a div: many themes hide empty divs (div:empty), and from
@@ -655,12 +784,17 @@
     const sized = (src, w) => { if (!src) return ''; try { const u = new URL(src, location.href); u.searchParams.set('width', w * 2); return u.href; } catch { return src; } };
     let n = 0;
     const chosen = {}; // handle -> variant id
+    const auto = new Set(); // pieces whose size came from the shopper's saved sizes
+    const picks = {}; // handle -> the variant last chosen, also after it was added
     const notes = {}; // look -> the stylist's note
     const wornUrls = store.get(`skystyle:worn:${location.host}`) || {};
     root.innerHTML = `<style>${CSS(th)}</style>
       <section class="box" aria-label="${esc(T.title)}">
-        <div class="head"><h3>${esc(T.title)}</h3>${looks.length > 1 ? `<button class="again" type="button">${esc(T.another)} ↻</button>` : ''}</div>
+        <div class="head"><h3>${esc(T.title)}</h3><button class="again" type="button">${esc(T.another)} ↻</button></div>
         ${ctx ? `<p class="ctx">${ctx}</p>` : ''}
+        <button class="mine" type="button" aria-expanded="false" hidden></button>
+        <div class="fitbox" hidden></div>
+        <p class="few" hidden>${esc(T.few)}</p>
         <p class="note" hidden></p>
         <ul></ul>
         <div class="foot"><p class="sum"><span class="cnt"></span><span class="tot"></span></p>
@@ -686,12 +820,21 @@
     function others() { return looks[n].filter(id => id !== self.id); }
     function draw() {
       const ids = others();
+      for (const id of ids) {
+        const v = !chosen[id] && cards[id].variants.length > 1 && myVariant(cards[id], itemOf.get(id), mine, who);
+        if (v) { chosen[id] = v.id; picks[id] = v.id; auto.add(id); }
+      }
+      $('.again').hidden = looks.length < 2;
+      $('.few').hidden = !few;
       $('ul').innerHTML = ids.map(id => {
         const c = cards[id];
         const one = c.variants.length === 1;
+        // The size that will go into the cart is always on the row, also when it is the last one left.
+        const sz = one ? (sizeKey(c, itemOf.get(id), who) ? c.variants[0] : null) : c.variants.find(v => v.id === picks[id]);
+        const szText = sz ? `${esc(T.size)} ${esc(sz.size)}` : '';
         return `<li data-h="${esc(id)}">
           <a class="pic${c.pk ? ' pk' : ''}" href="${esc(c.url)}"><img src="${esc(sized(c.pk ? c.pk.src : c.img, 160))}" alt="" loading="lazy"></a>
-          <div class="txt"><p class="ven">${esc(c.vendor)}</p><a class="nm" href="${esc(c.url)}">${esc(c.name)}</a><p class="pr">${esc(money(c.price))}</p></div>
+          <div class="txt"><p class="ven">${esc(c.vendor)}</p><a class="nm" href="${esc(c.url)}">${esc(c.name)}</a><p class="pr">${esc(money(c.price))}</p>${!sz ? '' : one || chosen[id] === 'added' ? `<span class="psz">${szText}</span>` : `<button class="psz" type="button">${szText}</button>`}</div>
           <button class="add${chosen[id] === 'added' ? ' done' : ''}" type="button" data-add="${esc(id)}">${chosen[id] === 'added' ? '✓' : esc(T.add)}</button>
           ${one ? '' : `<div class="sizes" data-l="${esc(T.size)}" hidden>${c.variants.map(v => `<button class="sz${chosen[id] === v.id ? ' on' : ''}" type="button" data-v="${v.id}">${esc(v.size)}</button>`).join('')}</div>`}
         </li>`;
@@ -705,6 +848,60 @@
       if (cfg.shop) showWorn(false);
       afterDraw();
     }
+    // ---------- my sizes ----------
+    const LETTERS = ['XXXS', 'XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', 'XXXXL', 'XXXXXL'];
+    const RANK = v => (LETTERS.includes(v) ? LETTERS.indexOf(v) : Number(v));
+    // The sizes this shop has, for the systems it really uses.
+    // A size the shopper has saved is always there, so it can be taken off again.
+    function sizeRows() {
+      const g = {};
+      for (const [k, v] of Object.entries(mine)) if (k.startsWith(`${who}:`)) g[k] = { n: 0, sizes: new Set([v]) };
+      for (const i of catalog) {
+        const k = sizeKey(cards[i.id], i, who);
+        if (!k) continue;
+        g[k] = g[k] || { n: 0, sizes: new Set() };
+        g[k].n++;
+        cards[i.id].variants.forEach(v => v.fit.forEach(x => g[k].sizes.add(x)));
+      }
+      return ['top', 'bottom', 'shoes'].map(name => {
+        const rows = Object.entries(g).filter(([k]) => k.split(':')[1] === name);
+        const total = rows.reduce((a, [, x]) => a + x.n, 0);
+        return [name, rows.filter(([k, x]) => mine[k] || (x.n >= 3 && x.n >= total * 0.12)).sort((a, b) => (mine[b[0]] ? 1 : 0) - (mine[a[0]] ? 1 : 0) || b[1].n - a[1].n).slice(0, Math.max(3, rows.filter(([k]) => mine[k]).length)).sort((a, b) => b[1].n - a[1].n)
+          .map(([k, x]) => [k, [...x.sizes].sort((a, b) => RANK(a) - RANK(b)).slice(0, 40)])];
+      }).filter(([, rows]) => rows.length);
+    }
+    function drawMine() {
+      const groups = sizeRows();
+      const set = groups.flatMap(([, rows]) => rows.map(([k]) => mine[k]).filter(Boolean));
+      $('.mine').hidden = !groups.length;
+      $('.mine').textContent = set.length ? `${T.mine}: ${[...new Set(set)].join(' · ')}` : T.setMine;
+      const names = { top: T.gTop, bottom: T.gBottom, shoes: T.gShoes };
+      $('.fitbox').innerHTML = groups.map(([name, rows]) => `<p class="fg">${esc(names[name])}</p>${rows.map(([k, sizes]) => `<div class="fr">${sizes.map(v => `<button class="fs${mine[k] === v ? ' on' : ''}" type="button" data-g="${esc(k)}" aria-pressed="${mine[k] === v}">${esc(v)}</button>`).join('')}</div>`).join('')}`).join('')
+        + `<p class="fh">${esc(T.fitHint)}</p><button class="fitdone" type="button">${esc(T.done)}</button>`;
+    }
+    // A size picked on a row counts for the next pieces too (a range like S/M says too little).
+    function learn(id, variantId) {
+      const v = cards[id].variants.find(x => x.id === variantId);
+      const k = sizeKey(cards[id], itemOf.get(id), who);
+      if (!k || !v || v.fit.length !== 1 || mine[k]) return; // a saved size only changes in the panel
+      mine[k] = v.fit[0];
+      store.set(mineKey, mine);
+      drawMine();
+    }
+    function setMine(k, v) {
+      if (mine[k] === v) delete mine[k]; else mine[k] = v;
+      store.set(mineKey, mine);
+      // Also a row picked by hand follows the new size, unless it is in the cart already.
+      for (const id of Object.keys(picks)) if (chosen[id] !== 'added' && (auto.has(id) || sizeKey(cards[id], itemOf.get(id), who) === k)) { delete chosen[id]; delete picks[id]; auto.delete(id); }
+      const p = plan();
+      if (p.looks.length) { looks = p.looks; n = 0; }
+      waiting = false;
+      $('.msg').textContent = '';
+      drawMine();
+      draw();
+      upgradePhotos();
+    }
+
     // ---------- the paid extras (only for a registered shop: data-shop) ----------
     const api = path => new URL(`api/${path}`, BASE).href;
     // Anonymous counts for the shop's own panel (how often looks are seen, what is
@@ -730,7 +927,8 @@
     }
     async function askStylist() {
       try {
-        const outs = looks.map(ids => ({ items: ids.map(id => { const i = catalog.find(x => x.id === id); return { slot: i.slot, id, name: cards[id] ? cards[id].name : i.name, kind: i.kind, color: i.color ? String(i.color).toLowerCase() : null }; }) }));
+        const shown = looks;
+        const outs = shown.map(ids => ({ items: ids.map(id => { const i = catalog.find(x => x.id === id); return { slot: i.slot, id, name: cards[id] ? cards[id].name : i.name, kind: i.kind, color: i.color ? String(i.color).toLowerCase() : null }; }) }));
         const body = { shop: cfg.shop, lang, store: true, occasion: cfg.occasion || null, recent: [],
           weather: (({ feelsLike, wind, rain, uv, sky }) => ({ feelsLike, wind, rain, uv, sky }))(picked.weather),
           person: { gender: self.fit === 'men' ? 'erkek' : 'kadin', styleVibe: 'casual', comfort: 'normal', learned: '', taste: '' },
@@ -739,10 +937,11 @@
         if (!r.ok) return;
         const j = await r.json();
         const pick = Number(j.pick);
-        if (!looks[pick] || !j.note) return;
-        notes[looks[pick].join('|')] = String(j.note).slice(0, 300);
+        if (!shown[pick] || !j.note) return;
+        notes[shown[pick].join('|')] = String(j.note).slice(0, 300);
         // The stylist's pick goes first, unless the shopper has already moved on.
-        if (n === 0 && pick !== 0) { looks.unshift(looks.splice(pick, 1)[0]); draw(); upgradePhotos(); } else if (looks[n] === looks[pick]) draw();
+        if (looks !== shown) draw(); // the shopper set their sizes meanwhile
+        else if (n === 0 && pick !== 0) { looks.unshift(looks.splice(pick, 1)[0]); draw(); upgradePhotos(); } else if (looks[n] === looks[pick]) draw();
       } catch { /* no note: the looks still show */ }
     }
     function showWorn(make) {
@@ -784,6 +983,7 @@
       }
     }
 
+    drawMine();
     draw();
     upgradePhotos();
     if (cfg.shop) askStylist();
@@ -933,6 +1133,7 @@
         const there = (await cartIds()).has(Number(variant));
         if (there) { chosen[id] = 'added'; cartChanged = true; refreshCart(); draw(); upgradePhotos(); } else {
           delete chosen[id];
+          delete picks[id];
           const li = rowOf(id);
           if (li) li.querySelectorAll('.sz').forEach(b => b.classList.remove('on'));
         }
@@ -994,7 +1195,9 @@
       drawAll();
     }
 
+    let swapping = false; // the next look is chosen but not drawn yet: nothing may be added
     root.addEventListener('click', e => {
+      if (swapping) return;
       if (e.target.closest('.model')) { count({ t: 'model' }); showWorn(true); return; }
       if (e.target.closest('.pic, .nm')) { count({ t: 'click' }); return; }
       if (e.target.closest('.again')) {
@@ -1003,14 +1206,33 @@
         waiting = false;
         count({ t: 'another' });
         $('ul').classList.add('fade');
-        setTimeout(() => { draw(); upgradePhotos(); $('ul').classList.remove('fade'); }, 220);
+        swapping = true;
+        setTimeout(() => { swapping = false; draw(); upgradePhotos(); $('ul').classList.remove('fade'); }, 220);
         $('.msg').textContent = '';
+        return;
+      }
+      if (e.target.closest('.mine, .fitdone')) {
+        const box = $('.fitbox');
+        box.hidden = !box.hidden;
+        $('.mine').setAttribute('aria-expanded', String(!box.hidden));
+        return;
+      }
+      const fs = e.target.closest('.fs');
+      if (fs) { if (!busy) setMine(fs.dataset.g, fs.textContent); return; }
+      const psz = e.target.closest('button.psz');
+      if (psz) {
+        const li = psz.closest('li');
+        if (chosen[li.dataset.h] === 'added') return; // what is in the cart stays as it is
+        const s = li.querySelector('.sizes');
+        s.hidden = !s.hidden;
+        li.dataset.change = s.hidden ? '' : '1';
         return;
       }
       const add = e.target.closest('[data-add]');
       if (add && !add.classList.contains('done')) {
         const id = add.dataset.add;
         if (cards[id].variants.length === 1) addPiece(id, cards[id].variants[0].id);
+        else if (chosen[id]) addPiece(id, chosen[id]);
         else { const s = rowOf(id).querySelector('.sizes'); s.hidden = !s.hidden; }
         return;
       }
@@ -1019,8 +1241,14 @@
         if (busy) return;
         const li = sz.closest('li');
         const id = li.dataset.h;
+        if (chosen[id] === 'added') return;
         li.querySelectorAll('.sz').forEach(b => b.classList.toggle('on', b === sz));
         chosen[id] = Number(sz.dataset.v);
+        picks[id] = chosen[id];
+        auto.delete(id);
+        learn(id, chosen[id]);
+        // Opened from the size on the row: this changes the size, it doesn't add the piece.
+        if (li.dataset.change) { draw(); upgradePhotos(); return; }
         // While the whole look is waiting for sizes, the last one picked adds it all.
         if (!waiting) addPiece(id, chosen[id]);
         else if (missing().length) { drawAll(); showMissing(); } else addLook();
