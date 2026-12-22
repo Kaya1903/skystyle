@@ -346,7 +346,7 @@ function slotCandidates(items, { category, bandKey, needsRain, needsWind, allowA
       // A shoe one step lighter or warmer than ideal is fine over the coming weeks,
       // and a piece an earlier look on this page already showed steps back.
       if (rotate && category === 'ayak' && Math.abs((i.warmth || 3) - desired) === 1) score += 0.6;
-      if (rotate) score -= restCost(i, seed, pool.length) + (shown && shown.has(i.id) ? 1.2 : 0);
+      if (rotate) score -= restCost(i, seed, pool.length) + (shown && shown.has(i.id) ? (category === 'ayak' ? 2.6 : 1.2) : 0);
       return { item: i, score };
     })
     .sort((a, b) => b.score - a.score || idHash(a.item.id) - idHash(b.item.id))
