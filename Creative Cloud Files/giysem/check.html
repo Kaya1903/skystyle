@@ -95,7 +95,7 @@ const asJs = p => ({ ...p, type: p.product_type, description: p.body_html, avail
 function partsOf(src) {
   const a = src.indexOf('  const SKIP ='), b = src.indexOf('  // What the block shows for a product');
   if (a < 0 || b < 0) throw new Error('label rules not found in widget.js');
-  return new Function(`const strip = html => String(html || '').replace(/<[^>]*>/g, ' ');\nconst ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];\n${src.slice(a, b)}\nreturn { label, pickLooks, startLooks: typeof startLooks === 'function' ? startLooks : null, sizeInfo: typeof sizeInfo === 'function' ? sizeInfo : null, inMySize: typeof inMySize === 'function' ? inMySize : null, knitSpot: typeof knitSpot === 'function' ? knitSpot : null, trimLook };`)();
+  return new Function(`const strip = html => String(html || '').replace(/<[^>]*>/g, ' ');\nconst ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];\n${src.slice(a, b)}\nreturn { label, pickLooks, startLooks: typeof startLooks === 'function' ? startLooks : null, tasteOf: typeof tasteOf === 'function' ? tasteOf : null, tasteNote: typeof tasteNote === 'function' ? tasteNote : null, IS: typeof IS === 'object' ? IS : null, sizeInfo: typeof sizeInfo === 'function' ? sizeInfo : null, inMySize: typeof inMySize === 'function' ? inMySize : null, knitSpot: typeof knitSpot === 'function' ? knitSpot : null, trimLook };`)();
 }
 const WORDS = [
   ['Leinen-Hemd Weiss', '', 'top', 'shirt'], ['Polo-Shirt Navy', '', 'top'], ['Over-shirt Green', '', 'top', 'shirt'], ['T-shirt Navy', '', 'top', 'tee'],
@@ -106,6 +106,10 @@ const WORDS = [
   ['Shoulder Bag Black', 'bags', 'accessory', 'bag'], ['Wollen Sjaal Rood', 'Sjaals', 'accessory', 'scarf'], ['Merino Wool Hat Red', 'hats', 'accessory', 'beanie'],
   ['Knit Beanie Black', 'Hats', 'accessory', 'beanie'], ['Knit Beanie', '', 'accessory', 'beanie'], ['Knit Scarf Blue', 'Scarves', 'accessory', 'scarf'], ['Boot Bag Brown', 'Bags', 'accessory', 'bag'], ['Trousers with Belt', 'Trousers', 'bottom', 'trousers'], ['Sweater Dress', 'Dresses', 'bottom', 'dress'], ['Knit Sweater with Scarf', 'Knitwear', 'top', 'sweater'],
   ['Leather Boots', 'Shoes & Bags', 'shoes', 'boot'], ['Knit Sweater Scarf Neck', 'Knitwear', 'top', 'sweater'], ['Wool Coat Scarf Collar Black', 'Coats', 'outer', 'coat'],
+  // The title is only a name: the shop's product type, often in the plural, says what it is.
+  ['Eldridge Cropped Quarter Zip', 'Womens Apparel : Sweatshirts : Pullovers', 'top'], ['Ezra Bordeaux', 'Coats', 'outer', 'coat'], ['Lola Black', 'Dresses', 'bottom', 'dress'], ['Nora Navy', 'Skirts', 'bottom', 'skirt'], ['Mia Navy', 'Blazers', 'outer', 'blazerw'],
+  ['Kim Grey', 'Hoodies', 'top', 'hoodie'], ['Pim Beige', 'Cardigans', 'mid', 'cardigan'], ['Sam Black', 'Jackets', 'outer', 'jacket'], ['Tess White', 'Tees', 'top', 'tee'], ['Double Weave Wool Overcoat', 'Outerwear : Coats', 'outer', 'coat'], ['Denim Pant', 'Denim : Denim Bottoms', 'bottom', 'jeans'], ['Palmetto Pant Black', '', 'bottom', 'trousers'],
+  ['Zoe Black', 'Dresses & Skirts', null], ['Talley Short', 'Swim : Swim Shorts', null], ['Bo Red', 'Kids Dresses', null],
   ['Gift Card', 'gift cards', null], ['Socks Classic Black', 'socks', null], ['Kids Sneakers White', 'kids sneakers', null], ['Gold Necklace', 'necklaces', null], ['Card Congrats', 'cards', null], ['Reading Glasses', 'reading glasses', null], ['Bikini Top Red', 'swimwear', null], ['Extra strap green', 'bag straps', null], ['Leather Gloves', 'gloves', null],
 ];
 // What the size texts of real shops mean: [all sizes of a piece, system, what each one fits].
@@ -132,7 +136,7 @@ const stale = await (async () => {
 })();
 function rules(src, { quick = false } = {}) {
   const res = [];
-  const { label, pickLooks, startLooks, sizeInfo, knitSpot, trimLook } = partsOf(src);
+  const { label, pickLooks, startLooks, sizeInfo, knitSpot, trimLook, tasteOf, tasteNote, IS } = partsOf(src);
   const labelled = p => { const l = label(p, 'women'); if (l) l.price = Number(p.variants[0].price); return l; };
   let bad = [];
   for (const [title, type, slot, kind] of WORDS) {
@@ -199,16 +203,57 @@ function rules(src, { quick = false } = {}) {
 
   const cat = makeShop({ copies: 4 }).map(labelled).filter(Boolean);
   // A piece in season must be answered with the shop's real weather.
+  bad = [];
   { const s = cat.find(i => i.kind === 'trousers'); const r = pickLooks(engine, cat, s, WEATHER['yağmur, 3°'], null, '2026-12-22'); if (!r.inSeason) bad.push('mevsimlik ürün gerçek havayla kurulmadı'); }
   const find = id => cat.find(i => i.id === id);
   const HOT_NO = new Set(['coat', 'wrapcoat', 'parka', 'puffer', 'pufferw', 'boot', 'chelsea', 'beanie', 'scarf']);
-  for (const [name, asked] of Object.entries(WEATHER)) {
+  // ---- the shopper's taste: what they looked at steers the first look
+  const viewed = (test, n = 5, extra = {}) => (tasteNote ? cat.filter(test).slice(0, n).map(i => ({ ...tasteNote(i, cat), f: 'w', w: 1, t: Date.now() - 3600e3, ...extra })) : []);
+  const likes = (test, n, extra) => tasteOf && tasteOf(viewed(test, n, extra), 'w', null);
+  const costly = (lo, hi) => { const r = {}; for (const i of cat) (r[i.slot] = r[i.slot] || []).push(i.price); Object.values(r).forEach(x => x.sort((a, b) => a - b)); return i => { const a = r[i.slot], q = a.indexOf(i.price) / (a.length - 1); return q >= lo && q <= hi; }; };
+  const EASY = /T-shirt|Tank|Sneakers|Jeans|Shorts/, TASTES = { bordo: likes(i => i.color === 'Burgundy'), 'ucuz': likes(costly(0, 0.25), 8), 'pahalı': likes(costly(0.75, 1), 8), 'spor': likes(i => EASY.test(i.name), 6), 'şık': likes(i => /Blouse|Trousers|Loafers|Shirt [A-Z]/.test(i.name) && !/T-shirt/.test(i.name), 6) };
+  bad = [];
+  if (!tasteOf) bad.push('zevk öğrenme yok');
+  else {
+    for (const [k, t] of Object.entries(TASTES)) if (!t) bad.push('zevk anlaşılmadı: ' + k);
+    if (likes(i => i.color === 'Burgundy', 2)) bad.push('iki ürüne bakınca zevk uydurdu');
+    if (likes(i => i.color === 'Burgundy', 5, { f: 'm' })) bad.push('erkek ürünleri kadın zevkine karıştı');
+    if (likes(i => i.color === 'Burgundy', 5, { t: Date.now() - 90 * 864e5 })) bad.push('üç ay önceki bakışlar sayıldı');
+    { const all = viewed(i => i.color === 'Burgundy', 3); if (tasteOf(all, 'w', all[0].h)) bad.push('sayfadaki ürün kendi zevkini belirledi'); }
+    for (const junk of [null, {}, 'x', [null, 3, {}], [{ h: 'a', f: 'w', w: 'NaN', t: 'x' }, { h: 'b' }, { h: 'c', f: 'w', w: 1e9, t: Date.now(), c: 7, q: 'z' }]]) { try { if (tasteOf(junk, 'w', null)) bad.push('bozuk kayıttan zevk çıktı'); } catch (x) { bad.push('bozuk kayıt hata verdi: ' + x.message); } }
+    const one = cat.filter((_, i) => i % (quick ? 7 : 3) === 1), W = WEATHER['bulut, 12°'];
+    const first = t => one.map(self => { const its = startLooks(engine, [self].concat(cat.filter(i => i !== self)), self, W, null, '2026-12-22', t).looks[0].map(find); return { self, its, rest: its.filter(i => i !== self) }; });
+    const plain = first(null), share = (L, f) => L.filter(f).length / L.length, bill = L => L.reduce((a, x) => a + x.rest.reduce((b, i) => b + i.price, 0), 0) / L.length;
+    const red = x => x.its.some(i => i.slot !== 'accessory' && i.color === 'Burgundy'), easy = x => x.rest.filter(i => EASY.test(i.name)).length > 0, smart = x => IS.smart(x.its);
+    const R = Object.fromEntries(Object.entries(TASTES).map(([k, t]) => [k, first(t)]));
+    if (share(R.bordo, red) < 0.8) bad.push(`bordo seven müşteride bordo: ${share(R.bordo, red).toFixed(2)} (zevksiz ${share(plain, red).toFixed(2)})`);
+    if (R.bordo.some(x => x.rest.filter(i => i.slot !== 'accessory' && i.color === 'Burgundy').length > 2)) bad.push('baştan aşağı bordo');
+    for (const [k, L] of Object.entries(R)) { const n = new Set(L.flatMap(x => x.rest.map(i => i.id))).size, m = new Set(plain.flatMap(x => x.rest.map(i => i.id))).size; (window.__variety = window.__variety || {})[k] = [m, n]; if (n < m * 0.35) bad.push(`${k}: hep aynı parçalar (${n} parça, zevksiz ${m})`); }
+    if (bill(R.ucuz) > bill(plain) * 0.85) bad.push(`ucuza bakan: ${bill(R.ucuz).toFixed(0)} (zevksiz ${bill(plain).toFixed(0)})`);
+    if (bill(R['pahalı']) < bill(plain) * 1.1) bad.push(`pahalıya bakan: ${bill(R['pahalı']).toFixed(0)} (zevksiz ${bill(plain).toFixed(0)})`);
+    if (share(R['şık'], smart) < share(plain, smart) + 0.15) bad.push(`şık seven: ${share(R['şık'], smart).toFixed(2)} (zevksiz ${share(plain, smart).toFixed(2)})`);
+    if (share(R.spor, easy) < share(plain, easy) + 0.1 && share(R.spor, easy) < 0.95) bad.push(`spor seven: ${share(R.spor, easy).toFixed(2)} (zevksiz ${share(plain, easy).toFixed(2)})`);
+    res.taste = { bordo: [share(plain, red), share(R.bordo, red)], bill: [bill(plain), bill(R.ucuz), bill(R['pahalı'])], smart: [share(plain, smart), share(R['şık'], smart)], easy: [share(plain, easy), share(R.spor, easy)] };
+    window.__taste = res.taste;
+    // One windproof coat in the shop: a known taste may not turn it into the only coat there is.
+    { const one1 = cat.filter(i => i.slot === 'outer' && /Trench/.test(i.name))[0], windy = cat.map(i => (i === one1 ? { ...i, windproof: true } : i)), Wd = { ...W, wind: 24 };
+      const coats = t => new Set(one.filter(x => x.slot !== 'outer').map(self => startLooks(engine, [self].concat(windy.filter(i => i.id !== self.id)), self, Wd, null, '2026-12-22', t).looks[0].find(id => find(id).slot === 'outer'))).size;
+      const a = coats(null), b = coats(TASTES.bordo); window.__coats = [a, b];
+      if (b < Math.min(3, a)) bad.push(`rüzgarda hep aynı mont: ${b} farklı, zevksiz ${a}`); }
+    // Speed: knowing a taste may not make the first look slower.
+    { const big = makeShop({ copies: 37 }).map(labelled).filter(Boolean), t = { colors: ['Burgundy'], manner: 1, price: -1 }, run = x => { const T = []; for (let k = 0; k < (quick ? 6 : 24); k++) { const s = big[(k * 53) % big.length], all = [s].concat(big.filter(i => i !== s)), a = performance.now(); startLooks(engine, all, s, WEATHER['yağmur, 3°'], null, '2026-12-22', x); T.push(performance.now() - a); } T.sort((a, b) => a - b); return T[T.length >> 2]; };
+      const a = run(null), b = run(t); window.__speed = [a, b]; if (b > Math.max(60, a * 2)) bad.push(`zevkle ilk kombin ${Math.round(b)} ms, zevksiz ${Math.round(a)} ms`); }
+  }
+  res.push(['Zevk: ilk kombin bakılan renge, tarza ve fiyata yaklaşır', bad]);
+
+  const tasteNames = Object.keys(TASTES);
+  for (const [name, asked, liked] of Object.entries(WEATHER).flatMap(([n, w]) => (tasteOf ? [[n, w, null], [n + ', zevkli', w, true]] : [[n, w, null]]))) {
     bad = [];
     let looks = 0, knits = 0, named = 0;
-    const pages = cat.filter((_, i) => i % (quick ? 9 : 4) === 1);
+    const pages = cat.filter((_, i) => i % (quick ? 9 : liked ? 6 : 4) === 1);
     for (const self of pages) {
       const all = [self].concat(cat.filter(i => i !== self));
-      const r = pickLooks(engine, all, self, asked, null, '2026-12-22');
+      const r = pickLooks(engine, all, self, asked, null, '2026-12-22', liked && TASTES[tasteNames[pages.indexOf(self) % tasteNames.length]]);
       const L = r.looks, weather = r.weather;
       const at = `${self.name}: `;
       if (L.length < 3) bad.push(at + `yalnızca ${L.length} kombin`);
@@ -484,6 +529,48 @@ add('Hız: ilk kombin, büyük stokun geri kalanını beklemez', { big: true, wa
 add('Hız: hava servisi çok yavaşsa bölüm yine çıkar', { slowWeather: 9000, watch: S => { S.took = performance.now() - S.t0; } }, async S => { const e = await full(S); if (S.took > 3500) e.push(`${Math.round(S.took)} ms bekletti`); return e; });
 add('Hız: takılan bir liste ilk kombini bekletmez', { big: true, slowPages: [2, 3], watch: S => { S.took = performance.now() - S.t0; } }, async S => { const e = await full(S); if (S.took > 1500) e.push(`${Math.round(S.took)} ms bekletti`); return e; });
 add('Hız: gelen listede ayakkabı yoksa eksik kombin göstermez', { slowPages: [2, 3], shoesLast: true, watch: S => { S.at = [...S.r.querySelectorAll('li')].map(li => li.dataset.h); } }, async S => { const e = await full(S); if (!S.at.some(h => /boots|loafers|sneakers|flats/.test(h))) e.push('ilk kombinde ayakkabı yok: ' + S.at); return e; });
+// ---- the shopper's taste (kept only when the shop's cookie choice allows it)
+const TASTE_KEY = `skystyle:taste:${location.host}`;
+const consent = (yes, late) => W => { W.__yes = yes; const api = { preferencesProcessingAllowed: () => W.__yes }; W.Shopify = late ? { loadFeatures: (list, cb) => { W.Shopify.customerPrivacy = api; W.setTimeout(() => cb(), 30); } } : { customerPrivacy: api }; };
+const visits = async (S0, re, n, cfg = {}) => { // looks at n products, one page after the other, like a shopper
+  let mem = {};
+  for (const p of makeShop({ copies: 8 }).filter(p => re.test(p.title)).slice(0, n)) { const S = await openShop({ products: makeShop({ copies: 8 }), self: p.handle, mem, before: consent(true), ...cfg }, S0.src); await wait(120); mem = { ...S.mem }; S0.errors.push(...S.errors, ...S.outside); S0.said = (S0.said || []).concat(S.events); S.f.remove(); }
+  return mem;
+};
+add('Zevk: bordo parçalara bakan müşteri', {}, async S0 => {
+  const mem = await visits(S0, /Burgundy/, 4), e = [];
+  if (!mem[TASTE_KEY]) return ['bakılanlar hatırlanmadı'];
+  const S = await openShop({ products: makeShop({ copies: 8 }), mem, before: consent(true) }, S0.src);
+  const red = [...S.r.querySelectorAll('li')].filter(li => /burgundy/.test(li.dataset.h));
+  if (!red.length) e.push('ilk kombinde bordo yok');
+  if (!/colours you looked at/.test(S.r.querySelector('.role').textContent)) e.push('sebep yazmıyor: ' + S.r.querySelector('.role').textContent);
+  if (/burgundy|taste|colou?r/i.test(JSON.stringify(S0.said.concat(S.events).map(x => Object.keys(x))))) e.push('zevk dışarı gönderildi');
+  for (let k = 1; k < 4; k++) { await nextLook(S); if (/you looked at/.test(S.r.querySelector('.role').textContent)) e.push('sebep başka kombinde de yazıyor'); }
+  await addAll(S);
+  const got = JSON.parse(S.mem[TASTE_KEY]).s;
+  if (!got.some(x => x.w > 1)) e.push('sepete eklenen daha önemli sayılmadı');
+  if (got.length !== new Set(got.map(x => x.h)).size) e.push('aynı ürün iki kez kayıtlı');
+  S.f.remove();
+  return e.concat(S.errors, wantAll(S));
+});
+add('Zevk: izin yoksa hiçbir şey kaydetmez', { before: consent(false) }, async S => { const e = await full(S); if (S.mem[TASTE_KEY]) e.push('izinsiz kayıt'); return e; });
+add('Zevk: izin bilinmiyorsa hiçbir şey kaydetmez', {}, async S => { const e = await full(S); if (S.mem[TASTE_KEY]) e.push('izinsiz kayıt'); return e; });
+add('Zevk: izin sonradan geri alınınca siler', {}, async S0 => {
+  const mem = await visits(S0, /Burgundy/, 4), e = [];
+  const S = await openShop({ mem, before: consent(true, true) }, S0.src);
+  await wait(200);
+  if (!S.mem[TASTE_KEY]) e.push('izin varken kayıt yok');
+  S.W.__yes = false; S.D.dispatchEvent(new S.W.CustomEvent('visitorConsentCollected')); await wait(50);
+  if (S.mem[TASTE_KEY]) e.push('silinmedi');
+  await addAll(S); if (S.mem[TASTE_KEY]) e.push('geri alındıktan sonra yine kaydetti');
+  S.f.remove();
+  const T = await openShop({ mem, before: consent(false) }, S0.src);
+  if (T.mem[TASTE_KEY] || /you looked at/.test(T.r.querySelector('.role').textContent)) e.push('izinsiz eski kayıt kullanıldı');
+  T.f.remove();
+  return e.concat(S.errors, T.errors);
+});
+add('Zevk: bozuk kayıt sayfayı bozmaz', { before: consent(true), mem: { [TASTE_KEY]: '{"s":[null,5,{"h":1},{"h":"x","f":"w","w":"9","t":"a"}]}' } }, full);
+add('Zevk: mağaza kapatabilir', { before: consent(true), cfg: { taste: 'off' } }, async S => { const e = await full(S); if (S.mem[TASTE_KEY]) e.push('kapalıyken kaydetti'); return e; });
 const OLD_COPY = async (S0, age, change) => { const k = `skystyle:catalog3:${location.host}`, c = JSON.parse(S0.mem[k]); c.t = Date.now() - age; return { [k]: JSON.stringify(c) }; };
 for (const [name, touch] of [['tükenen parça çıkar', (p) => p.variants.forEach(v => { v.available = false; })], ['fiyat düzelir', (p) => p.variants.forEach(v => { v.price = '777.00'; })]]) {
   add('Hız: bir saatlik kopya, ' + name, {}, async S0 => {
@@ -723,6 +810,13 @@ const PLANTS = [
   ['yavaş havayı bekleme', "new Error('weather is late')), 2000)", "new Error('weather is late')), 60000)", 'hava servisi'],
   ['takılan listeyi bekleme', "return { first: soon,", "await whole; return { first: soon,", 'takılan'],
   ['eksik kombini gösterme', "has('shoes') && ", "", 'gelen listede'],
+  ['çoğul ürün türünü tanımama', "const one = type.replace(", "const one = '' && type.replace(", 'rules'],
+  ['zevki izinsiz kaydetme', "if (!ok || !notedNow.length) return;", "if (!notedNow.length) return;", 'Zevk: izin'],
+  ['geri alınan izinden sonra silmeme', "if (ok === false) forget();", "", 'geri alınınca'],
+  ['zevki kullanmama', "if (taste && ask(", "if (false && ask(", 'rules'],
+  ['iki üründen zevk uydurma', "if (list.length < 3) return null;", "", 'rules'],
+  ['zevk havayı unutur', "let pool = inWeather(all.filter(i => i.slot === slot), slot, w);\n      // Pieces against", "let pool = all.filter(i => i.slot === slot && i.warmth <= 2);\n      // Pieces against", 'rules'],
+  ['kadın ve erkek zevkini karıştırma', "x.h !== selfId && x.f === who", "x.h !== selfId", 'rules'],
   ['ilk kombin bütün stoku bekler', "return { first: read(products), rest: finish().catch(() => null) };", "return { first: await finish(), rest: null };", 'geri kalanını'],
 ];
 

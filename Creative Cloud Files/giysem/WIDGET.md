@@ -33,6 +33,7 @@ Set them as `data-` attributes on the tag, or before the tag as
 | `lang` | Text language (en, nl, de, fr, es, it, pl, tr). Default: the page's language. |
 | `mount` | A CSS selector to place the block somewhere else. |
 | `exclude` | Product handles to keep out of looks, comma separated (gift cards, samples). |
+| `taste` | `off` to never learn from what a shopper looks at. |
 | `occasion` | Bias the looks toward an occasion (for example `work`). |
 | `shop` | The shop's SkyStyle id. Turns on the stylist's note and "See it on a model" (paid plans, counted against the monthly quota). |
 
@@ -45,6 +46,11 @@ To place the block by hand inside a theme section, add an empty
 * Each piece with its photo, brand, price and an Add button (sizes open inline).
 * Each look has its own character: everyday, dressed up, with colour, easy on the budget. A look only
   gets the name when its pieces live up to it (the budget one is at least 15% cheaper than the looks before it).
+* It learns what a shopper likes: after three products it knows the colours, the style (dressed up or
+  easy) and the price level they look at, and makes the first look from the pieces closest to that. What goes
+  into the cart counts more. It stays in the shopper's own browser for up to 60 days, is never sent anywhere, and
+  is only kept while the shop's own cookie choice (Shopify's Customer Privacy API) allows preferences.
+  Take that away and it is deleted. No answer, nothing is kept.
 * A short reason when the shop's own product data backs it ("The shoes are water-resistant, ready
   for rainy days", "€ 60 less than the first look"). No data, no reason.
 * Quick: everything is asked for while the page loads, behind the shop's own files. The first look
