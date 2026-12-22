@@ -552,10 +552,14 @@ async function addAll(S) {
   S.r.querySelector('.all').click();
   await settle(S);
   for (let g = 0; g < 8 && S.r.querySelector('li.need'); g++) { S.r.querySelector('li.need .sz').click(); await settle(S); }
+  // Their size is sold out for the page's own product: the second press is a yes to the other one.
+  if (/sold out in/.test(S.r.querySelector('.msg').textContent)) { S.r.querySelector('.all').click(); await settle(S); }
 }
 const wantAll = S => {
   const e = truth(S, 'kombin eklendi');
-  const own = S.self.variants[0].id;
+  // The page opens on the first size; a shopper with a saved size gets that one instead.
+  const saved = (JSON.parse(S.mem[SIZE_KEY] || '{}'))['w:top:abc'], first = S.self.variants[0];
+  const own = (S.self.variants.find(v => v.option2 === saved && v.option1 === first.option1 && v.available) || first).id;
   if (!S.cart.has(own)) e.push('sayfanın ürünü sepete girmedi');
   for (const li of S.r.querySelectorAll('li')) if (!li.querySelector('.add').classList.contains('done')) e.push('parça eklenmedi: ' + li.dataset.h);
   const known = new Set([S.self.handle, ...[...S.r.querySelectorAll('li')].map(li => li.dataset.h), ...(S.sc.inCart ? S.products.filter(p => p.variants.some(v => S.before.has(v.id))).map(p => p.handle) : [])]);
@@ -779,6 +783,31 @@ for (const lang of ['en', 'nl', 'de', 'fr', 'es', 'it', 'pl', 'tr']) add(`Beden:
   if (b.offsetHeight < 44) e.push('seçince küçülüyor');
   return e;
 });
+// The product on the page opens on its first size (XS). A shopper who said M gets M, unless
+// they picked something else on the page themselves.
+const ownIn = S => S.self.variants.filter(v => S.cart.has(v.id)).map(v => `${v.option1}/${v.option2}`).join(',');
+const ownSize = (name, want, act, sc = {}) => add('Beden: sayfadaki ürün, ' + name, { mem: { ...MINE }, ...sc }, async S => {
+  const e = [], idEl = S.D.querySelector('#info form [name=id]'), of = t => S.self.variants.find(v => v.option2 === t);
+  if (!of('M') || S.self.variants[0].option2 === 'M') return ['test boş'];
+  const tap = t => { const l = S.D.createElement('label'); l.textContent = t; S.D.getElementById('info').prepend(l); l.click(); idEl.value = of(t).id; };
+  if (act) await act(S, { idEl, of, tap, e });
+  S.r.querySelector('.all').click(); await settle(S);
+  const w = want(S);
+  if (ownIn(S) !== w) e.push(`sepete ${ownIn(S) || 'hiç'} girdi, beklenen ${w}`);
+  return e;
+});
+const c1 = S => S.self.variants[0].option1;
+ownSize('kayıtlı bedende gider', S => c1(S) + '/M');
+ownSize('sayfada seçilen beden geçerli', S => c1(S) + '/L', (S, h) => h.tap('L'));
+ownSize('zaten seçili bedene dokunan onu alır', S => c1(S) + '/' + S.self.variants[0].option2, (S, h) => h.tap(S.self.variants[0].option2));
+ownSize('dokunmadan değişen beden de geçerli', S => c1(S) + '/L', (S, h) => { h.idEl.value = h.of('L').id; });
+ownSize('seçilen renk korunur', () => 'Teal/M', (S, h) => { h.idEl.value = S.self.variants.find(v => v.option1 === 'Teal').id; }, { edit: (P, s) => { let id = 990000; s.variants.push(...s.variants.map(v => ({ ...v, id: id++, option1: 'Teal', title: `Teal / ${v.option2}` }))); } });
+ownSize('kayıtlı beden tükendiyse sorar', S => c1(S) + '/' + S.self.variants[0].option2, async (S, { e }) => {
+  S.r.querySelector('.all').click(); await settle(S);
+  if (S.cart.size) e.push('sormadan ekledi');
+  const m = S.r.querySelector('.msg').textContent;
+  if (!/M/.test(m) || !m.includes(S.self.variants[0].option2)) e.push('ne olduğunu söylemiyor: ' + m);
+}, { edit: (P, s) => { s.variants.find(v => v.option2 === 'M').available = false; } });
 add('Beden: kadın sayfasında erkek numaraları yok', { products: makeShop({ copies: 4, men: true }), cfg: { fit: undefined }, edit: P => P.forEach(p => { if (p.tags.includes('men')) p.variants.forEach(v => { if (/^\d+$/.test(v.option2)) v.option2 = String(Number(v.option2) + 10); }); }) }, async S => {
   const nums = [...S.r.querySelectorAll('.fitbox [data-g$=":eu"]')].map(b => Number(b.textContent)), men = S.products.filter(p => p.tags.includes('men')).flatMap(p => p.variants.map(v => Number(v.option2))).filter(Boolean), top = Math.max(...S.products.filter(p => p.tags.includes('women')).flatMap(p => p.variants.map(v => Number(v.option2))).filter(Boolean));
   if (!nums.length || Math.max(...men) <= top) return ['test boş'];
@@ -919,7 +948,7 @@ const PLANTS = [
   ['toplam fiyat yanlış', "const total = [self.id, ...ids]", "const total = [...ids]", 'sade sayfa'],
   ['büyük mağazada ürün kayboluyor', "const out = [self];", "const out = [];", 'ürün en sonda'],
   ['ürün adı temizlenmiyor', 'href="${esc(c.url)}">${esc(c.name)}</a>', 'href="${esc(c.url)}">${c.name}</a>', 'adında kod'],
-  ['başka ürün sepete giriyor', "].find(sells)", "].find(Boolean)", 'numarasını'],
+  ['başka ürün sepete giriyor', "const v = pageVariant(), id = v && v.id;", "const o = buyForm(current) && buyForm(current).querySelector('[name=id]'), v = pageVariant(), id = o ? Number(o.value) : v && v.id;", 'numarasını'],
   ['uzun adresli ürün bozuyor', "i.id.length > 80 ? `~${k}` : i.id", "i.id", 'uzun'],
   ['tükenen ürün gösteriliyor', "if (!(p.variants || []).some(v => v.available)) continue;", "", 'Yarısı'],
   ['yalnız ilk 750 ürün', "const MAX_PAGES = 12;", "const MAX_PAGES = 3;", 'en son sayfada'],
@@ -949,6 +978,9 @@ const PLANTS = [
   ['kadın ve erkek zevkini karıştırma', "x.h !== selfId && x.f === who", "x.h !== selfId", 'rules'],
   ['blazer kışın mont sayılıyor', "const isLight = i => i.slot === 'outer' &&", "const isLight = i => false &&", 'rules'],
   ['eski motor fark edilmiyor', "m.BUILD === ENGINE_BUILD", "true", 'eski dosya'],
+  ['sayfadaki ürün yanlış bedende', "const want = ownFits && mine[sizeKey(ownFits, self, who)];", "const want = null;", 'kayıtlı bedende'],
+  ['sayfada seçilen bedeni ezme', "sizeTouched || sizeOf(v) !== startSize", "false", 'sayfada seçilen'],
+  ['tükenen bedeni sormadan ekleme', "if (out && !ownAdded &&", "if (false &&", 'tükendiyse sorar'],
   ['erkek numaraları kadın sayfasında', "['women', 'men'].includes(self.fit) && ['women', 'men'].includes(i.fit) && i.fit !== self.fit) continue;", "false) continue;", 'erkek numaraları yok'],
   ['beden düğmesi açıklamasız', "<small>${esc(T.setWhy)}</small>", "", 'ne işe'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
