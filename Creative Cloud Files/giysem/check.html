@@ -277,6 +277,39 @@ function rules(src, { quick = false } = {}) {
   }
   res.push(['Soğukta kabanın altında yalnız ince üst olmaz', bad]);
 
+  // The same in a small shop, where a few knits and coats have to do for all four looks:
+  // no look goes out without a coat, and a thin top on the page always gets its knit.
+  bad = [];
+  {
+    const SLOT = { ust: 'top', ustune: 'mid', dis: 'outer', alt: 'bottom', ayak: 'shoes', yanina: 'accessory' };
+    const first = (L, slot, n) => { let k = 0; return L.filter(i => i.slot !== slot || k++ < n); };
+    const n = {};
+    for (const [who, fit] of [['womens', 'women'], ['mens', 'men']]) {
+      const all = STORES[who].items.map(i => ({ id: i.id, name: i.name, slot: SLOT[i.category], kind: i.art, color: colorName(i.color, 'en'), color2: i.color2 ? colorName(i.color2, 'en') : undefined, warmth: i.warmth, formality: i.formality, fit, rainproof: i.rainOk, windproof: i.windproof, pattern: i.patternType, silhouette: i.silhouette, price: 50 }));
+      const warm = all.filter(i => i.slot !== 'outer' || i.warmth >= 4);
+      // A shop for women and men: the other half's coats and knits may not count as stock left.
+      const [w2, f2] = who === 'womens' ? ['mens', 'men'] : ['womens', 'women'];
+      const others = STORES[w2].items.map(i => ({ id: i.id, name: i.name, slot: SLOT[i.category], kind: i.art, color: colorName(i.color, 'en'), warmth: i.warmth, formality: i.formality, fit: f2, rainproof: i.rainOk, windproof: i.windproof, pattern: i.patternType, silhouette: i.silhouette, price: 50 }));
+      for (const [shop, stock] of [['iki hırka', first(all, 'mid', 2)], ['bir hırka, iki kaban', first(first(warm, 'mid', 1), 'outer', 2)], ['kadın erkek karışık', first(all, 'mid', 2).concat(others)]]) {
+        const c = n[shop] = n[shop] || { pages: 0, looks: 0, noCoat: 0, noKnit: 0 };
+        for (const self of stock.filter((i, k) => !['mid', 'outer'].includes(i.slot) && i.fit === fit && i.warmth <= 2 && (!quick || k % 3 === 1))) for (const feelsLike of [-4, 1, 5]) {
+          const L = pickLooks(engine, [self].concat(stock.filter(i => i !== self)), self, { feelsLike, wind: 12, rain: 36, sky: 'rain' }, null, '2026-12-22');
+          if (!L.inSeason) continue;
+          c.pages++;
+          for (const o of L.looks) {
+            const its = o.map(id => stock.find(i => i.id === id)), at = `${shop}, ${feelsLike}°, ${self.name}: ` + its.filter(i => i !== self).map(i => i.name).join(' + ');
+            c.looks++;
+            if (!its.some(i => i.slot === 'outer')) { if (c.noCoat++ < 2) bad.push('mont yok: ' + at); }
+            if (self.slot === 'top' && self.warmth <= 1 && !its.some(i => i.slot === 'mid' || i.kind === 'dress')) { if (c.noKnit++ < 2) bad.push('hırka yok: ' + at); }
+          }
+        }
+      }
+    }
+    window.__small = n;
+    for (const [shop, c] of Object.entries(n)) { if (c.noCoat || c.noKnit) bad.push(`${shop}: ${c.looks} kombinde montsuz ${c.noCoat}, hırkasız ${c.noKnit}`); if (c.looks < c.pages * 2.5) bad.push(`${shop}: ${c.pages} sayfada yalnız ${c.looks} kombin`); }
+  }
+  res.push(['Küçük mağazada da soğukta mont ve hırka eksik kalmaz', bad]);
+
   const tasteNames = Object.keys(TASTES);
   for (const [name, asked, liked] of Object.entries(WEATHER).flatMap(([n, w]) => (tasteOf ? [[n, w, null], [n + ', zevkli', w, true]] : [[n, w, null]]))) {
     bad = [];
@@ -853,6 +886,7 @@ const PLANTS = [
   ['iki üründen zevk uydurma', "if (list.length < 3) return null;", "", 'rules'],
   ['zevk havayı unutur', "let pool = inWeather(all.filter(i => i.slot === slot), slot, w);\n      // Pieces against", "let pool = all.filter(i => i.slot === slot && i.warmth <= 2);\n      // Pieces against", 'rules'],
   ['kadın ve erkek zevkini karıştırma', "x.h !== selfId && x.f === who", "x.h !== selfId", 'rules'],
+  ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
   ['soğukta ince üstün hırkasını atma', "const bareTop = (items, w) => w.feelsLike <= 8", "const bareTop = (items, w) => false", 'rules'],
   ['ilk kombin bütün stoku bekler', "return { first: read(products), rest: finish().catch(() => null) };", "return { first: await finish(), rest: null };", 'geri kalanını'],
 ];

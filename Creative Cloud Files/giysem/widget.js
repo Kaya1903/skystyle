@@ -469,6 +469,10 @@
   // The first look is made at once; each call of more() makes one more, so the page
   // can show the first while the others are still being thought of.
   function startLooks(engine, all, self, weather, occasion, date, taste) {
+    // In a shop for women and men, only this shopper's half (and what is for everyone)
+    // counts as stock: the engine drops the rest, and a look would miss its coat.
+    const forThem = i => i.id === self.id || !['women', 'men'].includes(self.fit) || !['women', 'men'].includes(i.fit) || i.fit === self.fit;
+    all = all.filter(forThem);
     const temps = [0, 6, 13, 20, 26].sort((a, b) => Math.abs(a - weather.feelsLike) - Math.abs(b - weather.feelsLike));
     const tries = [weather].concat(temps.map(t => ({ feelsLike: t, wind: 10, rain: 20, sky: 'cloudy' })));
     for (const w of tries) {
@@ -517,7 +521,7 @@
       return {
         looks, weather: w, inSeason: w === weather,
         // Pieces that came in later (the rest of a big shop) join from here on.
-        join(items) { for (const i of items) if (!byId.has(i.id) && !out(i)) { byId.set(i.id, i); stock.push(i); } },
+        join(items) { for (const i of items) if (!byId.has(i.id) && forThem(i) && !out(i)) { byId.set(i.id, i); stock.push(i); } },
         more() {
           if (looks.length >= 4) return false;
           const role = roles.shift();
