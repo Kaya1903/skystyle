@@ -763,6 +763,27 @@ add('Beden: satırdaki beden değiştirilebilir', { mem: MINE }, async S => {
   if (!v || v.option2 !== t) e.push(`sepete ${v && v.option2} girdi, seçilen ${t}`);
   return e.concat(wantAll(S));
 });
+// The first person to try it on a phone saw "Shop in my sizes" and didn't know what it was for.
+for (const lang of ['en', 'nl', 'de', 'fr', 'es', 'it', 'pl', 'tr']) add(`Beden: düğme ne işe yaradığını söylüyor (${lang})`, { lang, width: 360 }, async S => {
+  const e = [], b = S.r.querySelector('.mine'), c = S.W.getComputedStyle(b), why = b.querySelector('small');
+  if (!why || why.textContent.trim().length < 15 || /undefined/.test(b.textContent)) e.push('açıklama yok: ' + b.textContent);
+  if (b.offsetHeight < 44 || b.offsetWidth < S.host.offsetWidth * 0.9) e.push(`düğme gibi durmuyor: ${b.offsetWidth}x${b.offsetHeight}`);
+  if (parseFloat(c.borderTopWidth) < 1) e.push('çerçevesi yok');
+  if (b.offsetHeight > 80) e.push(`çok yer kaplıyor: ${b.offsetHeight}px`);
+  if (S.D.documentElement.scrollWidth > S.W.innerWidth) e.push('sayfa yana taşıyor');
+  b.click(); await wait(60);
+  const m = [...S.r.querySelectorAll('.fitbox [data-g="w:top:abc"]')].find(x => x.textContent === 'M');
+  if (!m) return e.concat('M yok');
+  m.click(); await wait(300);
+  if (!/M/.test(b.textContent) || b.querySelector('small') || !b.querySelector('.mc') || !b.querySelector('.mc').textContent.trim()) e.push('seçince bedeni ve değiştirmeyi göstermiyor: ' + b.textContent);
+  if (b.offsetHeight < 44) e.push('seçince küçülüyor');
+  return e;
+});
+add('Beden: kadın sayfasında erkek numaraları yok', { products: makeShop({ copies: 4, men: true }), cfg: { fit: undefined }, edit: P => P.forEach(p => { if (p.tags.includes('men')) p.variants.forEach(v => { if (/^\d+$/.test(v.option2)) v.option2 = String(Number(v.option2) + 10); }); }) }, async S => {
+  const nums = [...S.r.querySelectorAll('.fitbox [data-g$=":eu"]')].map(b => Number(b.textContent)), men = S.products.filter(p => p.tags.includes('men')).flatMap(p => p.variants.map(v => Number(v.option2))).filter(Boolean), top = Math.max(...S.products.filter(p => p.tags.includes('women')).flatMap(p => p.variants.map(v => Number(v.option2))).filter(Boolean));
+  if (!nums.length || Math.max(...men) <= top) return ['test boş'];
+  return Math.max(...nums) > top ? [`erkek numarası gösteriliyor: ${Math.max(...nums)}`] : [];
+});
 add('Beden: kutuda olmayan kayıtlı beden kaldırılabilir', { mem: { [SIZE_KEY]: '{"w:top:uk":"14","w:top:abc":"XXL"}' } }, async S => { const e = []; S.r.querySelector('.mine').click(); await wait(60); for (const v of ['14', 'XXL']) { const b = [...S.r.querySelectorAll('.fs.on')].find(x => x.textContent === v); if (!b) e.push(v + ' kutuda yok'); else { b.click(); await wait(250); } } if (S.mem[SIZE_KEY] !== '{}') e.push('silinmedi: ' + S.mem[SIZE_KEY]); return e.concat(look(S)); });
 add('Beden: eklenen parçanın bedeni artık değişmez', { mem: MINE }, async S => {
   const e = [], li = [...S.r.querySelectorAll('li')].find(x => x.querySelector('.sizes')), h = li.dataset.h;
@@ -928,6 +949,8 @@ const PLANTS = [
   ['kadın ve erkek zevkini karıştırma', "x.h !== selfId && x.f === who", "x.h !== selfId", 'rules'],
   ['blazer kışın mont sayılıyor', "const isLight = i => i.slot === 'outer' &&", "const isLight = i => false &&", 'rules'],
   ['eski motor fark edilmiyor', "m.BUILD === ENGINE_BUILD", "true", 'eski dosya'],
+  ['erkek numaraları kadın sayfasında', "['women', 'men'].includes(self.fit) && ['women', 'men'].includes(i.fit) && i.fit !== self.fit) continue;", "false) continue;", 'erkek numaraları yok'],
+  ['beden düğmesi açıklamasız', "<small>${esc(T.setWhy)}</small>", "", 'ne işe'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
   ['soğukta ince üstün hırkasını atma', "const bareTop = (items, w) => w.feelsLike <= 8", "const bareTop = (items, w) => false", 'rules'],
   ['ilk kombin bütün stoku bekler', "return { first: read(products), rest: finish().catch(() => null) };", "return { first: await finish(), rest: null };", 'geri kalanını'],
