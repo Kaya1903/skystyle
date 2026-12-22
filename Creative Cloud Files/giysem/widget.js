@@ -547,7 +547,7 @@
 
     const t0 = performance.now();
     const res = engine.buildOutfits({
-      catalog, weather, include: [self.id], count: 6, date: new Date().toISOString().slice(0, 10),
+      catalog, weather, include: [self.id], rotate: true, count: 6, date: new Date().toISOString().slice(0, 10),
       customer: { fit: self.fit, style: 'casual', occasion: cfg.occasion || null },
     });
     const ms = Math.round(performance.now() - t0);
@@ -626,6 +626,27 @@
     }
     // ---------- the paid extras (only for a registered shop: data-shop) ----------
     const api = path => new URL(`api/${path}`, BASE).href;
+    // Anonymous counts for the shop's own panel (how often looks are seen, what is
+    // added from them): no cookie, no visitor id. Sent together, a moment later or
+    // when the page is left; plain text, so the browser needs no extra request first.
+    let queue = [], sendTimer = 0, addedOnce = false;
+    function count(ev) {
+      if (!cfg.shop) return;
+      queue.push(ev);
+      clearTimeout(sendTimer);
+      sendTimer = setTimeout(sendCounts, 4000);
+    }
+    function sendCounts() {
+      if (!queue.length) return;
+      const cur = window.Shopify && window.Shopify.currency && window.Shopify.currency.active;
+      const body = JSON.stringify({ shop: cfg.shop, cur, events: queue.splice(0, 20) });
+      try { fetch(api('widget-event'), { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => {}); } catch { /* counting never gets in the way */ }
+    }
+    function countAdd(ids, whole) {
+      if (!ids.length) return;
+      count({ t: 'add', h: ids, value: Math.round(ids.reduce((s, id) => s + cards[id].price, 0) * 100) / 100, whole: !!whole, first: !addedOnce });
+      addedOnce = true;
+    }
     async function askStylist() {
       try {
         const outs = looks.map(ids => ({ items: ids.map(id => { const i = catalog.find(x => x.id === id); return { slot: i.slot, id, name: cards[id] ? cards[id].name : i.name, kind: i.kind, color: i.color ? String(i.color).toLowerCase() : null }; }) }));
@@ -685,6 +706,16 @@
     draw();
     upgradePhotos();
     if (cfg.shop) askStylist();
+    if (cfg.shop) {
+      window.addEventListener('pagehide', sendCounts);
+      // A look counts as seen once half of its list has been on screen for a second.
+      let seenTimer = 0;
+      const io = new IntersectionObserver(es => {
+        clearTimeout(seenTimer);
+        if (es[es.length - 1].isIntersecting) seenTimer = setTimeout(() => { io.disconnect(); count({ t: 'seen' }); }, 1000);
+      }, { threshold: 0.5 });
+      io.observe($('ul'));
+    }
 
     // Dawn and the themes built on it redraw the header cart count from a section;
   // ask the shop for it again so the number matches what was just added.
@@ -714,10 +745,12 @@
     }
 
     root.addEventListener('click', async e => {
-      if (e.target.closest('.model')) { showWorn(true); return; }
+      if (e.target.closest('.model')) { count({ t: 'model' }); showWorn(true); return; }
+      if (e.target.closest('.pic, .nm')) { count({ t: 'click' }); return; }
       const again = e.target.closest('.again');
       if (again) {
         n = (n + 1) % looks.length;
+        count({ t: 'another' });
         $('ul').classList.add('fade');
         setTimeout(() => { draw(); upgradePhotos(); $('ul').classList.remove('fade'); }, 220);
         $('.msg').textContent = '';
@@ -728,7 +761,7 @@
         const id = add.dataset.add;
         const c = cards[id];
         if (c.variants.length === 1) {
-          try { await addToCart([c.variants[0].id]); chosen[id] = 'added'; add.classList.add('done'); add.textContent = '✓'; } catch { $('.msg').textContent = T.error; }
+          try { await addToCart([c.variants[0].id]); countAdd([id]); chosen[id] = 'added'; add.classList.add('done'); add.textContent = '✓'; } catch { $('.msg').textContent = T.error; }
         } else {
           const s = add.parentElement.querySelector('.sizes');
           s.hidden = !s.hidden;
@@ -742,7 +775,7 @@
         li.querySelectorAll('.sz').forEach(b => b.classList.toggle('on', b === sz));
         chosen[id] = Number(sz.dataset.v);
         if (!$('.all').dataset.wait) {
-          try { await addToCart([chosen[id]]); chosen[id] = 'added'; const b = li.querySelector('.add'); b.classList.add('done'); b.textContent = '✓'; li.querySelector('.sizes').hidden = true; } catch { $('.msg').textContent = T.error; }
+          try { await addToCart([chosen[id]]); countAdd([id]); chosen[id] = 'added'; const b = li.querySelector('.add'); b.classList.add('done'); b.textContent = '✓'; li.querySelector('.sizes').hidden = true; } catch { $('.msg').textContent = T.error; }
         }
         return;
       }
@@ -762,6 +795,7 @@
         if (own && own.value) variants.unshift(Number(own.value));
         try {
           await addToCart(variants);
+          countAdd(ids, true);
           ids.forEach(id => { chosen[id] = 'added'; });
           delete $('.all').dataset.wait;
           draw();

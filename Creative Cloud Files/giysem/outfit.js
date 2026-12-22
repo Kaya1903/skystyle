@@ -1,4 +1,4 @@
-import { pickWardrobeOutfit, slotOptionIds, BAND_WARMTH, itemFormality, isFormality, leatherClash } from './wardrobe.js';
+import { pickWardrobeOutfit, slotOptionIds, BAND_WARMTH, itemFormality, isFormality, leatherClash, restCost } from './wardrobe.js';
 import { garmentVariant, itemLook, garmentDefaultColor, shade, ONE_PIECE, accessoryArts } from './visuals.js';
 import { VARIANTS, EXTRAS, GENDERED, INTENSITY, LAYER_SPLIT } from './outfit_variants.js';
 import { REASONS } from './outfit_catalog.js';
@@ -573,7 +573,7 @@ function coldLevel(temp) {
   return 0;
 }
 
-export function generateOutfit({ feelsLike, wind, rainMax, gender, lang, comfort = 0, vibe = 'casual', seed = '', kind = null, wardrobeOnly = false, memory = null, adjust = null, shift = 0, late = false, uv = null, occasion = null }, allItems = [], locks = {}) {
+export function generateOutfit({ feelsLike, wind, rainMax, gender, lang, comfort = 0, vibe = 'casual', seed = '', kind = null, wardrobeOnly = false, memory = null, adjust = null, shift = 0, late = false, uv = null, occasion = null, rotate = false, shown = null }, allItems = [], locks = {}) {
   // What they're doing today sets the style (unless they picked one themselves)
   // and rules out pieces that don't belong (no slides at work, no heels at the gym).
   const occ = OCCASIONS[occasion] || null;
@@ -692,7 +692,7 @@ export function generateOutfit({ feelsLike, wind, rainMax, gender, lang, comfort
   const ctx = { feelsLike, wind, rainMax };
   const needsRain = rainy || snowy;
   const needsWind = wind >= 20;
-  const pickOpts = { bandKey, needsRain, needsWind, allowArts: { yanina: accKinds || ['__none__'] }, preferArts: { yanina: weatherAcc }, relaxed: onlyMine, planFit: onlyMine ? planFit : null, seed: String(seed || '') + (adj.reroll ? `#${adj.reroll}` : '') };
+  const pickOpts = { bandKey, needsRain, needsWind, allowArts: { yanina: accKinds || ['__none__'] }, preferArts: { yanina: weatherAcc }, relaxed: onlyMine, planFit: onlyMine ? planFit : null, seed: String(seed || '') + (adj.reroll ? `#${adj.reroll}` : ''), rotate, shown };
   const optional = (OPTIONAL_SLOTS[bandKey] || []).filter(k => !rows[k]);
   const picks = pickWardrobeOutfit(wardrobeItems, SLOT_ORDER.filter(k => rows[k] || optional.includes(k)), pickOpts, locks);
   for (const k of optional) if (picks[k]) rows[k] = { item: picks[k].name, reason: '' };
@@ -890,7 +890,7 @@ export function generateOutfit({ feelsLike, wind, rainMax, gender, lang, comfort
       const extras = wardrobeItems.filter(i => i.category === 'yanina' && i.id !== picks.yanina.id && STYLE_ACC.includes(itemLook(i).art) && (!planFit || planFit(i)));
       let best = null, bestScore = -Infinity;
       for (const it of extras) {
-        const sc = outfitColorScore(pickedItems.concat(it)) - (leatherClash(it, picks.ayak) ? 5 : 0) + ((hashStr(`${seed}|${it.id}|${adj.reroll || 0}`) % 100) / 1000);
+        const sc = outfitColorScore(pickedItems.concat(it)) - (leatherClash(it, picks.ayak) ? 5 : 0) + ((hashStr(`${seed}|${it.id}|${adj.reroll || 0}`) % 100) / (rotate ? 60 : 1000)) - (rotate ? restCost(it, seed, extras.length) + (shown && shown.has(it.id) ? 1.2 : 0) : 0);
         if (sc > bestScore) { bestScore = sc; best = it; }
       }
       if (best && !leatherClash(best, picks.ayak)) {

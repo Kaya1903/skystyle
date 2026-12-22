@@ -13,6 +13,10 @@
 //                               (anonymous: was the stylist's pick worn, re-rolled, changed, rated)
 //   POST /api/stats           { key } -> { signals, errors, examples } for the private /stats page
 //                               (the key is the STATS_KEY secret set in Cloudflare)
+//   POST /api/widget-event    { shop, cur, events: [{ t, ... }] } -> 204
+//                               (anonymous counts from the store widget, only from the shop's own site)
+//   POST /api/shop-stats      { shop, key } -> the shop owner's numbers for panel.html
+//   POST /api/admin-panel     { key, id } -> { link } a new private panel link for a shop
 // Errors and signals are kept for 90 days in the KV namespace bound as DATA
 // (or ERRORS, its earlier name); without one they only show in the live log.
 //
@@ -383,7 +387,109 @@ async function addUsage(env, id, add) {
   u.photoUsd = Math.round(u.photos * PHOTO_COST_USD * 100) / 100;
   await env.DATA.put(`usage/${id}/${monthKey()}`, JSON.stringify(u), { expirationTtl: 400 * 24 * 3600 }).catch(() => {});
 }
+// What the stats page sees of a shop: the panel key's hash stays on the server.
+const publicShop = ({ panel, ...rest }) => ({ ...rest, hasPanel: !!panel });
 const quotaReply = what => json(402, { error: `this store's monthly ${what} quota is used up`, quota: what });
+
+// What shoppers do with the widget, counted per shop: anonymous totals only (no
+// visitor id, no IP, no cookie). One KV record per shop and month, wstats/<shop>/<YYYY-MM>:
+//   { cur, days: { 'DD': { v, u, s, a, l, m, c, r, w } }, products: { handle: n } }
+//   v looks seen, u "another idea", s looks where at least one piece was added, a pieces
+//   added, l whole looks added, m model photo opened, c product clicks, r value added
+//   (cents, without the product on the page), w records written that day.
+// KV allows a limited number of writes a day and the paid quotas live there too, so
+// past WSTATS_EXACT writes a day a shop's events are sampled 1 in 10 (each kept one
+// counts ten times), and past WSTATS_STOP nothing more is written until tomorrow.
+const WSTATS_EXACT = 200;
+const WSTATS_STOP = 500;
+const WSTATS_HOURLY_LIMIT = 300;
+const WSTATS_KEEP_SECONDS = 400 * 24 * 3600;
+const WSTATS_TYPES = { seen: 'v', another: 'u', model: 'm', click: 'c' };
+const blankDay = () => ({ v: 0, u: 0, s: 0, a: 0, l: 0, m: 0, c: 0, r: 0, w: 0 });
+async function widgetEvent(request, env, ip) {
+  const ok = () => new Response(null, { status: 204 });
+  if (!env.DATA || overLimit('widget', ip, WSTATS_HOURLY_LIMIT)) return ok();
+  const raw = await request.text();
+  if (raw.length > 4000) return ok();
+  let b;
+  try { b = JSON.parse(raw || '{}'); } catch { return ok(); }
+  const id = shopIdOf(b && b.shop);
+  const events = b && Array.isArray(b.events) ? b.events.slice(0, 20) : [];
+  if (!id || !events.length) return ok();
+  const shop = await shopInfo(env, id);
+  if (!shop || !shopHost(request, shop)) return ok();
+  const now = new Date().toISOString();
+  const key = `wstats/${id}/${now.slice(0, 7)}`;
+  const rec = (await env.DATA.get(key, 'json').catch(() => null)) || {};
+  rec.days = rec.days || {};
+  rec.products = rec.products || {};
+  const day = rec.days[now.slice(8, 10)] = { ...blankDay(), ...rec.days[now.slice(8, 10)] };
+  if (day.w >= WSTATS_STOP) return ok();
+  const weight = day.w >= WSTATS_EXACT ? 10 : 1;
+  if (weight > 1 && Math.random() >= 1 / weight) return ok();
+  for (const e of events) {
+    if (!e || typeof e !== 'object') continue;
+    if (Object.hasOwn(WSTATS_TYPES, String(e.t))) { day[WSTATS_TYPES[e.t]] += weight; continue; }
+    if (e.t !== 'add') continue;
+    const handles = (Array.isArray(e.h) ? e.h : []).map(String).filter(h => HANDLE_RE.test(h)).slice(0, 7);
+    if (!handles.length) continue;
+    day.a += handles.length * weight;
+    if (e.first === true) day.s += weight;
+    if (e.whole === true) day.l += weight;
+    day.r += Math.round(Math.max(0, Math.min(20000, Number(e.value) || 0)) * 100) * weight;
+    for (const h of handles) rec.products[h] = (Object.hasOwn(rec.products, h) ? rec.products[h] : 0) + weight;
+  }
+  day.w += 1;
+  if (/^[A-Z]{3}$/.test(String(b.cur || ''))) rec.cur = b.cur;
+  const top = Object.entries(rec.products).sort((x, y) => y[1] - x[1]).slice(0, 200);
+  rec.products = Object.fromEntries(top);
+  await env.DATA.put(key, JSON.stringify(rec), { expirationTtl: WSTATS_KEEP_SECONDS }).catch(() => {});
+  return ok();
+}
+
+// The shop owner's panel (panel.html): their own numbers, opened with a private link.
+// Only a hash of the link's key is stored; making a new link turns the old one off.
+async function shopStats(request, env, ip) {
+  if (overLimit('panel', ip, PANEL_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
+  if (!env.DATA) return json(503, { error: 'storage not set up' });
+  const b = await request.json().catch(() => ({}));
+  const id = shopIdOf(b.shop);
+  const cfg = id ? await env.DATA.get(`shop/${id}`, 'json').catch(() => null) : null;
+  const given = /^[0-9a-f]{48}$/.test(String(b.key || '')) ? await sha256(b.key) : '';
+  if (!cfg || !cfg.panel || !given || !sameSecret(given, cfg.panel)) return json(401, { error: 'wrong link' });
+  const now = new Date();
+  const months = [0, 1, 2, 3].map(n => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, 1)).toISOString().slice(0, 7));
+  const recs = await Promise.all(months.map(m => env.DATA.get(`wstats/${id}/${m}`, 'json').catch(() => null)));
+  const days = {};
+  const products = {};
+  months.forEach((m, i) => {
+    if (!recs[i]) return;
+    for (const [d, x] of Object.entries(recs[i].days || {})) { const { w, ...rest } = x; days[`${m}-${d}`] = { ...rest, about: w > WSTATS_EXACT }; }
+    products[m] = Object.entries(recs[i].products || {}).sort((x, y) => y[1] - x[1]).slice(0, 10);
+  });
+  const shop = await shopInfo(env, id);
+  const use = await usageOf(env, id);
+  return json(200, {
+    name: shop.name, site: (shop.domains || [])[0] || null, today: now.toISOString().slice(0, 10), currency: (recs.find(r => r && r.cur) || {}).cur || 'EUR',
+    days, products, plan: { name: (PLANS[shop.plan] || PLANS.demo).name, photos: shop.photos, ai: shop.ai, usedPhotos: use.photos, usedAi: use.ai },
+  });
+}
+const PANEL_HOURLY_LIMIT = 60;
+
+// The owner makes a shop's private panel link (STATS_KEY): the key is shown once.
+async function adminPanelLink(request, env, ip) {
+  if (overLimit('error', ip, ERROR_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
+  if (!env.STATS_KEY || !env.DATA) return json(503, { error: 'STATS_KEY or the DATA KV namespace is not set' });
+  const b = await request.json().catch(() => ({}));
+  if (!sameSecret(b.key, env.STATS_KEY)) return json(401, { error: 'wrong key' });
+  const id = shopIdOf(b.id);
+  const cfg = id ? await env.DATA.get(`shop/${id}`, 'json').catch(() => null) : null;
+  if (!cfg) return json(404, { error: 'unknown shop' });
+  const secret = [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
+  await env.DATA.put(`shop/${id}`, JSON.stringify({ ...cfg, panel: await sha256(secret) }));
+  // After the #, so the key never reaches a server log.
+  return json(200, { link: `${new URL(request.url).origin}/panel.html#${id}.${secret}` });
+}
 
 // The owner sets a shop's plan (STATS_KEY): { key, id, name, plan, photos?, ai? }.
 async function adminShop(request, env, ip) {
@@ -400,8 +506,9 @@ async function adminShop(request, env, ip) {
   const before = await env.DATA.get(`shop/${id}`, 'json').catch(() => null);
   if (domains.length) cfg.domains = domains;
   else if (before && before.domains) cfg.domains = before.domains;
+  if (before && before.panel) cfg.panel = before.panel; // the shop's panel link keeps working
   await env.DATA.put(`shop/${id}`, JSON.stringify(cfg));
-  return json(200, { ok: true, shop: await shopInfo(env, id) });
+  return json(200, { ok: true, shop: publicShop(await shopInfo(env, id)) });
 }
 
 // "See it worn" for the demo store: a photo of a model wearing a look, made from the
@@ -703,7 +810,7 @@ const AI_HOURLY_LIMIT = 120;
 const ERROR_HOURLY_LIMIT = 20;
 const HOUR = 3600 * 1000;
 const SIGNAL_HOURLY_LIMIT = 200;
-const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map(), lead: new Map() };
+const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map(), lead: new Map(), widget: new Map(), panel: new Map() };
 const KEEP_SECONDS = 90 * 24 * 3600;
 async function keep(env, prefix, entry, metadata) {
   const kv = env.DATA || env.ERRORS;
@@ -826,12 +933,12 @@ async function stats(request, env, ip) {
   const leads = (await Promise.all(leadKeys.map(x => kv.get(x.key, 'json').catch(() => null)))).filter(Boolean);
   const shopKeys = await listAll(kv, 'shop/');
   const ids = [...new Set(['demo', 'app', ...shopKeys.map(x => x.key.slice(5))])];
-  const shops = await Promise.all(ids.map(async id => ({ ...(await shopInfo(env, id)), usage: await usageOf(env, id) })));
+  const shops = await Promise.all(ids.map(async id => ({ ...publicShop((await shopInfo(env, id)) || {}), usage: await usageOf(env, id) })));
   return json(200, { signals, errors, examples, leads, shops: shops.filter(x => x.id), month: monthKey(), plans: PLANS, photoCost: PHOTO_COST_USD });
 }
 
-// The widget runs on stores' own sites, so the two routes it uses answer other origins.
-const CORS_ROUTES = ['worn', 'stylist'];
+// The widget runs on stores' own sites, so the routes it uses answer other origins.
+const CORS_ROUTES = ['worn', 'stylist', 'widget-event'];
 function withCors(res, request) {
   const origin = request.headers.get('Origin');
   if (!origin) return res;
@@ -860,6 +967,9 @@ async function handlePost({ request, env, params }) {
   if (route === 'worn') return worn(request, env, ip);
   if (route === 'lead') return lead(request, env, ip);
   if (route === 'admin-shop') return adminShop(request, env, ip);
+  if (route === 'widget-event') return widgetEvent(request, env, ip);
+  if (route === 'shop-stats') return shopStats(request, env, ip);
+  if (route === 'admin-panel') return adminPanelLink(request, env, ip);
   if (!['analyze-photo', 'style-tip', 'adjust-outfit', 'stylist', 'judge'].includes(route)) return json(404, { error: 'not found' });
   const body = await request.json().catch(() => ({}));
   // Quality tests with the owner's key aren't counted against the hourly limit.

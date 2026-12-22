@@ -276,6 +276,18 @@ const MAX_CANDIDATES_PER_SLOT = 5;
 // Clothes people change every day. Shoes, coats and accessories are fine to repeat.
 const REST_SLOTS = ['ust', 'ustune', 'alt'];
 
+// How far the nudge may move a piece when a shop's pages take turns (`rotate`).
+const ROTATE_NUDGE = { ayak: 1.6, dis: 1.4, alt: 1.4, yanina: 1.4, ust: 1.2, ustune: 1 };
+// On each product page about two thirds of a full shelf rests (a different part on
+// every page), so one easy black boot can't end up under every product in the shop.
+// Resting is a cost, not a ban: a clearly better piece can still come through.
+const SHELF_MIN = 8;
+const REST_COST = 2.2;
+export function restCost(item, seed, shelf) {
+  if (shelf <= SHELF_MIN) return 0;
+  return dayNudge(`${String(seed || '').split('#')[0]}|rest|${item.id}`) > 0.35 ? REST_COST : 0;
+}
+
 // Days since 1970 from a seed that starts with the date (YYYY-MM-DD), or null.
 function dayNumber(seed) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(seed || ''));
@@ -289,7 +301,7 @@ const COLOR_WEIGHT = 0.7;
 // `relaxed` (wardrobe-only mode): any thickness is allowed and rain/wind only
 // lower the score, so the user always gets an outfit from their own clothes.
 // `planFit` (wardrobe-only mode): pieces that don't suit today's plans rank lower.
-function slotCandidates(items, { category, bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit, seed = '' }, limit = MAX_CANDIDATES_PER_SLOT) {
+function slotCandidates(items, { category, bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit, seed = '', rotate = false, shown = null }, limit = MAX_CANDIDATES_PER_SLOT) {
   // In the cold the base top sits under a mid layer and a coat, so a lighter one fits best
   // (a henley or shirt under a knit, not a knit under a knit).
   const desired = BAND_WARMTH[bandKey] - (category === 'ust' && ['soguk', 'dondurucu'].includes(bandKey) ? 1 : 0);
@@ -329,7 +341,12 @@ function slotCandidates(items, { category, bandKey, needsRain, needsWind, allowA
       if (planFit && !planFit(i)) score -= 2.5;
       // A small nudge that changes every day, so similar pieces take turns
       // instead of the same T-shirt winning every day.
-      if (seed) score += dayNudge(`${i.id}|${seed}`);
+      if (seed) score += dayNudge(`${i.id}|${seed}`) * (rotate ? ROTATE_NUDGE[category] || 1 : 1);
+      // `rotate` (a shop's product pages): the whole shelf should get its turn.
+      // A shoe one step lighter or warmer than ideal is fine over the coming weeks,
+      // and a piece an earlier look on this page already showed steps back.
+      if (rotate && category === 'ayak' && Math.abs((i.warmth || 3) - desired) === 1) score += 0.6;
+      if (rotate) score -= restCost(i, seed, pool.length) + (shown && shown.has(i.id) ? 1.2 : 0);
       return { item: i, score };
     })
     .sort((a, b) => b.score - a.score || idHash(a.item.id) - idHash(b.item.id))
@@ -346,11 +363,11 @@ export function slotOptionIds(items, category, { bandKey, needsRain, needsWind, 
 // whole outfit fits the weather AND its colors/patterns work together.
 // `locks` pins a slot to a specific item id (from the swap button); the other
 // slots are then re-picked to go with it. Returns { [category]: item }.
-export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit, seed }, locks = {}) {
+export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit, seed, rotate, shown }, locks = {}) {
   const day = dayNumber(seed);
   const slots = categories
     .map(category => {
-      const opts = { category, bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit, seed };
+      const opts = { category, bandKey, needsRain, needsWind, allowArts, preferArts, relaxed, planFit, seed, rotate, shown };
       if (locks[category]) {
         const locked = slotCandidates(items, opts, Infinity).filter(c => c.item.id === locks[category]);
         if (locked.length) return { category, cands: locked };

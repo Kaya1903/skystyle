@@ -150,7 +150,7 @@ function drawShops() {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px;font-size:13px">
         <div>Model görseli: <b>${u.photos || 0}</b> / ${x.photos} · ${(u.photoUsd || 0).toFixed(2)} $${bar(u.photos || 0, x.photos)}</div>
         <div>Yapay zekâ çağrısı: <b>${u.ai || 0}</b> / ${x.ai} · kayıttan: ${u.saved || 0}${bar(u.ai || 0, x.ai)}</div>
-      </div></div>`;
+      </div>${x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-panel="${esc(x.id)}" data-has="${x.hasPanel ? 1 : ''}" style="padding:5px 10px">${x.hasPanel ? 'Yeni panel linki yap' : 'Mağaza paneli linki yap'}</button> <span></span></div>` : ''}</div>`;
   }).join('') : '<div style="color:#6b7385">Henüz mağaza yok.</div>';
   $('shop-plan').innerHTML = Object.entries(data.plans || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name)} (${p.photos} görsel, ${p.ai} YZ)</option>`).join('');
 }
@@ -162,6 +162,20 @@ document.addEventListener('submit', async e => {
   const j = await r.json().catch(() => ({}));
   $('shop-msg').textContent = r.ok ? 'Kaydedildi' : (j.error || 'Olmadı');
   if (r.ok) { data = await load(sessionKey()); drawShops(); }
+});
+
+// A shop owner's private panel link: shown once, only its hash is kept on the server.
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-panel]');
+  if (!btn) return;
+  const out = btn.nextElementSibling;
+  if (btn.dataset.has) { btn.dataset.has = ''; btn.textContent = 'Eski link kapanacak, devam et'; return; }
+  const r = await fetch('/api/admin-panel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: sessionKey(), id: btn.dataset.panel }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { out.textContent = j.error || 'Olmadı'; return; }
+  btn.hidden = true;
+  out.innerHTML = `Bu link bir daha gösterilmez, sakla ve sadece mağaza sahibine gönder:<br><input readonly value="${esc(j.link)}" style="width:100%;padding:6px;margin-top:4px">`;
+  out.querySelector('input').select();
 });
 
 async function load(key) {

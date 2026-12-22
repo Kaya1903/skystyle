@@ -9,6 +9,8 @@ mkdir dist
 cp index.html dist/
 # The private stats page (it shows nothing without the STATS_KEY secret).
 cp stats.html dist/
+# The shop owner's panel (empty without the private link's key).
+cp panel.html dist/
 # The outfit review page (engine output from the sample boutique catalogs, no AI, nothing sent).
 cp review.html dist/
 # The boutique demo page (sample store, outfits from the engine).

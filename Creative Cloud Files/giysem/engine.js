@@ -9,6 +9,7 @@
 // Input (all English field names, see normalizeCatalog for the item fields):
 //   { catalog: [...items], weather: { feelsLike, wind, rain, uv, sky, evening },
 //     customer: { fit: 'women'|'men'|'unisex', style, occasion }, count, date,
+//     rotate: true spreads looks over more of the stock (optional, for many product pages),
 //     include: an item id, or a list of ids (a cart), every outfit must contain (optional) }
 // Output:
 //   { outfits: [{ items: [{ slot, id, name, kind, color }], gaps: [{ code, id? }] }], warnings: [...] }
@@ -174,10 +175,13 @@ export function buildOutfits(input = {}) {
   // The day's small nudges also follow the pinned piece, so two product pages in
   // one shop don't both end on the same scarf and bag when several fit equally well.
   const seed = include ? `${date}|${include}` : date;
+  // `rotate`: spread the looks over more of the stock (used by the store widget).
+  const rotate = input.rotate === true;
+  const shown = new Set();
   for (let roll = 0; roll < count * 3 + 4 && outfits.length < count; roll++) {
     const o = generateOutfit({
       feelsLike, wind: num(w.wind), rainMax: num(w.rain), uv: w.uv == null ? null : num(w.uv), kind: sky,
-      gender: fit, lang: 'en', vibe: style, seed, late: !!w.evening, occasion, wardrobeOnly: true,
+      gender: fit, lang: 'en', vibe: style, seed, late: !!w.evening, occasion, wardrobeOnly: true, rotate, shown: rotate ? shown : null,
       adjust: roll ? { reroll: roll } : null,
     }, items, locks);
     const rows = o.rows.filter(r => r.fromWardrobe && byId.has(r.itemId));
@@ -186,6 +190,7 @@ export function buildOutfits(input = {}) {
     const sig = rows.map(r => r.itemId).join('|');
     if (seen.has(sig)) continue;
     seen.add(sig);
+    rows.forEach(r => shown.add(r.itemId));
     outfits.push({
       items: rows.map(r => {
         const it = byId.get(r.itemId);

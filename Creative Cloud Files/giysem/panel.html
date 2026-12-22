@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Shop panel · SkyStyle</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+  :root { --bg: #f6f5f2; --card: #fff; --ink: #1c1b19; --soft: #66625b; --line: #e3e0d9; --bar: #2f5d50; --bar-soft: #c9d8d2; --warn: #9a5b13;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); }
+  main { max-width: 920px; margin: 0 auto; padding: 28px 16px 56px; display: grid; gap: 16px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: end; }
+  h1 { font-size: 24px; line-height: 1.2; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  p { margin: 0; }
+  .soft { color: var(--soft); font-size: 13.5px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+  .seg button { all: unset; cursor: pointer; padding: 8px 14px; font-size: 13.5px; color: var(--soft); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed=true] { background: var(--ink); color: #fff; }
+  .seg button:focus-visible { outline: 2px solid var(--bar); outline-offset: -2px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .nums { display: grid; grid-template-columns: repeat(4, 1fr); padding: 0; }
+  .nums > div { padding: 18px; min-width: 0; }
+  .nums > div + div { border-left: 1px solid var(--line); }
+  .nums b { display: block; font-size: 28px; line-height: 1.15; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .nums span { font-size: 13.5px; }
+  .chart { display: flex; align-items: flex-end; gap: 2px; height: 150px; border-bottom: 1px solid var(--line); }
+  .day { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+  .day:hover, .day:focus-visible { background: #f1efea; outline: none; }
+  .day i { display: block; background: var(--bar-soft); }
+  .day i.add { background: var(--bar); }
+  .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--soft); margin-top: 6px; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--soft); margin-bottom: 10px; }
+  .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .read { min-height: 1.5em; margin-top: 8px; font-size: 13.5px; }
+  .two { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; padding-top: 0; }
+  li a { color: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li b { font-variant-numeric: tabular-nums; }
+  .use { margin-top: 12px; font-size: 14px; }
+  .use div { height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
+  .use div i { display: block; height: 100%; background: var(--bar); }
+  .use div i.full { background: var(--warn); }
+  @media (max-width: 680px) {
+    .nums { grid-template-columns: 1fr 1fr; }
+    .nums > div:nth-child(3) { border-left: 0; }
+    .nums > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .two { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1 id="name">SkyStyle</h1><p class="soft" id="sub"></p></div>
+    <div class="seg" id="seg" hidden><button type="button" data-d="7"></button><button type="button" data-d="30"></button><button type="button" data-d="90"></button></div>
+  </header>
+  <p class="card" id="msg" role="status" hidden></p>
+  <div id="panel" hidden style="display:grid;gap:16px">
+    <section class="card nums" id="nums"></section>
+    <section class="card"><h2 id="t-chart"></h2><div class="key" id="key"></div><div class="chart" id="chart"></div><div class="axis" id="axis"></div><p class="read soft" id="read"></p></section>
+    <div class="two">
+      <section class="card"><h2 id="t-top"></h2><ol id="top"></ol></section>
+      <section class="card"><h2 id="t-plan"></h2><p class="soft" id="plan"></p><div id="uses"></div></section>
+    </div>
+    <p class="soft" id="foot"></p>
+  </div>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const COPY = {
+  en: {
+    sub: 'What shoppers do with the looks on your product pages', days: n => `${n} days`, loading: 'Loading your numbers',
+    bad: 'This link doesn’t work. It may have been replaced by a newer one, so please ask us for a new link.', fail: 'The numbers couldn’t be loaded. Please try again in a moment.',
+    empty: 'No looks seen in this period yet. Numbers appear here as soon as a shopper scrolls to a look.',
+    seen: 'looks seen', rate: 'of them led to an add', added: 'pieces added to cart', value: 'added to cart from looks',
+    chart: 'Day by day', kSeen: 'Look seen', kAdd: 'Something added from it', hover: 'Point at a day to see its numbers',
+    day: (d, x) => `${d}: ${x.v} looks seen, ${x.s} with an add, ${x.a} pieces`,
+    top: 'Added most this month', topNone: 'Nothing added yet this month.', plan: 'Your plan this month', photos: 'New model photos', ai: 'Stylist notes', of: (a, b) => `${a} of ${b}`,
+    more: x => `Shoppers also asked for another idea ${x.u} times, opened a model photo ${x.m} times and clicked through to a product ${x.c} times.`,
+    foot: 'The value leaves out the product the shopper was already looking at. It counts what went into the cart, which is not the same as what was paid for. We store totals only, nothing about individual shoppers.',
+    about: 'On busy days we count one in ten shoppers and scale up, so those numbers are close estimates.',
+  },
+  nl: {
+    sub: 'Wat klanten doen met de looks op je productpagina’s', days: n => `${n} dagen`, loading: 'Je cijfers worden geladen',
+    bad: 'Deze link werkt niet. Misschien is er een nieuwere link gemaakt, vraag ons gerust om een nieuwe.', fail: 'De cijfers konden niet worden geladen. Probeer het zo nog eens.',
+    empty: 'In deze periode zijn nog geen looks bekeken. Zodra een klant naar een look scrolt, zie je hier de cijfers.',
+    seen: 'looks bekeken', rate: 'daarvan leidde tot een toevoeging', added: 'items in de winkelmand', value: 'in de winkelmand via looks',
+    chart: 'Per dag', kSeen: 'Look bekeken', kAdd: 'Iets toegevoegd', hover: 'Wijs een dag aan om de cijfers te zien',
+    day: (d, x) => `${d}: ${x.v} looks bekeken, ${x.s} met een toevoeging, ${x.a} items`,
+    top: 'Deze maand het vaakst toegevoegd', topNone: 'Deze maand is nog niets toegevoegd.', plan: 'Je pakket deze maand', photos: 'Nieuwe modelfoto’s', ai: 'Stylistnotities', of: (a, b) => `${a} van ${b}`,
+    more: x => `Klanten vroegen ook ${x.u} keer om een ander idee, openden ${x.m} keer een modelfoto en klikten ${x.c} keer door naar een product.`,
+    foot: 'Het product dat de klant al bekeek telt niet mee in het bedrag. We tellen wat in de winkelmand ging, dat is niet hetzelfde als wat is afgerekend. We bewaren alleen totalen, niets over individuele klanten.',
+    about: 'Op drukke dagen tellen we één op de tien klanten en rekenen we dat om, die cijfers zijn dus een goede schatting.',
+  },
+  tr: {
+    sub: 'Müşterilerin ürün sayfalarındaki kombinlerle ne yaptığı', days: n => `${n} gün`, loading: 'Rakamların yükleniyor',
+    bad: 'Bu link çalışmıyor. Yerine yenisi yapılmış olabilir, bizden yeni bir link iste.', fail: 'Rakamlar yüklenemedi. Birazdan tekrar dene.',
+    empty: 'Bu dönemde henüz kombin görülmedi. Bir müşteri kombine kadar kaydırdığında rakamlar burada çıkar.',
+    seen: 'kombin görüldü', rate: 'kadarında sepete bir şey eklendi', added: 'parça sepete eklendi', value: 'kombinlerden sepete eklenen',
+    chart: 'Gün gün', kSeen: 'Kombin görüldü', kAdd: 'Kombinden bir şey eklendi', hover: 'Rakamları görmek için bir günün üstüne gel',
+    day: (d, x) => `${d}: ${x.v} kombin görüldü, ${x.s} tanesinde ekleme var, ${x.a} parça`,
+    top: 'Bu ay en çok eklenenler', topNone: 'Bu ay henüz bir şey eklenmedi.', plan: 'Bu ayki paketin', photos: 'Yeni model fotoğrafı', ai: 'Stilist notu', of: (a, b) => `${a} / ${b}`,
+    more: x => `Müşteriler ayrıca ${x.u} kez başka bir fikir istedi, ${x.m} kez model fotoğrafı açtı ve ${x.c} kez ürüne tıkladı.`,
+    foot: 'Tutara, müşterinin zaten baktığı ürün dahil değil. Sepete ekleneni sayar, bu ödenen tutarla aynı şey değildir. Sadece toplamları saklarız, tek tek müşteriler hakkında hiçbir şey tutmayız.',
+    about: 'Yoğun günlerde on müşteriden birini sayıp çarparız, o günlerin rakamları yakın bir tahmindir.',
+  },
+};
+const lang = [new URLSearchParams(location.search).get('lang'), ...(navigator.languages || [])].map(l => String(l || '').slice(0, 2)).find(l => COPY[l]) || 'en';
+const T = COPY[lang];
+document.documentElement.lang = lang;
+$('sub').textContent = T.sub;
+document.querySelectorAll('#seg button').forEach(b => { b.textContent = T.days(b.dataset.d); });
+let data = null, span = 30;
+const say = t => { $('msg').hidden = !t; $('msg').textContent = t || ''; };
+const nice = h => { const s = h.replace(/[-_]+/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+function draw() {
+  document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.d) === span));
+  const zero = { v: 0, u: 0, s: 0, a: 0, l: 0, m: 0, c: 0, r: 0 };
+  const end = Date.parse(data.today);
+  const list = Array.from({ length: span }, (_, i) => new Date(end - (span - 1 - i) * 86400000).toISOString().slice(0, 10)).map(d => ({ d, ...zero, ...data.days[d] }));
+  const sum = list.reduce((t, x) => { for (const k in zero) t[k] += x[k]; return t; }, { ...zero });
+  const num = n => n.toLocaleString(lang);
+  const money = new Intl.NumberFormat(lang, { style: 'currency', currency: data.currency, maximumFractionDigits: 0 }).format(sum.r / 100);
+  const date = d => new Date(d + 'T12:00:00Z').toLocaleDateString(lang, { day: 'numeric', month: 'short' });
+  const rate = sum.v ? (sum.s / sum.v).toLocaleString(lang, { style: 'percent', maximumFractionDigits: 1 }) : '0';
+  $('nums').innerHTML = [[num(sum.v), T.seen], [rate, T.rate], [num(sum.a), T.added], [money, T.value]].map(([b, s]) => `<div><b>${esc(b)}</b><span class="soft">${esc(s)}</span></div>`).join('');
+  $('t-chart').textContent = T.chart;
+  $('key').innerHTML = `<span><i style="background:var(--bar)"></i>${esc(T.kAdd)}</span><span><i style="background:var(--bar-soft)"></i>${esc(T.kSeen)}</span>`;
+  const max = Math.max(1, ...list.map(x => Math.max(x.v, x.s)));
+  // The dark part is the share of seen looks something was added from.
+  $('chart').innerHTML = list.map(x => { const s = Math.min(x.s, Math.max(x.v, x.s)); return `<div class="day" tabindex="0" role="img" aria-label="${esc(T.day(date(x.d), x))}"><i style="height:${(Math.max(0, x.v - s) / max) * 100}%"></i><i class="add" style="height:${(s / max) * 100}%"></i></div>`; }).join('');
+  $('axis').innerHTML = `<span>${esc(date(list[0].d))}</span><span>${esc(date(list[span - 1].d))}</span>`;
+  $('read').textContent = sum.v ? T.hover : T.empty;
+  $('t-top').textContent = T.top;
+  const top = data.products[data.today.slice(0, 7)] || [];
+  $('top').innerHTML = top.length ? top.map(([h, n]) => `<li>${data.site ? `<a href="https://${esc(data.site)}/products/${encodeURIComponent(h)}" target="_blank" rel="noopener noreferrer">${esc(nice(h))}</a>` : `<span>${esc(nice(h))}</span>`}<b>${num(n)}</b></li>`).join('') : `<li class="soft">${esc(T.topNone)}</li>`;
+  const p = data.plan;
+  $('t-plan').textContent = T.plan;
+  $('plan').textContent = p.name;
+  $('uses').innerHTML = [[T.photos, p.usedPhotos, p.photos], [T.ai, p.usedAi, p.ai]].map(([t, a, b]) => `<div class="use">${esc(t)}: <b>${esc(T.of(num(a), num(b)))}</b><div><i class="${a >= b ? 'full' : ''}" style="width:${Math.min(100, (a / Math.max(1, b)) * 100)}%"></i></div></div>`).join('');
+  $('foot').textContent = [sum.u + sum.m + sum.c ? T.more(sum) : '', T.foot, list.some(x => x.about) ? T.about : ''].filter(Boolean).join(' ');
+}
+const point = e => { const d = e.target.closest('.day'); if (d) $('read').textContent = d.getAttribute('aria-label'); };
+$('chart').addEventListener('pointerover', point);
+$('chart').addEventListener('focusin', point);
+$('chart').addEventListener('click', point);
+$('seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { span = Number(b.dataset.d); draw(); } });
+
+async function load() {
+  const [, shop, key] = /^#([a-z0-9-]{2,40})\.([0-9a-f]{48})$/.exec(location.hash) || [];
+  $('panel').hidden = true; $('seg').hidden = true;
+  if (!key) { say(T.bad); return; }
+  say(T.loading);
+  try {
+    const r = await fetch('/api/shop-stats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop, key }) });
+    if (r.status === 401) { say(T.bad); return; }
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+    $('name').textContent = data.name;
+    document.title = `${data.name} · SkyStyle`;
+    say(''); $('panel').hidden = false; $('seg').hidden = false;
+    draw();
+  } catch { say(T.fail); }
+}
+window.addEventListener('hashchange', load);
+load();
+</script>
+</body>
+</html>

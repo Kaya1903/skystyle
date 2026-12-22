@@ -56,6 +56,20 @@ On the stats page, add the shop with its id, plan and site address (for example 
 The stylist note and model photos only work from that address, and stop for the month when
 the plan's quota is used up (the looks keep working without them).
 
+## The shop owner's panel
+
+On the stats page, "Mağaza paneli linki yap" makes a private link to `panel.html` for a shop
+that has a site address. The owner sees how many looks were seen, how many led to an add, how many
+pieces and what value went into the cart, the most added products and this month's plan usage
+(English, Dutch or Turkish, by browser language or `?lang=nl` before the `#`).
+
+* The link is shown once. Making a new one turns the old one off.
+* Counts need the `shop` id on the tag and only come from the shop's own site.
+* Totals only: no cookie, no visitor id, no IP address is stored.
+* A look counts as seen when half of its list has been on screen for a second. The value is
+  what went into the cart (without the product on the page), not paid orders.
+* Past 200 records a day a shop's counts are sampled one in ten and scaled up.
+
 ## Events for analytics
 
 The widget fires `skystyle:shown` (looks shown) and `skystyle:added` (variants added)
