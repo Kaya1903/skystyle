@@ -578,10 +578,39 @@
 
   // Prices the way the store writes them: the theme's money format when it has
   // one ("€ {{amount_with_comma_separator}}"), else the browser's own format.
-  function moneyFormatter() {
+  // How the page itself writes a price ("89,00 zł", "€ 89,-"): read from this product's
+  // own price on the page, so only an amount that is really its price counts.
+  function pageMoney(product) {
+    const prices = new Set((product && product.variants || []).map(v => (typeof v.price === 'number' ? v.price : Math.round(Number(v.price) * 100))));
+    const AFFIX = /^(\p{Sc}|\p{L}{1,3}\.?|\p{L}{1,2}\p{Sc})$/u;
+    for (const el of [...document.querySelectorAll('[class*="price" i], product-price, [class*="money" i]')].slice(0, 80)) {
+      if (el.closest('skystyle-look')) continue;
+      const m = el.textContent.trim().match(/^([^\d]*?)(\s*)(\d[\d.,'’\s]*?)(,-|,–)?(\s*)([^\d\s,.–-][^\d]*)?$/);
+      if (!m) continue;
+      const pre = m[1].trim(), num = m[3].trim(), suf = (m[6] || '').trim(), dec = (num.match(/([.,])\d\d$/) || [])[1] || '';
+      // One currency, before or after; "$39.00 USD" may have both. "From €39" is not a format.
+      if (pre && suf ? !(/^\p{Sc}$/u.test(pre) && /^[A-Z]{3}$/.test(suf)) : !AFFIX.test(pre || suf)) continue;
+      if (!prices.has(Number(num.replace(/\D/g, '')) * (dec ? 1 : 100))) continue;
+      const lang = document.documentElement.lang || 'en';
+      const parts = new Intl.NumberFormat(lang, { useGrouping: true }).formatToParts(12345.6), part = t => (parts.find(x => x.type === t) || {}).value;
+      const point = dec || (m[4] ? ',' : part('decimal') || '.'), seen = (num.match(/\d([.,'’\s])\d{3}(?!\d)/) || [])[1];
+      // The shop's own thousands sign when its price shows one, else the usual one for this currency.
+      const th = seen || (point === '.' ? ',' : /^(zł|kč|kr|ft|pln|czk|sek|nok|dkk|huf|₴|лв)/i.test(pre || suf) ? '\u00a0' : '.');
+      const gapA = m[2] ? '\u00a0' : '', gapB = m[5] ? '\u00a0' : '';
+      return n => {
+        const [i, f] = n.toFixed(2).split('.'), whole = f === '00';
+        const text = i.replace(/\B(?=(\d{3})+(?!\d))/g, th) + (whole && m[4] ? m[4] : whole && !dec ? '' : point + f);
+        return (pre ? pre + gapA : '') + text + (suf ? gapB + suf : '');
+      };
+    }
+    return null;
+  }
+  function moneyFormatter(product) {
     const fmt = (window.theme && window.theme.moneyFormat) || (window.Shopify && window.Shopify.money_format) || cfg.moneyFormat;
     const dashes = [...document.querySelectorAll('[class*="price"]')].slice(0, 30).some(e => /\d,-/.test(e.textContent));
     if (!fmt || !/\{\{\s*amount/.test(fmt)) {
+      const own = pageMoney(product);
+      if (own) return own;
       const cur = (window.Shopify && window.Shopify.currency && window.Shopify.currency.active) || 'EUR';
       return n => new Intl.NumberFormat(document.documentElement.lang || 'en', { style: 'currency', currency: cur }).format(n);
     }
@@ -878,7 +907,7 @@
     .box { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); padding-top: 22px; }
     .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
     h3 { font-family: ${th.heading}; font-weight: 400; font-size: 21px; line-height: 1.2; margin: 0; letter-spacing: 0; }
-    .again { all: unset; cursor: pointer; font-size: 13px; opacity: .7; white-space: nowrap; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+    .again { all: unset; cursor: pointer; font-size: 13px; opacity: .7; white-space: nowrap; text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 4px; }
     .again:hover, .again:focus-visible { opacity: 1; }
     .ctx { font-size: 12.5px; opacity: .6; margin: 6px 0 14px; }
     .mine { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 9px 14px; margin: 0 0 14px; font-size: 13.5px; line-height: 1.3; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: min(${th.btnRadius}, 14px); }
@@ -887,7 +916,8 @@
     .mine small { display: block; font-size: 12px; opacity: .7; margin-top: 1px; }
     .mc { flex: none; font-size: 12.5px; }
     .mc[aria-hidden] { font-size: 20px; line-height: 1; }
-    .mine:hover, .mine:focus-visible, .psz:is(button):hover, .psz:is(button):focus-visible { border-color: currentColor; }
+    .mine:hover, .mine:focus-visible { border-color: currentColor; }
+    .psz:is(button):hover, .psz:is(button):focus-visible { text-decoration-color: currentColor; }
     .fitbox { border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: min(${th.btnRadius}, 14px); padding: 14px; margin: 0 0 14px; }
     .fg { font-size: 12.5px; margin: 0 0 6px; }
     .fr { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
@@ -900,7 +930,7 @@
     .fh, .few { font-size: 12px; opacity: .65; margin: 0 0 12px; }
     .fitdone { all: unset; cursor: pointer; font-size: 13px; padding: 8px 14px; border: 1px solid currentColor; border-radius: ${th.btnRadius}; }
     .psz { all: unset; font-size: 12px; opacity: .8; }
-    button.psz { cursor: pointer; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+    button.psz { cursor: pointer; text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 4px; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; transition: opacity .25s ease; }
     ul.fade { opacity: 0; }
     li { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; padding: 8px 0; }
@@ -1075,7 +1105,7 @@
     place(mount);
     const root = host.attachShadow({ mode: 'open' });
     const th = theme(buyForm(current));
-    const money = moneyFormatter();
+    const money = moneyFormatter(current);
     const ctx = !picked.inSeason ? '' : weather.guess || weather.pinned || !cfg.city ? T.today : `${T.today}, ${esc(cfg.city)}`;
 
     const sized = (src, w) => { if (!src) return ''; try { const u = new URL(src, location.href); u.searchParams.set('width', w * 2); return u.href; } catch { return src; } };
