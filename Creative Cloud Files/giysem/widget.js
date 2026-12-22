@@ -68,7 +68,7 @@
   // ---------- labelling a store product ----------
   // Rules run over the title and product type first (they name the garment),
   // then the description and tags for material, pattern and fit.
-  const SKIP = /\b(socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens?|wanten|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|bra|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit)\b/i;
+  const SKIP = /\b(socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens?|wanten|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|pyjamas?|pajamas?|bra|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit)\b/i;
   const KINDS = [
     // [pattern, slot, kind]  first match wins, so specific words come first
     [/\b(dress|jurk|robe|kleid|vestido|abito)\b/i, 'bottom', 'dress'],
@@ -200,8 +200,11 @@
     let [, slot, kind] = hit;
     const body = strip(p.body_html || p.description).slice(0, 1500);
     const all = `${head} ${tags.join(' ')} ${body}`;
-    const fit = /\bmen\b|\bheren\b|\bhommes?\b/i.test(tags.join(' ')) && !/\bwomen\b|\bdames\b/i.test(tags.join(' ')) ? 'men'
-      : /\bwomen\b|\bdames\b|\bfemmes?\b|\bdamen\b/i.test(tags.join(' ')) ? 'women' : (shopFit || 'unisex');
+    // Who it is for, in the shop's own language. A bare "man" only counts as a whole tag.
+    const says = re => tags.concat(type).some(t => re.test(t));
+    const forWomen = says(/(?<!\p{L})(women|womens|ladies|dames?|vrouw(en)?|femmes?|damen|mujer(es)?|donn[ae]|kobiet[ay]|damsk\p{L}+|kad[ıi]n)(?!\p{L})/iu);
+    const forMen = says(/(?<!\p{L})(men|mens|heren|mannen|hommes?|herren|hombres?|uom[oi](ni)?|m[eę][zż]czy[zź]n\p{L}*|m[eę]sk\p{L}+|erkek)(?!\p{L})|^man$/iu);
+    const fit = forWomen ? 'women' : forMen ? 'men' : (shopFit || 'unisex');
     // Women's cuts have their own drawings for a few kinds.
     if (fit === 'women' && kind === 'blazer') kind = 'blazerw';
     if (fit === 'women' && kind === 'puffer') kind = 'pufferw';
@@ -220,6 +223,9 @@
     // Bare arms: a gilet or sleeveless jacket keeps less warm than its fabric suggests.
     if (slot === 'outer' && (kind === 'vest' || /\b(sleeveless|mouwloos|sans manches|[aä]rmellos)\b/i.test(head))) { kind = 'vest'; warmth -= 1; }
     warmth = Math.max(1, Math.min(5, warmth));
+    // Bare arms again: a thick cotton or merino tee is still no jumper.
+    if (['tee', 'polo', 'shortshirt'].includes(kind)) warmth = Math.min(warmth, 2);
+    if (kind === 'tank') warmth = 1;
 
     let formality;
     if (RELAXED.has(kind) || /\b(jogg\w*|sweat ?pants?|track ?pants?|training)\b/i.test(head)) formality = 1;
@@ -286,7 +292,7 @@
   const bareTop = (items, w) => w.feelsLike <= 8 && items.some(isThin) && !items.some(i => i.kind === 'dress') && items.some(i => i.slot === 'mid');
 
   // A blazer, denim jacket or windbreaker is no winter coat, not even a wool blazer.
-  const isLight = i => i.slot === 'outer' && (['blazer', 'blazerw', 'cropjacket', 'windbreaker'].includes(i.kind) || (i.kind === 'jacket' && /\b(denim|jeans)\b/i.test(i.name || '')));
+  const isLight = i => i.slot === 'outer' && (['blazer', 'blazerw', 'cropjacket', 'windbreaker'].includes(i.kind) || (['jacket', 'coat'].includes(i.kind) && /\bspijker\w+|\bjeansja\w+|\bveste? en jean/i.test(i.name || '')) || (i.kind === 'jacket' && /\b(denim|jeans?)\b/i.test(i.name || '')));
 
   // The engine compares everything with everything, so it gets a part of each shelf:
   // up to 50 pieces a slot, every kind in turn, a different part on every page. That
@@ -714,7 +720,10 @@
   //   old: first is a kept copy from a while ago, so prices and stock may have moved
   async function openCatalog(shopFit) {
     const key = `skystyle:catalog3:${location.host}`; // 3: with prices on the items
-    const cached = store.get(key);
+    // Names, links and prices belong to one language and market of the shop: a copy made
+    // before the shopper switched is not used.
+    const at = [shopRoot(), document.documentElement.lang, window.Shopify && window.Shopify.currency && window.Shopify.currency.active].join('|');
+    const kept = store.get(key), cached = kept && kept.at === at ? kept : null;
     const age = cached ? Date.now() - cached.t : Infinity;
     if (age < CATALOG_TTL) return { first: cached, rest: null };
     const pageOf = async n => (await getJSON(`${shopRoot()}products.json?limit=250&page=${n}`, true)).products || [];
@@ -742,7 +751,7 @@
     const finish = async () => {
       for (let n = 4; more && n <= MAX_PAGES; n += 3) await group(n);
       if (partial && cached) return null; // the kept copy knows more
-      const out = { t: Date.now() - (partial ? CATALOG_TTL - 2 * 60 * 1000 : 0), ...read(products) };
+      const out = { at, t: Date.now() - (partial ? CATALOG_TTL - 2 * 60 * 1000 : 0), ...read(products) };
       const keep = () => {
         // Browsers give a site about 5 million characters, and the theme needs some too:
         // a big catalog is kept with fewer photos, a huge one is read again on each page.
@@ -1023,13 +1032,17 @@
     return all;
   }
   let gathered = null;
+  let live = null; // the block on the page now: { host, back }
+  const handleNow = () => (location.pathname.match(/\/products\/([^/?#]+)/) || [])[1] || null;
 
   async function run() {
     const need = gathered || gather();
     gathered = null;
     if (!need || !findMount()) return;
     const exclude = new Set([].concat(cfg.exclude || []).flatMap(x => String(x).split(',')).map(x => x.trim()).filter(Boolean));
+    const asked = handleNow();
     const [current, engine, source, weather] = await need;
+    if (handleNow() !== asked) return; // the shopper is on another product by now
     const shopFit = cfg.fit || null;
 
     // The product on the page is read fresh (its stock may have changed since the catalog was cached).
@@ -1731,8 +1744,11 @@
       }
     });
 
-    // A theme may rebuild its product column while it starts up: then the block goes back in.
-    if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(() => { if (host.isConnected) return; const m = findMount(current); if (m) place(m); }, 300), { once: true });
+    // A theme may rebuild its product column, while it starts up or when a colour is
+    // picked: then the block goes back in (see the watch below).
+    const back = () => { if (host.isConnected) return; const m = findMount(current); if (m) place(m); };
+    live = { host, back };
+    if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(back, 300), { once: true });
     await makeRest();
     const fresh = source.old && rest ? rest.then(cat => cat && freshen(cat)).catch(() => {}) : null;
     window.dispatchEvent(new CustomEvent('skystyle:shown', { detail: { product: self.id, looks: looks.length, ms } }));
@@ -1744,6 +1760,25 @@
   const start = () => run().catch(err => { if (cfg.debug) console.warn('[SkyStyle]', err); });
   window.SkyStyleWidget = { label, card, start };
   if (cfg.manual) return;
+  // Some themes swap the page's content without loading a new page. The block then comes
+  // back when it was wiped, and starts again when the page is about another product.
+  let seenHandle = handleNow(), tries = 0, starting = false;
+  setInterval(() => {
+    const h = handleNow();
+    if (h !== seenHandle) {
+      seenHandle = h;
+      if (live) live.host.remove();
+      live = null;
+      tries = h ? 10 : 0;
+    }
+    if (live) {
+      if (!live.host.isConnected) live.back();
+    } else if (tries > 0 && !starting) {
+      tries--;
+      starting = true;
+      start().then(() => { starting = false; });
+    }
+  }, 700);
   gathered = gather();
   if (!gathered) return;
   if (document.readyState === 'complete') setTimeout(start, 0);

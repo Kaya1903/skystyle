@@ -100,6 +100,7 @@ function partsOf(src) {
   return new Function(`const strip = html => String(html || '').replace(/<[^>]*>/g, ' ');\nconst ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];\n${src.slice(a, b)}\nreturn { label, pickLooks, startLooks: typeof startLooks === 'function' ? startLooks : null, tasteOf: typeof tasteOf === 'function' ? tasteOf : null, tasteNote: typeof tasteNote === 'function' ? tasteNote : null, IS: typeof IS === 'object' ? IS : null, sizeInfo: typeof sizeInfo === 'function' ? sizeInfo : null, inMySize: typeof inMySize === 'function' ? inMySize : null, knitSpot: typeof knitSpot === 'function' ? knitSpot : null, trimLook };`)();
 }
 const WORDS = [
+  ['Poplin pyjama shirt', 'Shirt', null], ['Satin Pajama Pants', 'Pants', null],
   // Read wrong in shops we looked at: a bag as a puffer coat, a tank top as a warm top.
   ['Puffer Mini Ripstop Sacoche Brown', 'Accessories', 'accessory', 'bag'], ['Quilted Tote Black', 'Bags', 'accessory', 'tote'], ['Puffer Coat Brown', 'Coats', 'outer'], ['Puffer Phone Case', 'Accessories', null],
   ['Tuna tanktop zwart', 'Top', 'top', 'tank'], ['Rue Tank Top', 'Tops', 'top', 'tank'], ['Dylan coltrui', 'Knitwear', 'top', 'sweater'], ['Original Navy regenjas', 'Jas', 'outer', 'trench'], ['Yellow Raincoat', '', 'outer', 'trench'],
@@ -150,6 +151,23 @@ function rules(src, { quick = false } = {}) {
     if (slot === null ? l : (!l || l.slot !== slot || (kind && l.kind !== kind))) bad.push(`"${title}" → ${got}, beklenen ${slot || 'yok'}${kind ? '/' + kind : ''}`);
   }
   res.push([`Ürün tanıma: ${WORDS.length} isim, 4 dilde`, bad]);
+
+  // Who a piece is for, from the shop's tags in its own language.
+  bad = [];
+  for (const [tags, want] of [['Kleding,Vrouw,SS26', 'women'], ['Man,Top', 'men'], ['mannen', 'men'], ['Femme', 'women'], ['Homme,Nouveau', 'men'], ['Herren', 'men'], ['Damen', 'women'], ['Mujer', 'women'], ['Hombre', 'men'], ['Donna', 'women'], ['Uomo', 'men'],
+    ['Kobieta', 'women'], ['Mężczyzna', 'men'], ['Kadın', 'women'], ['Erkek', 'men'], ['women,new', 'women'], ['heren', 'men'], ['Iron Man,cotton', 'unisex'], ['new,cotton', 'unisex'], ['gender:men', 'men'], ['Men,Women', 'women']]) {
+    const l = label({ title: 'Wool Coat', product_type: 'Coats', handle: 'x', tags: tags.split(','), options: [], variants: [] }, null);
+    if (!l || l.fit !== want) bad.push(`"${tags}" → ${l && l.fit}, beklenen ${want}`);
+  }
+  res.push(['Kadın ve erkek etiketleri 8 dilde', bad]);
+
+  // Short sleeves stay a thin top, however thick the cloth is said to be.
+  bad = [];
+  for (const [title, body, most] of [['Summer T-shirt white', 'Thick, soft organic cotton', 2], ['Merino Wool Tee Navy', 'Merino wool', 2], ['Rib Tank Top', 'Chunky rib', 1], ['Pique Polo', 'Thick pique', 2]]) {
+    const l = label({ title, product_type: '', body_html: body, handle: 'x', tags: [], options: [], variants: [] }, 'women');
+    if (!l || l.warmth > most) bad.push(`"${title}" kalınlığı ${l && l.warmth}, en çok ${most} olmalı`);
+  }
+  res.push(['Kısa kollu üst kalın sayılmaz', bad]);
 
   bad = [];
   if (!sizeInfo) bad.push('beden okuma yok');
@@ -334,6 +352,10 @@ function rules(src, { quick = false } = {}) {
           }
         }
     }
+    // The same in the shop's own language: a "spijkerjasje" is a denim jacket too.
+    { const L = STORES.womens.items.filter(i => i.category !== 'dis').map(i => label({ title: i.name, product_type: '', handle: i.id, tags: ['women'], options: [], variants: [] }, 'women')).filter(Boolean).concat([['Ota spijkerjasje mid worn', 'Jas'], ['Veste en jean', 'Veste'], ['Jeansjacke hell', 'Jacken'], ['Black wool coat', 'Coats']].map(([t, ty]) => label({ title: t, product_type: ty, handle: t, tags: ['women'], options: [], variants: [] }, 'women')).filter(Boolean));
+      const got = new Set(L.filter(i => i.slot === 'bottom').flatMap(self => pickLooks(engine, [self].concat(L.filter(i => i !== self)), self, { feelsLike: 1, wind: 12, rain: 36, sky: 'rain' }, null, '2026-12-22').looks.flat()));
+      for (const t of ['Ota spijkerjasje mid worn', 'Veste en jean', 'Jeansjacke hell']) if (got.has(t)) bad.push('kot ceket mont yerine: ' + t); }
     // A real coat in a denim blue stays a coat.
     { const L = STORES.womens.items.filter(i => i.category !== 'dis').map(i => label({ title: i.name, product_type: '', handle: i.id, tags: ['women'], options: [], variants: [] }, 'women')).filter(Boolean).concat(['Wool coat denim blue', 'Black wool coat', 'Camel wool coat'].map(t => label({ title: t, product_type: '', handle: t, tags: ['women'], options: [], variants: [] }, 'women')));
       const got = new Set(L.filter(i => i.slot === 'bottom').flatMap(self => pickLooks(engine, [self].concat(L.filter(i => i !== self)), self, { feelsLike: 1, wind: 12, rain: 36, sky: 'rain' }, null, '2026-12-22').looks.flat()));
@@ -844,6 +866,39 @@ add('Telefon: alt çizgi yazının hemen altında', { width: 390, mem: MINE }, S
   for (const q of ['.again', 'button.psz']) { const b = S.r.querySelector(q); if (!b) { e.push(q + ' yok'); continue; } const c = S.W.getComputedStyle(b); if (parseFloat(c.borderBottomWidth) > 0 && parseFloat(c.paddingBottom) > 3) e.push(`${q}: çizgi yazıdan ${c.paddingBottom} uzakta`); if (!(parseFloat(c.borderBottomWidth) > 0) && !/underline/.test(c.textDecorationLine)) e.push(q + ': çizgi yok'); }
   return e;
 });
+// Someone switched the language of a shop: the block must not go on with the other language's copy.
+add('Dil: başka dilin ürün listesi kullanılmaz', {}, async S0 => {
+  const k = Object.keys(S0.mem).find(x => /catalog/.test(x)), c = JSON.parse(S0.mem[k]), e = [];
+  c.at = '/nl/|nl|EUR';
+  for (const x of Object.values(c.cards)) { x.name = 'OUDE NAAM'; x.url = '/nl/products/' + x.handle; }
+  const S = await openShop({ layout: S0.sc.layout, mem: { [k]: JSON.stringify(c) } }, S0.src);
+  if (!S.r) return ['bölüm çıkmadı'];
+  if (/OUDE NAAM/.test(S.r.textContent)) e.push('eski dilin adları gösteriliyor');
+  if (S.r.querySelector('a[href*="/nl/"]')) e.push('eski dilin linkine gidiyor');
+  S.f.remove();
+  return e;
+});
+add('Sayfa: tema sonradan içeriği yenilerse bölüm geri gelir', {}, async S => {
+  const info = S.D.getElementById('info');
+  info.innerHTML = info.innerHTML.replace(/<skystyle-look[^]*?<\/skystyle-look>/, '');
+  for (let i = 0; i < 60 && !S.D.querySelector('skystyle-look'); i++) await wait(50);
+  const n = S.D.querySelectorAll('skystyle-look').length;
+  return n === 1 ? [] : [`${n} bölüm var, 1 olmalıydı`];
+});
+add('Sayfa: yenilenmeden başka ürüne geçilince bölüm o ürüne döner', {}, async S => {
+  const next = S.products.find(p => /skirt/i.test(p.title) && p.variants[0].available), info = S.D.getElementById('info');
+  S.W.history.pushState(null, '', '/products/' + next.handle);
+  info.innerHTML = info.innerHTML.replace(/<skystyle-look[^]*?<\/skystyle-look>/, '').replace(/name="id" value="\d+"/, `name="id" value="${next.variants[0].id}"`);
+  let r = null;
+  for (let i = 0; i < 120; i++) { await wait(50); const h = S.D.querySelector('skystyle-look'); r = h && h !== S.host ? h.shadowRoot : null; if (r && r.querySelector('.all')) break; }
+  if (!r) return ['bölüm yeni ürüne dönmedi'];
+  await wait(400);
+  const e = [], hs = [...r.querySelectorAll('li')].map(l => l.dataset.h);
+  if (S.D.querySelectorAll('skystyle-look').length !== 1) e.push('birden çok bölüm var');
+  if (hs.includes(next.handle)) e.push('yeni ürün kendi kombininde');
+  if (hs.some(h => /skirt|trouser|pants|jeans/.test(h))) e.push('etekle birlikte ikinci bir alt var: ' + hs.join(', '));
+  return e;
+});
 add('Beden: kadın sayfasında erkek numaraları yok', { products: makeShop({ copies: 4, men: true }), cfg: { fit: undefined }, edit: P => P.forEach(p => { if (p.tags.includes('men')) p.variants.forEach(v => { if (/^\d+$/.test(v.option2)) v.option2 = String(Number(v.option2) + 10); }); }) }, async S => {
   const nums = [...S.r.querySelectorAll('.fitbox [data-g$=":eu"]')].map(b => Number(b.textContent)), men = S.products.filter(p => p.tags.includes('men')).flatMap(p => p.variants.map(v => Number(v.option2))).filter(Boolean), top = Math.max(...S.products.filter(p => p.tags.includes('women')).flatMap(p => p.variants.map(v => Number(v.option2))).filter(Boolean));
   if (!nums.length || Math.max(...men) <= top) return ['test boş'];
@@ -1017,11 +1072,16 @@ const PLANTS = [
   ['sayfadaki ürün yanlış bedende', "const want = ownFits && mine[sizeKey(ownFits, self, who)];", "const want = null;", 'kayıtlı bedende'],
   ['sayfada seçilen bedeni ezme', "sizeTouched || sizeOf(v) !== startSize", "false", 'sayfada seçilen'],
   ['tükenen bedeni sormadan ekleme', "if (out && !ownAdded &&", "if (false &&", 'tükendiyse sorar'],
+  ['kadın etiketini tanımama', "const forWomen =", "const forWomen = false && ", 'rules'],
   ['temanın dizilişine uymama', "host.style.order = getComputedStyle(beside).order;", "", 'okunamıyorsa'],
   ['formsuz temada bölüm yok', "const b = buyButton();", "const b = null;", 'formu olmayan'],
   ['beden okunamayınca sormadan ekleme', "if (!pageReads()", "if (false && !pageReads()", 'okunamıyorsa'],
   ['fiyat mağazadan farklı yazılıyor', "const own = cfg.moneyFormat ? null : pageMoney(product);", "const own = null;", '^Fiyat'],
   ['başka bir fiyatı örnek alma', "if (!prices.has(", "if (false && !prices.has(", '55'],
+  ['kalın tişört kazak yerine geçer', "if (['tee', 'polo', 'shortshirt'].includes(kind))", "if (false)", 'rules'],
+  ['eski dilin listesini kullanma', "kept.at === at", "true", '^Dil: başka'],
+  ['yenilenen sayfada bölüm kaybolur', "if (!live.host.isConnected) live.back();", ";", 'sonradan içeriği'],
+  ['yeni ürüne geçince eski kombin kalır', "if (h !== seenHandle) {", "if (false) {", 'başka ürüne geçilince'],
   ['erkek numaraları kadın sayfasında', "['women', 'men'].includes(self.fit) && ['women', 'men'].includes(i.fit) && i.fit !== self.fit) continue;", "false) continue;", 'erkek numaraları yok'],
   ['beden düğmesi açıklamasız', "<small>${esc(T.setWhy)}</small>", "", 'ne işe'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
