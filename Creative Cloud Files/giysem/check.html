@@ -47,7 +47,8 @@ clock.onmessage = e => { const f = due.get(e.data); due.delete(e.data); if (f) f
 const later = (f, ms = 0, ...a) => { const id = ++tick; due.set(id, () => f(...a)); clock.postMessage([id, ms]); return id; };
 const wait = ms => new Promise(r => later(r, ms));
 const code = await (await fetch('/widget.js', { cache: 'no-store' })).text();
-const engine = await import('/engine.js');
+const engine = await import('/engine_shop.js?t=' + Date.now()); // what the shops get
+const appEngine = await import('/engine.js');
 const out = { rules: [], shops: [], planted: [] };
 function report(list, name, errors) {
   const li = document.createElement('li');
@@ -94,7 +95,7 @@ const asJs = p => ({ ...p, type: p.product_type, description: p.body_html, avail
 function partsOf(src) {
   const a = src.indexOf('  const SKIP ='), b = src.indexOf('  // What the block shows for a product');
   if (a < 0 || b < 0) throw new Error('label rules not found in widget.js');
-  return new Function(`const strip = html => String(html || '').replace(/<[^>]*>/g, ' ');\nconst ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];\n${src.slice(a, b)}\nreturn { label, pickLooks, sizeInfo: typeof sizeInfo === 'function' ? sizeInfo : null, inMySize: typeof inMySize === 'function' ? inMySize : null, knitSpot: typeof knitSpot === 'function' ? knitSpot : null, trimLook };`)();
+  return new Function(`const strip = html => String(html || '').replace(/<[^>]*>/g, ' ');\nconst ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];\n${src.slice(a, b)}\nreturn { label, pickLooks, startLooks: typeof startLooks === 'function' ? startLooks : null, sizeInfo: typeof sizeInfo === 'function' ? sizeInfo : null, inMySize: typeof inMySize === 'function' ? inMySize : null, knitSpot: typeof knitSpot === 'function' ? knitSpot : null, trimLook };`)();
 }
 const WORDS = [
   ['Leinen-Hemd Weiss', '', 'top', 'shirt'], ['Polo-Shirt Navy', '', 'top'], ['Over-shirt Green', '', 'top', 'shirt'], ['T-shirt Navy', '', 'top', 'tee'],
@@ -121,9 +122,18 @@ const WEATHER = {
   'güneş, 21°': { feelsLike: 21, wind: 8, rain: 5, sky: 'clear', uv: 5 }, 'sıcak, 31°': { feelsLike: 31, wind: 8, rain: 0, sky: 'clear', uv: 8 },
 };
 const weather0 = w => w.feelsLike <= 14;
+// Were the engine's own files changed after engine_shop.js was made?
+const stale = await (async () => {
+  const get = async f => (await fetch(f, { cache: 'no-store' })).text();
+  const files = await Promise.all(['colors', 'visuals', 'wardrobe', 'outfit_catalog', 'outfit_variants', 'outfit', 'engine'].map(m => get(`/${m}.js`)));
+  const stubs = (await get('/engine_shop.js')).split('\n').slice(2, 5).join('\n') + '\n';
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(files.join('') + stubs));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 10) !== engine.BUILD;
+})();
 function rules(src, { quick = false } = {}) {
   const res = [];
-  const { label, pickLooks, sizeInfo, knitSpot, trimLook } = partsOf(src);
+  const { label, pickLooks, startLooks, sizeInfo, knitSpot, trimLook } = partsOf(src);
+  const labelled = p => { const l = label(p, 'women'); if (l) l.price = Number(p.variants[0].price); return l; };
   let bad = [];
   for (const [title, type, slot, kind] of WORDS) {
     const l = label({ title, product_type: type, handle: 'x', tags: [], options: [], variants: [] }, 'women');
@@ -152,24 +162,49 @@ function rules(src, { quick = false } = {}) {
   // A shop of 1,200: quick, and the whole stock gets its turn.
   bad = [];
   {
-    const big = makeShop({ copies: 37 }).map(p => label(p, 'women')).filter(Boolean), used = new Set(), times = [];
-    for (let k = 0; k < (quick ? 6 : 24); k++) { const s = big[(k * 53) % big.length]; const t = performance.now(); const x = pickLooks(engine, [s].concat(big.filter(i => i !== s)), s, WEATHER['yağmur, 3°'], null, '2026-12-22'); times.push(performance.now() - t); x.looks.forEach(l => l.forEach(id => used.add(id))); }
+    const big = makeShop({ copies: 37 }).map(labelled).filter(Boolean), used = new Set(), times = [];
+    const steps = [];
+    for (let k = 0; k < (quick ? 6 : 24); k++) {
+      const s = big[(k * 53) % big.length], all = [s].concat(big.filter(i => i !== s));
+      let t = performance.now();
+      const x = startLooks(engine, all, s, WEATHER['yağmur, 3°'], null, '2026-12-22');
+      times.push(performance.now() - t);
+      if (x.looks.length !== 1) bad.push('ilk kombin beklemeden gelmiyor');
+      for (let go = true; go;) { t = performance.now(); go = x.more(); steps.push(performance.now() - t); }
+      x.looks.forEach(l => l.forEach(id => used.add(id)));
+    }
+    steps.sort((a, b) => a - b);
+    const step = steps[Math.floor(steps.length * 0.6)];
     times.sort((a, b) => a - b);
     // The quick quarter: a busy computer slows some pages down, slow code slows them all.
     const mid = times[times.length >> 2], late = big.slice(600).filter(i => used.has(i.id)).length;
-    if (mid > 400) bad.push(`bir sayfa ${Math.round(mid)} ms`);
+    if (mid > 60) bad.push(`ilk kombin ${Math.round(mid)} ms`);
+    if (step > 60) bad.push(`sonraki kombinler ${Math.round(step)} ms`);
     if (late < (quick ? 3 : 15)) bad.push(`600. üründen sonrakilerden yalnız ${late} parça görünüyor`);
-    res.push([`1.200 ürünlü stok: sayfa başına ${Math.round(mid)} ms`, bad]);
+    res.push([`1.200 ürünlü stok: ilk kombin ${Math.round(mid)} ms, sonrakiler ${Math.round(step)} ms`, bad]);
   }
 
-  const cat = makeShop({ copies: 4 }).map(p => label(p, 'women')).filter(Boolean);
+  // The small engine must say exactly what the app's engine says.
+  bad = [];
+  {
+    const some = makeShop({ copies: 6 }).map(labelled).filter(Boolean), W = Object.values(WEATHER);
+    for (let k = 0; k < (quick ? 5 : 25); k++) {
+      const q = () => ({ catalog: some, weather: W[k % W.length], include: k % 4 ? [some[(k * 17) % some.length].id] : undefined, rotate: k % 3 > 0, count: 3, date: `2026-12-${10 + k % 15}`, customer: { fit: 'women', style: ['casual', 'elegant'][k % 2], occasion: k % 5 ? null : 'work' } });
+      if (JSON.stringify(engine.buildOutfits(q())) !== JSON.stringify(appEngine.buildOutfits(q()))) bad.push(`fark var: deneme ${k}`);
+    }
+    if (engine.BUILD !== (src.match(/const ENGINE_BUILD = '([^']*)'/) || [])[1]) bad.push('widget başka motor sürümü istiyor: python3 build_engine.py');
+    if (stale) bad.push('engine_shop.js eski: python3 build_engine.py');
+  }
+  res.push(['Küçük motor, uygulamanın motoruyla aynı', bad]);
+
+  const cat = makeShop({ copies: 4 }).map(labelled).filter(Boolean);
   // A piece in season must be answered with the shop's real weather.
   { const s = cat.find(i => i.kind === 'trousers'); const r = pickLooks(engine, cat, s, WEATHER['yağmur, 3°'], null, '2026-12-22'); if (!r.inSeason) bad.push('mevsimlik ürün gerçek havayla kurulmadı'); }
   const find = id => cat.find(i => i.id === id);
   const HOT_NO = new Set(['coat', 'wrapcoat', 'parka', 'puffer', 'pufferw', 'boot', 'chelsea', 'beanie', 'scarf']);
   for (const [name, asked] of Object.entries(WEATHER)) {
     bad = [];
-    let looks = 0, knits = 0;
+    let looks = 0, knits = 0, named = 0;
     const pages = cat.filter((_, i) => i % (quick ? 9 : 4) === 1);
     for (const self of pages) {
       const all = [self].concat(cat.filter(i => i !== self));
@@ -178,8 +213,18 @@ function rules(src, { quick = false } = {}) {
       const at = `${self.name}: `;
       if (L.length < 3) bad.push(at + `yalnızca ${L.length} kombin`);
       const shoes = {};
+      const roles = L.map(o => o.role).filter(Boolean);
+      if (new Set(roles).size !== roles.length) bad.push(at + 'aynı karakter iki kez: ' + roles);
+      named += roles.length;
+      const bill = o => o.reduce((a, id) => a + (id === self.id ? 0 : find(id).price), 0);
       for (const o of L) {
         looks++;
+        const rest = o.filter(id => id !== self.id).map(find), core = o.map(find).filter(i => ['top', 'bottom', 'shoes'].includes(i.slot));
+        if (o.role === 'less' && !(bill(o) < bill(L[0]) * 0.9)) bad.push(at + `"uygun fiyatlı" ucuz değil: ${bill(o)} / ${bill(L[0])}`);
+        if (o.role === 'smart' && core.some(i => /T-shirt|Tank|Sneakers|Jeans|Shorts/.test(i.name))) bad.push(at + '"şık" kombinde spor parça: ' + core.map(i => i.name).join(' + '));
+        if (o.role === 'smart' && rest.some(i => /Puffer|Denim Jacket|Gilet|Sleeveless|Beanie/.test(i.name))) bad.push(at + '"şık" kombine yakışmayan: ' + rest.map(i => i.name).join(' + '));
+        if (o !== L[0] && o.role && weather.feelsLike <= 5 && rest.some(i => i.slot === 'outer' && /Blazer|Denim/.test(i.name))) bad.push(at + `soğukta ince ceket (${o.role}): ` + rest.map(i => i.name).join(' + '));
+        if (o.role === 'colour' && !rest.some(i => /Burgundy|Olive/.test(i.name))) bad.push(at + '"renkli" kombinde renk yok');
         const ids = o, its = ids.map(find);
         const n = s => its.filter(i => i && i.slot === s).length;
         const dress = its.some(i => i && ['dress', 'jumpsuit'].includes(i.kind));
@@ -206,7 +251,8 @@ function rules(src, { quick = false } = {}) {
       if (Object.values(shoes).some(v => v > 2)) bad.push(at + 'aynı ayakkabı 3 kombinde');
     }
     if (weather0(asked) && knits < looks * 0.08) bad.push(`hırkalı kombin yok denecek kadar az: ${knits}/${looks}`);
-    res.push([`${name}: ${looks} kombin`, bad]);
+    if (named < looks * 0.6) bad.push(`karakterli kombin az: ${named}/${looks}`);
+    res.push([`${name}: ${looks} kombin, ${named} karakterli`, bad]);
   }
   return res;
 }
@@ -255,8 +301,10 @@ async function openShop(sc, src) {
   W.setTimeout = later; W.clearTimeout = id => { due.delete(id); };
   const mem = { ...(sc.mem || {}) };
   Object.defineProperty(W, 'localStorage', { get() { if (sc.noStorage) throw new Error('blocked'); return { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } }; } });
-  const S = { mem, sc, f, W, D, products, self, cart: new Map(), errors: [], events: [], outside: [], adds: 0, late: 0 };
+  const S = { t0: performance.now(), src, mem, sc, f, W, D, products, self, cart: new Map(), reqs: [], errors: [], events: [], outside: [], adds: 0, late: 0 };
   (sc.inCart ? sc.inCart(products, self) : []).forEach(id => S.cart.set(id, 1));
+  W.addEventListener('skystyle:shown', () => { S.done = true; });
+  if (sc.early) Object.defineProperty(D, 'readyState', { configurable: true, get: () => S.ready || 'loading' });
   W.addEventListener('error', e => S.errors.push(String(e.message)));
   W.addEventListener('unhandledrejection', e => S.errors.push('rejected: ' + String(e.reason)));
   const find = id => { for (const p of products) for (const v of p.variants) if (v.id === Number(id)) return v; return null; };
@@ -265,10 +313,12 @@ async function openShop(sc, src) {
   W.fetch = async (u, o = {}) => {
     const url = new URL(String(u.url || u), location.origin + '/');
     const path = url.pathname;
-    if (url.host.includes('open-meteo')) { if (sc.noWeather) throw new TypeError('offline'); const n = 16, a = v => Array(n).fill(v), t = sc.temp == null ? 3 : sc.temp; return J({ daily: { apparent_temperature_max: a(t), apparent_temperature_min: a(t), precipitation_probability_max: a(30), wind_speed_10m_max: a(15), uv_index_max: a(2), weather_code: a(3) } }); }
+    S.reqs.push(path);
+    if (o.priority === 'low' && path.startsWith('/cart')) S.errors.push('sepet isteği sıraya atılmış: ' + path);
+    if (url.host.includes('open-meteo')) { if (sc.slowWeather) await wait(sc.slowWeather); if (sc.noWeather) throw new TypeError('offline'); const n = 16, a = v => Array(n).fill(v), t = sc.temp == null ? 3 : sc.temp; return J({ daily: { apparent_temperature_max: a(t), apparent_temperature_min: a(t), precipitation_probability_max: a(sc.rain == null ? 30 : sc.rain), wind_speed_10m_max: a(15), uv_index_max: a(2), weather_code: a(3) } }); }
     if (url.origin !== location.origin) { S.outside.push(url.href); throw new TypeError('blocked by the test bench'); }
     if (path.startsWith('/api/')) { if (path === '/api/widget-event') { S.events.push(...(JSON.parse(o.body).events || JSON.parse(o.body).e || [])); return new W.Response(null, { status: 204 }); } return J({ error: 'off' }, 502); }
-    if (path === '/products.json') { if (sc.catalogDown) return J({}, 429); const pg = Number(url.searchParams.get('page') || 1); if (pg === sc.failPage) return J({}, 429); return J({ products: products.slice((pg - 1) * 250, pg * 250) }); }
+    if (path === '/products.json') { if (sc.slowCatalog) await wait(sc.slowCatalog); S.got = (S.got || 0) + 1; if (sc.catalogDown) return J({}, 429); const pg = Number(url.searchParams.get('page') || 1); if (sc.slowPages && sc.slowPages.includes(pg)) await wait(2500); if (pg === sc.failPage) return J({}, 429); return J({ products: products.slice((pg - 1) * 250, pg * 250) }); }
     const m = path.match(/^\/products\/(.+)\.js$/);
     if (m) { const p = products.find(x => x.handle === decodeURIComponent(m[1])); return p ? J(asJs(p)) : J({}, 404); }
     if (path === '/cart.js') return J({ item_count: [...S.cart.values()].reduce((a, b) => a + b, 0), items: [...S.cart].map(([id, quantity]) => ({ id, variant_id: id, quantity })) });
@@ -294,8 +344,13 @@ async function openShop(sc, src) {
   const s = D.createElement('script');
   s.textContent = src;
   D.head.append(s);
+  if (sc.early) await sc.early(S);
   for (let i = 0; i < 80 && !S.host; i++) { await wait(50); S.host = D.querySelector('skystyle-look'); if (sc.none && i > 24) break; }
   S.r = S.host && S.host.shadowRoot;
+  S.viewText = (src.match(new RegExp(`\\n    ${sc.lang || 'en'}: \\{[^\\n]*?view: '([^']+)'`)) || [])[1] || 'View cart';
+  S.before = new Map(S.cart);
+  if (S.r && sc.watch) sc.watch(S);
+  for (let i = 0; i < 160 && S.host && !S.done; i++) await wait(50);
   return S;
 }
 const settle = async S => { await wait(60); for (let i = 0; i < 80 && S.r.querySelector('.all').disabled; i++) await wait(50); await wait(90); };
@@ -394,6 +449,74 @@ add('Yarısı tükenmiş mağaza', { edit: (P, s) => P.forEach((p, i) => { if (p
 add('1.200 ürünlü mağaza, ürün en sonda', { products: null, big: true }, full);
 add('1.200 ürünlü mağaza, çantalar en son sayfada', { bagsLast: true }, async S => { const e = look(S); let bags = 0; for (let i = 0; i < 4; i++) { if (S.r.querySelector('li[data-h*="bag"], li[data-h*="tote"]')) bags++; S.r.querySelector('.again').click(); await wait(300); } if (!bags) e.push('son sayfadaki ürünler görülmedi'); return e; });
 add('1.200 ürünlü mağaza, bir sayfa hata veriyor', { big: true, failPage: 3 }, full);
+// ---- characters, reasons and speed
+const nextLook = async S => { S.r.querySelector('.again').click(); await wait(300); };
+const sumOf = S => [...S.r.querySelectorAll('li')].reduce((a, li) => a + Number(S.products.find(p => p.handle === li.dataset.h).variants[0].price), 0);
+const PROOF = 'Waterproof';
+add('Karakter: isim ve sebep doğru', { rain: 70, width: 360, edit: P => P.forEach((p, i) => { if (/boots|coat|jacket/i.test(p.title) && i % 2) p.body_html = `<p>${PROOF} leather.</p>`; }) }, async S => {
+  const e = look(S), first = sumOf(S), names = [];
+  let wet = 0;
+  for (let k = 0; k < 4; k++) {
+    const el = S.r.querySelector('.role'), name = (el.querySelector('b') || {}).textContent, why = (el.querySelector('span') || {}).textContent || '';
+    if (name) names.push(name);
+    const row = re => [...S.r.querySelectorAll('li')].map(li => S.products.find(p => p.handle === li.dataset.h)).find(p => re.test(p.product_type));
+    if (/shoes are water-resistant/.test(why)) { wet++; if (!row(/Boots|Shoes|Sneakers/).body_html.includes(PROOF)) e.push('ayakkabı su geçirmez değil'); }
+    if (/coat is water-resistant/.test(why)) { wet++; if (!row(/Coats|Jackets|Blazers/).body_html.includes(PROOF)) e.push('ceket su geçirmez değil'); }
+    const m = why.match(/([\d.,]+)[^\d]* less than/); if (m && Math.abs(Number(m[1].replace(',', '.')) - (first - sumOf(S))) > 1.01) e.push(`fark ${m[1]} yazıyor, gerçek ${first - sumOf(S)}`);
+    await nextLook(S);
+  }
+  if (names.length < 3 || new Set(names).size !== names.length) e.push('isimler: ' + names);
+  if (!wet) e.push('yağmurda hiç sebep yazmadı');
+  return e;
+});
+add('Karakter: veri yoksa sebep yazmaz', { rain: 70, temp: 12 }, async S => { const e = []; for (let k = 0; k < 4; k++) { if (/water|wind/i.test(S.r.querySelector('.role').textContent)) e.push('uydurma sebep: ' + S.r.querySelector('.role').textContent); await nextLook(S); } return e; });
+add('Hız: istekler sayfa hazır olmadan gider, bölüm yüklenmeyi beklemez', { early: async S => {
+  await wait(150);
+  S.asked = S.reqs.slice(); S.soon = !!S.D.querySelector('skystyle-look');
+  S.ready = 'interactive'; S.D.dispatchEvent(new S.W.Event('DOMContentLoaded'));
+} }, async S => { const e = await full(S); if (S.soon) e.push('sayfa hazır olmadan çizdi'); for (const p of ['/products.json', `/products/${S.self.handle}.js`]) if (!S.asked.includes(p)) e.push('erken istenmedi: ' + p); return e; });
+add('Hız: tema sütunu yeniden kurunca bölüm geri gelir', { early: async S => {
+  S.ready = 'interactive'; S.D.dispatchEvent(new S.W.Event('DOMContentLoaded'));
+  for (let i = 0; i < 80 && !S.D.querySelector('skystyle-look'); i++) await wait(50);
+  S.D.querySelector('skystyle-look').remove(); S.ready = 'complete'; S.W.dispatchEvent(new S.W.Event('load')); await wait(400);
+} }, full);
+add('Hız: ilk kombin, büyük stokun geri kalanını beklemez', { big: true, watch: S => { S.pages = S.got; S.at = S.r.querySelectorAll('li').length; }, slowCatalog: 400 }, async S => { const e = await full(S); if (S.pages > 3 || !S.at) e.push(`bölüm ${S.pages} sayfa geldikten sonra çıktı`); return e; });
+add('Hız: hava servisi çok yavaşsa bölüm yine çıkar', { slowWeather: 9000, watch: S => { S.took = performance.now() - S.t0; } }, async S => { const e = await full(S); if (S.took > 3500) e.push(`${Math.round(S.took)} ms bekletti`); return e; });
+add('Hız: takılan bir liste ilk kombini bekletmez', { big: true, slowPages: [2, 3], watch: S => { S.took = performance.now() - S.t0; } }, async S => { const e = await full(S); if (S.took > 1500) e.push(`${Math.round(S.took)} ms bekletti`); return e; });
+add('Hız: gelen listede ayakkabı yoksa eksik kombin göstermez', { slowPages: [2, 3], shoesLast: true, watch: S => { S.at = [...S.r.querySelectorAll('li')].map(li => li.dataset.h); } }, async S => { const e = await full(S); if (!S.at.some(h => /boots|loafers|sneakers|flats/.test(h))) e.push('ilk kombinde ayakkabı yok: ' + S.at); return e; });
+const OLD_COPY = async (S0, age, change) => { const k = `skystyle:catalog3:${location.host}`, c = JSON.parse(S0.mem[k]); c.t = Date.now() - age; return { [k]: JSON.stringify(c) }; };
+for (const [name, touch] of [['tükenen parça çıkar', (p) => p.variants.forEach(v => { v.available = false; })], ['fiyat düzelir', (p) => p.variants.forEach(v => { v.price = '777.00'; })]]) {
+  add('Hız: bir saatlik kopya, ' + name, {}, async S0 => {
+    const seen = [...S0.r.querySelectorAll('li')].map(li => li.dataset.h), mem = await OLD_COPY(S0, 3600e3);
+    const products = makeShop(), gone = seen[0];
+    touch(products.find(p => p.handle === gone));
+    let at = null;
+    const S = await openShop({ products, mem, slowCatalog: 900, watch: s => { at = [...s.r.querySelectorAll('li')].map(li => li.dataset.h); } }, S0.src);
+    const e = [];
+    if (!at || !at.length) e.push('kopyadan hemen açılmadı');
+    if (at && !at.includes(gone)) e.push('kopyadaki kombin farklı, deneme boşa');
+    await wait(1500);
+    for (let k = 0; k < 4; k++) {
+      for (const li of S.r.querySelectorAll('li')) { const p = S.products.find(q => q.handle === li.dataset.h); if (!p.variants.some(v => v.available)) e.push('tükenen parça duruyor'); if (!li.querySelector('.pr').textContent.replace(',', '.').includes(Number(p.variants[0].price).toFixed(2))) e.push('eski fiyat: ' + li.querySelector('.pr').textContent); }
+      await nextLook(S);
+    }
+    e.push(...await full(S), ...S.errors);
+    S.f.remove();
+    return e;
+  });
+}
+add('Hız: eklenen parça, stok yenilenince sepette kalır', {}, async S0 => {
+  const mem = { ...await OLD_COPY(S0, 3600e3), ...MINE }, products = makeShop();
+  const S = await openShop({ products, mem, slowCatalog: 1500 }, S0.src);
+  const li = [...S.r.querySelectorAll('li')][0], h = li.dataset.h;
+  li.querySelector('.add').click(); await settle(S);
+  products.find(p => p.handle === h).variants.forEach(v => { v.available = false; });
+  await wait(2200);
+  const now = [...S.r.querySelectorAll('li')].find(x => x.dataset.h === h), e = truth(S, 'yenilendi').concat(S.errors);
+  if (!now || !now.querySelector('.add').classList.contains('done')) e.push('sepetteki parça kayboldu');
+  S.f.remove();
+  return e;
+});
 // ---- sizes
 const OK_SIZE = ['M', '36', '28', '38'];
 const rowSize = (S, li) => ((li.querySelector('.psz') || {}).textContent || '').replace(/^\S+ /, '');
@@ -498,7 +621,7 @@ add('Sepet: yavaş mağazada üst üste tıklama', { slow: 500 }, async S => {
   await settle(S); await wait(300); await settle(S);
   return wantAll(S);
 });
-add('Sepet: "başka bir fikir"den hemen sonra basmak', { mem: MINE }, async S => { for (let i = 0; i < 3; i++) { S.r.querySelector('.again').click(); const seen = [...S.r.querySelectorAll('li')].map(l => l.dataset.h); S.r.querySelector('.all').click(); await wait(20); const e = []; await settle(S); for (const id of S.cart.keys()) { const p = S.products.find(q => q.variants.some(v => v.id === id)); if (p !== S.self && !seen.includes(p.handle)) e.push('görünmeyen parça sepete girdi: ' + p.handle); } if (e.length) return e; await wait(300); } return truth(S, 'son'); });
+add('Sepet: "başka bir fikir"den hemen sonra basmak', { mem: MINE }, async S => { for (let i = 0; i < 4; i++) { S.r.querySelector('.again').click(); await wait(300); } for (let i = 0; i < 3; i++) { S.r.querySelector('.again').click(); const seen = [...S.r.querySelectorAll('li')].map(l => l.dataset.h); S.r.querySelector('.all').click(); await wait(20); const e = []; await settle(S); for (const id of S.cart.keys()) { const p = S.products.find(q => q.variants.some(v => v.id === id)); if (p !== S.self && !seen.includes(p.handle)) e.push('görünmeyen parça sepete girdi: ' + p.handle); } if (e.length) return e; await wait(300); } return truth(S, 'son'); });
 add('Sepet: önce tek parça, sonra bütün kombin', {}, async S => {
   const li = S.r.querySelector('li'); li.querySelector('.add').click(); await settle(S);
   const z = S.r.querySelector('li .sizes:not([hidden]) .sz'); if (z) { z.click(); await settle(S); }
@@ -541,13 +664,14 @@ async function runScenario({ name, sc, run }, src) {
   const cfg = { ...sc };
   if (sc.big) { cfg.products = makeShop({ copies: 37 }).slice(0, 1200); const i = cfg.products.findIndex(p => p.handle.startsWith('tailored-blazer')); cfg.products.push(cfg.products.splice(i, 1)[0]); cfg.self = cfg.products.at(-1).handle; }
   if (sc.bagsLast) { const all = makeShop({ copies: 37 }), bag = p => /bag|tote/i.test(p.title); cfg.products = all.filter(p => !bag(p)).concat(all.filter(bag)); }
+  if (sc.shoesLast) { const all = makeShop({ copies: 20 }), shoe = p => /boots|loafers|sneakers|flats|sandals/i.test(p.title); cfg.products = all.filter(p => !shoe(p)).concat(all.filter(shoe)); }
   if (sc.small) cfg.products = makeShop({ copies: 1 }).filter(p => /blazer|t-shirt|jeans|sneakers|shoulder|beanie/i.test(p.title));
   let S, e;
   try {
     S = await openShop(cfg, src);
     if (!cfg.none) e = visible(S);
     if (!e || !e.length) {
-      if (S.r) { S.viewText = (src.match(new RegExp(`\\n    ${cfg.lang || 'en'}: \\{[^\\n]*?view: '([^']+)'`)) || [])[1] || 'View cart'; S.before = new Map(S.cart); await wait(120); }
+      if (S.r) await wait(120);
       e = await run(S);
     }
     e = e.concat(S.errors.map(x => 'kod hatası: ' + x), S.outside.map(x => 'dışarı istek: ' + x));
@@ -588,6 +712,18 @@ const PLANTS = [
   ['yağmurda ceket düşüyor', "!(w.rain >= 40) && !(w.wind >= 30) && !['rain', 'snow', 'storm'].includes(w.sky) && ", "", 'Hırka'],
   ['eklenen parça değişiyor', "if (chosen[li.dataset.h] === 'added') return; // what is in the cart stays as it is", "", 'artık değişmez'],
   ['telefonda küçük düğme', ".add { padding: 11px 13px; }", "", '360'],
+  ['her kombine isim verme', "ids.role = role ? (IS[role](its, self, made) ? role : null)", "ids.role = role ? role", 'rules'],
+  ['ucuz olmayana uygun fiyatlı deme', "made.every(m => c <= costs(m, self.id) * 0.85)", "true", 'rules'],
+  ['uydurma sebep', "if (wet && shoes && shoes.rainproof) return T.wShoes;", "if (wet && shoes) return T.wShoes;", 'Karakter'],
+  ['isteklerin geç gitmesi', "  gathered = gather();\n  if (!gathered) return;", "", 'erken|hazır olmadan'],
+  ['silinen bölüm geri gelmez', "if (host.isConnected) return; const m", "return; const m", 'yeniden kurunca'],
+  ['stok yenilenince düzeltmeme', "rest.then(cat => cat && freshen(cat))", "rest", 'bir saatlik'],
+  ['sepetteki parçayı düşürme', "{ if (!cards[id]) { cards[id] = before[id]; itemOf.set(id, items.get(id)); } continue; }", "{ }", 'sepette kalır'],
+  ['sepet isteğini sıraya atma', "...(quiet ? { priority: 'low' } : {})", "priority: 'low'", 'sade sayfa'],
+  ['yavaş havayı bekleme', "new Error('weather is late')), 2000)", "new Error('weather is late')), 60000)", 'hava servisi'],
+  ['takılan listeyi bekleme', "return { first: soon,", "await whole; return { first: soon,", 'takılan'],
+  ['eksik kombini gösterme', "has('shoes') && ", "", 'gelen listede'],
+  ['ilk kombin bütün stoku bekler', "return { first: read(products), rest: finish().catch(() => null) };", "return { first: await finish(), rest: null };", 'geri kalanını'],
 ];
 
 const t0 = performance.now();

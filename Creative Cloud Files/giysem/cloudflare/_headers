@@ -13,3 +13,8 @@
 /demo_looks/*
   Cache-Control: public, max-age=86400
 
+# The store widget's engine: the widget asks for an exact version (?v=...), so a
+# browser may keep it for good and later pages don't ask at all.
+/engine_shop.js
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

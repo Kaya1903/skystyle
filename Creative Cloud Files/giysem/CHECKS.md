@@ -21,6 +21,9 @@ zaman kullanıcının onayıyla olur.
 
 `server.py` açıkken `http://localhost:8420/check.html`. Bir iki dakika sürer, sonunda
 "Hepsi geçti" yazmalı. Mağaza, sepet ve hava sahtedir; hiçbir şey dışarı gitmez.
+Motorun dosyalarından biri değiştiyse önce `python3 build_engine.py` çalıştırılır (mağazalara giden
+küçük motor, `engine_shop.js`). Unutulursa kontrol "engine_shop.js eski" der.
+
 `?only=sepet` sahte mağazalardan yalnız adı uyanları çalıştırır.
 
 `?plant=1` kontrolün kendi sınavıdır: widget bilerek, her seferinde tek hatayla bozulur

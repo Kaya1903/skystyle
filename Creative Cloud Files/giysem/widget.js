@@ -12,7 +12,7 @@
 //   1. the store's public catalog (/products.json) is read and labelled with
 //      simple word rules (slot, kind, colour, warmth, formality, pattern),
 //   2. the next two weeks' weather for the store's city comes from Open-Meteo,
-//   3. the SkyStyle engine (engine.js, same as the app) builds looks around the
+//   3. the SkyStyle engine (engine_shop.js, same rules as the app) builds looks around the
 //      product on the page, from pieces that are in stock right now.
 // Sold-out pieces never reach the engine, so they leave the look by themselves.
 //
@@ -22,7 +22,7 @@
 //   mount: a CSS selector to put the block in (default: after the add to cart form)
 //   exclude: product handles to keep out of looks (gift cards, samples ...)
 //   weather: { feelsLike, wind, rain, sky } to pin the weather (previews, tests)
-//   engine: the URL of engine.js, for stores that host it themselves
+//   engine: the URL of engine_shop.js, for stores that host it themselves
 (function () {
   'use strict';
   if (window.__skystyleWidget) return;
@@ -32,7 +32,10 @@
   const data = (script && script.dataset) || {};
   const cfg = Object.assign({}, data, window.SkyStyleConfig || {});
   const BASE = cfg.base || (script && script.src ? new URL('.', script.src).href : 'https://skystyle.pages.dev/');
-  const CATALOG_TTL = 20 * 60 * 1000;
+  // The engine in one small file, made by build_engine.py (which also fills in this version).
+  const ENGINE_BUILD = 'f27404af2e';
+  const CATALOG_TTL = 20 * 60 * 1000; // after this the catalog is read again, behind the looks
+  const CATALOG_OLD = 24 * 60 * 60 * 1000; // older than this it is no longer shown first
   const WEATHER_TTL = 6 * 60 * 60 * 1000;
   const MAX_PAGES = 12; // 250 products each
   const ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];
@@ -48,14 +51,14 @@
 
   // ---------- copy ----------
   const COPY = {
-    en: { title: 'Complete the look', another: 'Another idea', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for the weeks ahead', by: 'Looks by SkyStyle', error: 'Could not add it, please try again', model: 'See it on a model', modelWait: 'Dressing the model, about {s} seconds', modelNote: 'Made with AI from the shop’s own product photos. Small details can differ.', modelFail: 'Couldn’t make it right now, try again in a bit', stylist: 'Stylist’s note', setMine: 'Shop in my sizes', mine: 'My sizes', fitHint: 'Looks only use pieces in stock in your size. Saved on this device.', few: 'Not enough left in your sizes, so some pieces come in others.', gTop: 'Tops and jackets', gBottom: 'Trousers, skirts, dresses', gShoes: 'Shoes', done: 'Done' },
-    nl: { title: 'Maak de look compleet', another: 'Ander idee', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor de komende weken', by: 'Looks door SkyStyle', error: 'Toevoegen lukte niet, probeer het opnieuw', model: 'Bekijk het op een model', modelWait: 'Het model wordt aangekleed, nog zo’n {s} seconden', modelNote: 'Met AI gemaakt van de eigen productfoto’s. Kleine details kunnen afwijken.', modelFail: 'Dat lukte nu niet, probeer het zo nog eens', stylist: 'Tip van de stylist', setMine: 'Toon mijn maten', mine: 'Mijn maten', fitHint: 'Looks met alleen items die er in jouw maat zijn. Bewaard op dit apparaat.', few: 'Er is te weinig in jouw maten, dus sommige items zijn er alleen in een andere maat.', gTop: 'Tops en jassen', gBottom: 'Broeken, rokken, jurken', gShoes: 'Schoenen', done: 'Klaar' },
-    de: { title: 'Komplettiere den Look', another: 'Andere Idee', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für die nächsten Wochen', by: 'Looks von SkyStyle', error: 'Hat nicht geklappt, bitte nochmal versuchen', model: 'Am Model ansehen', modelWait: 'Das Model wird angezogen, noch etwa {s} Sekunden', modelNote: 'Mit KI aus den eigenen Produktfotos des Shops erstellt. Kleine Details können abweichen.', modelFail: 'Hat gerade nicht geklappt, bitte gleich nochmal versuchen', stylist: 'Tipp der Stylistin', setMine: 'In meinen Größen zeigen', mine: 'Meine Größen', fitHint: 'Looks nur mit Teilen, die es in deiner Größe gibt. Auf diesem Gerät gespeichert.', few: 'In deinen Größen ist zu wenig da, einige Teile gibt es nur in anderen.', gTop: 'Oberteile und Jacken', gBottom: 'Hosen, Röcke, Kleider', gShoes: 'Schuhe', done: 'Fertig' },
-    fr: { title: 'Complétez le look', another: 'Une autre idée', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Pensé pour les semaines à venir', by: 'Looks par SkyStyle', error: 'Ajout impossible, réessayez', model: 'Voir sur un mannequin', modelWait: 'On habille le mannequin, encore environ {s} secondes', modelNote: 'Créé par IA à partir des photos produits de la boutique. De petits détails peuvent varier.', modelFail: 'Impossible pour le moment, réessayez dans un instant', stylist: 'Le conseil de la styliste', setMine: 'Voir dans mes tailles', mine: 'Mes tailles', fitHint: 'Des looks avec seulement des pièces en stock dans votre taille. Enregistré sur cet appareil.', few: 'Il reste trop peu de pièces dans vos tailles, certaines n’existent que dans une autre.', gTop: 'Hauts et vestes', gBottom: 'Pantalons, jupes, robes', gShoes: 'Chaussures', done: 'OK' },
-    es: { title: 'Completa el look', another: 'Otra idea', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para las próximas semanas', by: 'Looks de SkyStyle', error: 'No se pudo añadir, inténtalo de nuevo', model: 'Verlo en una modelo', modelWait: 'Vistiendo a la modelo, unos {s} segundos', modelNote: 'Creado con IA a partir de las fotos de producto de la tienda. Pueden variar pequeños detalles.', modelFail: 'No se pudo ahora, inténtalo en un momento', stylist: 'Nota de la estilista', setMine: 'Ver en mis tallas', mine: 'Mis tallas', fitHint: 'Looks solo con prendas disponibles en tu talla. Guardado en este dispositivo.', few: 'Queda poco en tus tallas, así que algunas prendas están en otra.', gTop: 'Tops y chaquetas', gBottom: 'Pantalones, faldas, vestidos', gShoes: 'Zapatos', done: 'Listo' },
-    it: { title: 'Completa il look', another: 'Un’altra idea', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per le prossime settimane', by: 'Look di SkyStyle', error: 'Non è stato possibile aggiungerlo, riprova', model: 'Guardalo indossato', modelWait: 'Stiamo vestendo la modella, circa {s} secondi', modelNote: 'Creato con l’IA dalle foto prodotto del negozio. Piccoli dettagli possono variare.', modelFail: 'Non è stato possibile ora, riprova tra poco', stylist: 'Il consiglio della stylist', setMine: 'Mostra le mie taglie', mine: 'Le mie taglie', fitHint: 'Look solo con capi disponibili nella tua taglia. Salvato su questo dispositivo.', few: 'È rimasto poco nelle tue taglie, quindi alcuni capi ci sono solo in un’altra.', gTop: 'Top e giacche', gBottom: 'Pantaloni, gonne, abiti', gShoes: 'Scarpe', done: 'Fatto' },
-    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na najbliższe tygodnie', by: 'Stylizacje SkyStyle', error: 'Nie udało się dodać, spróbuj ponownie', model: 'Zobacz na modelce', modelWait: 'Ubieramy modelkę, jeszcze około {s} sekund', modelNote: 'Stworzone przez AI ze zdjęć produktów sklepu. Drobne szczegóły mogą się różnić.', modelFail: 'Teraz się nie udało, spróbuj za chwilę', stylist: 'Rada stylistki', setMine: 'Pokaż w moich rozmiarach', mine: 'Moje rozmiary', fitHint: 'Stylizacje tylko z rzeczy dostępnych w twoim rozmiarze. Zapisane na tym urządzeniu.', few: 'W twoich rozmiarach zostało za mało, więc niektóre rzeczy są w innym.', gTop: 'Góry i kurtki', gBottom: 'Spodnie, spódnice, sukienki', gShoes: 'Buty', done: 'Gotowe' },
-    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Önümüzdeki haftaların havasına göre', by: 'Kombinler SkyStyle', error: 'Eklenemedi, tekrar dene', model: 'Modelin üzerinde gör', modelWait: 'Model giydiriliyor, yaklaşık {s} saniye', modelNote: 'Mağazanın kendi ürün fotoğraflarından yapay zekâyla üretildi. Küçük ayrıntılar farklı olabilir.', modelFail: 'Şu an olmadı, birazdan tekrar dene', stylist: 'Stilistin notu', setMine: 'Bedenime göre göster', mine: 'Bedenlerim', fitHint: 'Kombinlerde yalnızca senin bedeninde olan parçalar çıkar. Bu cihazda saklanır.', few: 'Senin bedeninde az parça kaldı, bazıları başka bedende.', gTop: 'Üst ve ceket', gBottom: 'Pantolon, etek, elbise', gShoes: 'Ayakkabı', done: 'Tamam' },
+    en: { title: 'Complete the look', another: 'Another idea', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for the weeks ahead', by: 'Looks by SkyStyle', error: 'Could not add it, please try again', model: 'See it on a model', modelWait: 'Dressing the model, about {s} seconds', modelNote: 'Made with AI from the shop’s own product photos. Small details can differ.', modelFail: 'Couldn’t make it right now, try again in a bit', stylist: 'Stylist’s note', setMine: 'Shop in my sizes', mine: 'My sizes', fitHint: 'Looks only use pieces in stock in your size. Saved on this device.', few: 'Not enough left in your sizes, so some pieces come in others.', gTop: 'Tops and jackets', gBottom: 'Trousers, skirts, dresses', gShoes: 'Shoes', done: 'Done', day: 'Everyday', smart: 'Dressed up', colour: 'With colour', less: 'Easy on the budget', wShoes: 'The shoes are water-resistant, ready for rainy days.', wCoat: 'The coat is water-resistant, ready for rainy days.', wWind: 'The coat keeps the wind out, good for breezy days.', wWarm: 'A thick coat that keeps you warm in the cold.', wLess: '{m} less than the first look.' },
+    nl: { title: 'Maak de look compleet', another: 'Ander idee', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor de komende weken', by: 'Looks door SkyStyle', error: 'Toevoegen lukte niet, probeer het opnieuw', model: 'Bekijk het op een model', modelWait: 'Het model wordt aangekleed, nog zo’n {s} seconden', modelNote: 'Met AI gemaakt van de eigen productfoto’s. Kleine details kunnen afwijken.', modelFail: 'Dat lukte nu niet, probeer het zo nog eens', stylist: 'Tip van de stylist', setMine: 'Toon mijn maten', mine: 'Mijn maten', fitHint: 'Looks met alleen items die er in jouw maat zijn. Bewaard op dit apparaat.', few: 'Er is te weinig in jouw maten, dus sommige items zijn er alleen in een andere maat.', gTop: 'Tops en jassen', gBottom: 'Broeken, rokken, jurken', gShoes: 'Schoenen', done: 'Klaar', day: 'Voor elke dag', smart: 'Netjes', colour: 'Met kleur', less: 'Budgetvriendelijk', wShoes: 'De schoenen kunnen tegen water, klaar voor regen.', wCoat: 'De jas kan tegen water, klaar voor regen.', wWind: 'De jas houdt de wind tegen, fijn als het waait.', wWarm: 'Een dikke jas die je warm houdt in de kou.', wLess: '{m} minder dan de eerste look.' },
+    de: { title: 'Komplettiere den Look', another: 'Andere Idee', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für die nächsten Wochen', by: 'Looks von SkyStyle', error: 'Hat nicht geklappt, bitte nochmal versuchen', model: 'Am Model ansehen', modelWait: 'Das Model wird angezogen, noch etwa {s} Sekunden', modelNote: 'Mit KI aus den eigenen Produktfotos des Shops erstellt. Kleine Details können abweichen.', modelFail: 'Hat gerade nicht geklappt, bitte gleich nochmal versuchen', stylist: 'Tipp der Stylistin', setMine: 'In meinen Größen zeigen', mine: 'Meine Größen', fitHint: 'Looks nur mit Teilen, die es in deiner Größe gibt. Auf diesem Gerät gespeichert.', few: 'In deinen Größen ist zu wenig da, einige Teile gibt es nur in anderen.', gTop: 'Oberteile und Jacken', gBottom: 'Hosen, Röcke, Kleider', gShoes: 'Schuhe', done: 'Fertig', day: 'Für jeden Tag', smart: 'Schick', colour: 'Mit Farbe', less: 'Preiswert', wShoes: 'Die Schuhe halten Wasser ab, bereit für Regentage.', wCoat: 'Die Jacke hält Wasser ab, bereit für Regentage.', wWind: 'Die Jacke hält den Wind ab, gut für windige Tage.', wWarm: 'Eine dicke Jacke, die in der Kälte warm hält.', wLess: '{m} weniger als der erste Look.' },
+    fr: { title: 'Complétez le look', another: 'Une autre idée', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Pensé pour les semaines à venir', by: 'Looks par SkyStyle', error: 'Ajout impossible, réessayez', model: 'Voir sur un mannequin', modelWait: 'On habille le mannequin, encore environ {s} secondes', modelNote: 'Créé par IA à partir des photos produits de la boutique. De petits détails peuvent varier.', modelFail: 'Impossible pour le moment, réessayez dans un instant', stylist: 'Le conseil de la styliste', setMine: 'Voir dans mes tailles', mine: 'Mes tailles', fitHint: 'Des looks avec seulement des pièces en stock dans votre taille. Enregistré sur cet appareil.', few: 'Il reste trop peu de pièces dans vos tailles, certaines n’existent que dans une autre.', gTop: 'Hauts et vestes', gBottom: 'Pantalons, jupes, robes', gShoes: 'Chaussures', done: 'OK', day: 'Pour tous les jours', smart: 'Habillé', colour: 'En couleur', less: 'Petit budget', wShoes: 'Les chaussures résistent à l’eau, prêtes pour la pluie.', wCoat: 'Le manteau résiste à l’eau, prêt pour la pluie.', wWind: 'Le manteau coupe le vent, bien pour les jours venteux.', wWarm: 'Un manteau épais qui tient chaud quand il fait froid.', wLess: '{m} de moins que le premier look.' },
+    es: { title: 'Completa el look', another: 'Otra idea', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para las próximas semanas', by: 'Looks de SkyStyle', error: 'No se pudo añadir, inténtalo de nuevo', model: 'Verlo en una modelo', modelWait: 'Vistiendo a la modelo, unos {s} segundos', modelNote: 'Creado con IA a partir de las fotos de producto de la tienda. Pueden variar pequeños detalles.', modelFail: 'No se pudo ahora, inténtalo en un momento', stylist: 'Nota de la estilista', setMine: 'Ver en mis tallas', mine: 'Mis tallas', fitHint: 'Looks solo con prendas disponibles en tu talla. Guardado en este dispositivo.', few: 'Queda poco en tus tallas, así que algunas prendas están en otra.', gTop: 'Tops y chaquetas', gBottom: 'Pantalones, faldas, vestidos', gShoes: 'Zapatos', done: 'Listo', day: 'Para cada día', smart: 'Arreglado', colour: 'Con color', less: 'Buen precio', wShoes: 'Los zapatos resisten el agua, listos para la lluvia.', wCoat: 'El abrigo resiste el agua, listo para la lluvia.', wWind: 'El abrigo corta el viento, bien para días ventosos.', wWarm: 'Un abrigo grueso que mantiene el calor cuando hace frío.', wLess: '{m} menos que el primer look.' },
+    it: { title: 'Completa il look', another: 'Un’altra idea', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per le prossime settimane', by: 'Look di SkyStyle', error: 'Non è stato possibile aggiungerlo, riprova', model: 'Guardalo indossato', modelWait: 'Stiamo vestendo la modella, circa {s} secondi', modelNote: 'Creato con l’IA dalle foto prodotto del negozio. Piccoli dettagli possono variare.', modelFail: 'Non è stato possibile ora, riprova tra poco', stylist: 'Il consiglio della stylist', setMine: 'Mostra le mie taglie', mine: 'Le mie taglie', fitHint: 'Look solo con capi disponibili nella tua taglia. Salvato su questo dispositivo.', few: 'È rimasto poco nelle tue taglie, quindi alcuni capi ci sono solo in un’altra.', gTop: 'Top e giacche', gBottom: 'Pantaloni, gonne, abiti', gShoes: 'Scarpe', done: 'Fatto', day: 'Per tutti i giorni', smart: 'Elegante', colour: 'Con colore', less: 'A buon prezzo', wShoes: 'Le scarpe resistono all’acqua, pronte per la pioggia.', wCoat: 'Il cappotto resiste all’acqua, pronto per la pioggia.', wWind: 'Il cappotto ripara dal vento, bene nei giorni ventosi.', wWarm: 'Un cappotto pesante che tiene caldo quando fa freddo.', wLess: '{m} in meno del primo look.' },
+    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na najbliższe tygodnie', by: 'Stylizacje SkyStyle', error: 'Nie udało się dodać, spróbuj ponownie', model: 'Zobacz na modelce', modelWait: 'Ubieramy modelkę, jeszcze około {s} sekund', modelNote: 'Stworzone przez AI ze zdjęć produktów sklepu. Drobne szczegóły mogą się różnić.', modelFail: 'Teraz się nie udało, spróbuj za chwilę', stylist: 'Rada stylistki', setMine: 'Pokaż w moich rozmiarach', mine: 'Moje rozmiary', fitHint: 'Stylizacje tylko z rzeczy dostępnych w twoim rozmiarze. Zapisane na tym urządzeniu.', few: 'W twoich rozmiarach zostało za mało, więc niektóre rzeczy są w innym.', gTop: 'Góry i kurtki', gBottom: 'Spodnie, spódnice, sukienki', gShoes: 'Buty', done: 'Gotowe', day: 'Na co dzień', smart: 'Elegancko', colour: 'Z kolorem', less: 'Na każdą kieszeń', wShoes: 'Buty są odporne na wodę, gotowe na deszcz.', wCoat: 'Kurtka jest odporna na wodę, gotowa na deszcz.', wWind: 'Kurtka chroni przed wiatrem, dobra na wietrzne dni.', wWarm: 'Grube okrycie, które grzeje w zimne dni.', wLess: '{m} mniej niż pierwsza stylizacja.' },
+    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Önümüzdeki haftaların havasına göre', by: 'Kombinler SkyStyle', error: 'Eklenemedi, tekrar dene', model: 'Modelin üzerinde gör', modelWait: 'Model giydiriliyor, yaklaşık {s} saniye', modelNote: 'Mağazanın kendi ürün fotoğraflarından yapay zekâyla üretildi. Küçük ayrıntılar farklı olabilir.', modelFail: 'Şu an olmadı, birazdan tekrar dene', stylist: 'Stilistin notu', setMine: 'Bedenime göre göster', mine: 'Bedenlerim', fitHint: 'Kombinleri senin bedenindeki parçalarla yapıyoruz. Bedenlerin bu cihazda kalır.', few: 'Bedeninde az parça kaldı, şimdilik diğer bedenleri de gösteriyoruz.', gTop: 'Üst ve ceket', gBottom: 'Pantolon, etek, elbise', gShoes: 'Ayakkabı', done: 'Tamam', day: 'Günlük', smart: 'Şık', colour: 'Renkli', less: 'Bütçe dostu', wShoes: 'Ayakkabı suya dayanıklı, yağmurlu günlere hazır.', wCoat: 'Dış giyim suya dayanıklı, yağmurlu günlere hazır.', wWind: 'Dış giyim rüzgarı keser, rüzgarlı günlerde rahat.', wWarm: 'Kalın dış giyim soğukta sıcak tutar.', wLess: 'İlk kombinden {m} daha uygun.' },
   };
   const lang = String(cfg.lang || document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
   const T = COPY[lang] || COPY.en;
@@ -325,39 +328,114 @@
     return c.variants.find(v => v.fit.length === 1 && v.fit[0] === want) || c.variants.find(v => v.fit.includes(want)) || null;
   }
 
+  // ---------- the characters of the looks ----------
+  // Each look has its own idea, and only gets the name when its pieces live up to it:
+  // everyday (day), dressed up (smart), with a colour (colour), for less (less).
+  const NEUTRAL = ['Black', 'White', 'Grey', 'Navy', 'Beige', 'Brown', 'Denim'];
+  const isSmart = i => (i.formality ? i.formality === 3 : ['shirt', 'blouse', 'trousers', 'dress', 'loafer', 'heel', 'chelsea', 'skirt'].includes(i.kind));
+  const isEasy = i => i.formality === 1 || ['hoodie', 'sweatshirt', 'tank', 'leggings', 'shorts', 'slide', 'sneaker', 'jeans', 'tee'].includes(i.kind);
+  const isColour = i => !!i.color && !NEUTRAL.includes(i.color);
+  const body = i => ['top', 'bottom', 'shoes'].includes(i.slot);
+  // A padded, denim or sleeveless jacket is fine on most days, but not in the dressed up look.
+  const sporty = i => (i.slot === 'outer' && (/^(puffer|parka|vest|bomber|windbreaker)/.test(i.kind || '') || /\b(denim|jeans|quilted|padded|gilet|teddy|fleece)\b/i.test(i.name || ''))) || (i.slot === 'accessory' && ['beanie', 'cap', 'tote'].includes(i.kind));
+  const costs = (items, selfId) => items.reduce((sum, i) => sum + (i.id === selfId ? 0 : i.price || 0), 0);
+  const IS = {
+    smart: items => items.filter(i => body(i) && isSmart(i)).length >= 2 && !items.some(i => (body(i) && isEasy(i)) || sporty(i)),
+    colour: (items, self) => items.some(i => i.id !== self.id && i.slot !== 'accessory' && isColour(i)),
+    less: (items, self, made) => { const c = costs(items, self.id); return c > 0 && made.every(m => c <= costs(m, self.id) * 0.85); },
+  };
+  IS.day = items => !IS.smart(items);
+
+  // The pieces a character may use: for each slot the ones that suit it, as long as
+  // they suit the weather too. What earlier looks showed steps back.
+  function roleStock(role, all, self, w, used) {
+    const want = w.feelsLike <= 0 ? 5 : w.feelsLike <= 8 ? 4 : w.feelsLike <= 15 ? 3 : w.feelsLike <= 21 ? 2 : 1;
+    const some = (list, test) => { const x = list.filter(test); return x.length ? x : list; };
+    const accent = role === 'colour' && ['top', 'outer', 'bottom'].find(s => s !== self.slot && all.filter(i => i.slot === s && isColour(i) && Math.abs(i.warmth - want) <= 1).length >= 2);
+    const out = [];
+    for (const slot of ORDER) {
+      if (slot === self.slot) continue;
+      let pool = all.filter(i => i.slot === slot);
+      if (slot !== 'accessory') pool = some(pool, i => Math.abs(i.warmth - (slot === 'top' && want >= 4 ? want - 1 : want)) <= 1);
+      if (slot === 'outer' && want >= 4) pool = some(pool, i => i.warmth >= want); // near freezing: a real coat, no blazer or thin jacket
+      if (role === 'smart') pool = some(pool, i => !sporty(i));
+      if (w.rain >= 50 && (slot === 'shoes' || slot === 'outer')) pool = some(pool, i => i.rainproof && (used.get(i.id) || 0) < 2);
+      pool = some(pool, i => !used.has(i.id) || (i.rainproof && w.rain >= 50 && used.get(i.id) < 2));
+      if (role === 'smart' && slot === 'outer' && want < 4) pool = some(pool, isSmart);
+      if (role === 'smart' && body({ slot })) pool = some(some(pool, i => !isEasy(i)), isSmart);
+      if (role === 'day' && body({ slot })) pool = some(pool, i => !isSmart(i));
+      if (role === 'colour') pool = slot === accent ? some(pool, isColour) : slot === 'accessory' ? pool : some(pool, i => !isColour(i));
+      if (role === 'less') pool = pool.slice().sort((a, b) => (a.price || 0) - (b.price || 0)).slice(0, Math.max(4, Math.ceil(pool.length * 0.25)));
+      out.push(...pool);
+    }
+    return out;
+  }
+
   // The looks for one product. Runs on the shop's weather; a product that is out of
   // season (sandals in December, a wool coat in June) gets looks for the nearest
   // weather it is made for, instead of an empty page.
-  function pickLooks(engine, all, self, weather, occasion, date) {
+  // The first look is made at once; each call of more() makes one more, so the page
+  // can show the first while the others are still being thought of.
+  function startLooks(engine, all, self, weather, occasion, date) {
     const temps = [0, 6, 13, 20, 26].sort((a, b) => Math.abs(a - weather.feelsLike) - Math.abs(b - weather.feelsLike));
     const tries = [weather].concat(temps.map(t => ({ feelsLike: t, wind: 10, rain: 20, sky: 'cloudy' })));
     for (const w of tries) {
       // Near freezing, nobody is shown a sleeveless jacket or summer shoes to go with it.
       const cold = i => w.feelsLike <= 6 && ((i.slot === 'outer' && i.kind === 'vest') || (i.slot === 'shoes' && (i.warmth <= 1 || i.openHeel)));
-      const catalog = shelves(all.filter(i => i.id === self.id || !cold(i)), self, date);
-      const slotOf = id => (catalog.find(i => i.id === id) || {}).slot;
-      // The engine cuts ids at 80 characters and some product addresses are longer.
-      const short = new Map(), full = new Map();
-      catalog.forEach((i, k) => { const s = i.id.length > 80 ? `~${k}` : i.id; short.set(i.id, s); full.set(s, i.id); });
-      const res = engine.buildOutfits({
-        catalog: catalog.map(i => ({ ...i, id: short.get(i.id) })), weather: w, include: [short.get(self.id)], rotate: true, count: 6, date,
-        customer: { fit: self.fit, style: 'casual', occasion: occasion || null },
-      });
-      const seen = new Set();
-      // One of the four keeps its cardigan or knitted vest: elsewhere those give way to the coat.
+      const stock = all.filter(i => i.id === self.id || !cold(i));
+      const byId = new Map(stock.map(i => [i.id, i]));
+      const looks = [], made = [], used = new Map(), seen = new Set();
       let knit = 0;
-      const dress = (items, k) => {
-        const spot = k > 0 && k < 4 && !knit && self.slot !== 'mid' ? knitSpot(items, self.id, w) : null;
-        if (spot) knit++;
-        return trimLook(items, self.id, spot);
+      const ask = (pool, count, role) => {
+        const catalog = shelves(pool, self, date);
+        // The engine cuts ids at 80 characters and some product addresses are longer.
+        const short = new Map(), full = new Map();
+        catalog.forEach((i, k) => { const s = i.id.length > 80 ? `~${k}` : i.id; short.set(i.id, s); full.set(s, i.id); });
+        const res = engine.buildOutfits({
+          catalog: catalog.map(i => ({ ...i, id: short.get(i.id) })), weather: w, include: [short.get(self.id)], rotate: true, count, date,
+          customer: { fit: self.fit, style: 'casual', occasion: occasion || null },
+        });
+        for (const o of res.outfits) {
+          const items = o.items.map(x => ({ ...x, id: full.get(x.id) }));
+          // One of the four keeps its cardigan or knitted vest: elsewhere those give way to the coat.
+          const spot = looks.length && !knit && self.slot !== 'mid' ? knitSpot(items, self.id, w) : null;
+          const its = trimLook(items, self.id, spot).map(x => byId.get(x.id)).filter(Boolean).sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
+          const ids = its.map(i => i.id);
+          if (ids.length < 3 || seen.has(ids.join('|'))) continue;
+          if (spot) knit++;
+          seen.add(ids.join('|'));
+          ids.role = role ? (IS[role](its, self, made) ? role : null) : !looks.length ? (IS.smart(its) ? 'smart' : 'day') : null;
+          looks.push(ids);
+          made.push(its);
+          ids.forEach(id => { if (id !== self.id) used.set(id, (used.get(id) || 0) + 1); });
+          return true;
+        }
+        return false;
       };
-      const looks = res.outfits
-        .map((o, k) => dress(o.items.map(x => ({ ...x, id: full.get(x.id) })), k).map(x => x.id).filter(Boolean).sort((a, b) => ORDER.indexOf(slotOf(a)) - ORDER.indexOf(slotOf(b))))
-        .filter(ids => ids.length >= 3 && !seen.has(ids.join('|')) && seen.add(ids.join('|')))
-        .slice(0, 4);
-      if (looks.length) return { looks, weather: w, inSeason: w === weather };
+      if (!ask(stock, 1)) continue;
+      const roles = [looks[0].role === 'smart' ? 'day' : 'smart', 'colour', 'less'];
+      let plain = 0;
+      return {
+        looks, weather: w, inSeason: w === weather,
+        // Pieces that came in later (the rest of a big shop) join from here on.
+        join(items) { for (const i of items) if (!byId.has(i.id) && !cold(i)) { byId.set(i.id, i); stock.push(i); } },
+        more() {
+          if (looks.length >= 4) return false;
+          const role = roles.shift();
+          if (role) { ask(roleStock(role, stock, self, w, used).concat(self), 2, role); return true; }
+          // Not every character worked out: the rest are simply other good looks.
+          if (plain++ > 2) return false;
+          ask(stock.filter(i => i.id === self.id || !used.has(i.id)), 2) || ask(stock, 6);
+          return true;
+        },
+      };
     }
-    return { looks: [], weather, inSeason: true };
+    return { looks: [], weather, inSeason: true, join() {}, more: () => false };
+  }
+  function pickLooks(...args) {
+    const p = startLooks(...args);
+    while (p.more());
+    return p;
   }
 
   // What the block shows for a product: vendor, title without the vendor, price, picture, sizes.
@@ -479,60 +557,86 @@
 
 
   // ---------- data ----------
-  async function getJSON(url) {
-    const r = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+  async function getJSON(url, quiet) { // quiet: behind the shop's own files
+    const r = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, ...(quiet ? { priority: 'low' } : {}) });
     if (!r.ok) throw new Error(`${r.status} ${url}`);
     return r.json();
   }
 
-  // The store's catalog, labelled. Kept for a few minutes so a shopper moving
-  // between product pages doesn't fetch it again.
-  async function loadCatalog(shopFit) {
-    const key = `skystyle:catalog2:${location.host}`; // 2: with sizes
+  // The store's catalog, labelled, and kept in this browser. Nobody waits for more of
+  // it than the first look needs: { first, rest, old }.
+  //   first: what the looks start from (the kept copy, else the first 750 products)
+  //   rest: a promise of the complete, fresh catalog, or null when first is already that
+  //   old: first is a kept copy from a while ago, so prices and stock may have moved
+  async function openCatalog(shopFit) {
+    const key = `skystyle:catalog3:${location.host}`; // 3: with prices on the items
     const cached = store.get(key);
-    if (cached && Date.now() - cached.t < CATALOG_TTL) return cached;
-    try {
-      const pageOf = async n => (await getJSON(`${shopRoot()}products.json?limit=250&page=${n}`)).products || [];
-      const products = await pageOf(1);
-      // The rest comes three pages at a time. If the shop refuses one, the looks are made
-      // from what is there and the catalog is read again soon.
-      let partial = false;
-      for (let n = 2, more = products.length >= 250; more && n <= MAX_PAGES && !partial; n += 3) {
-        const got = await Promise.all([n, n + 1, n + 2].filter(k => k <= MAX_PAGES).map(k => pageOf(k).catch(() => null)));
-        for (const list of got) { if (!list) partial = true; else { products.push(...list); if (list.length < 250) more = false; } }
-      }
-      const items = [];
-      const cards = {};
+    const age = cached ? Date.now() - cached.t : Infinity;
+    if (age < CATALOG_TTL) return { first: cached, rest: null };
+    const pageOf = async n => (await getJSON(`${shopRoot()}products.json?limit=250&page=${n}`, true)).products || [];
+    const read = products => {
+      const items = [], cards = {};
       for (const p of products) {
         if (!(p.variants || []).some(v => v.available)) continue;
         const l = label(p, shopFit);
         if (!l) continue;
-        items.push(l);
         cards[l.id] = card(p);
+        l.price = cards[l.id].price;
+        items.push(l);
       }
-      // Pieces whose colour has a name no word list knows ("Rocky Road"):
-      // read it from the product photo instead.
-      const colours = Promise.all(items.filter(i => !i.color).slice(0, 40).map(async i => {
-        const pk = await packshot(cards[i.id]);
-        if (pk && pk.color) i.color = pk.color;
-      }));
-      const out = { t: Date.now() - (partial ? CATALOG_TTL - 2 * 60 * 1000 : 0), items, cards };
-      // Browsers give a site about 5 million characters, and the theme needs some too:
-      // a big catalog is kept with fewer photos, a huge one is read again on each page.
+      return { items, cards };
+    };
+    // Three pages at a time. If the shop refuses one, the looks are made from what is
+    // there and the catalog is read again soon.
+    const products = [], early = [];
+    let more = true, partial = false, arrived = () => {};
+    const group = async n => {
+      const got = await Promise.all([n, n + 1, n + 2].map(k => pageOf(k).then(list => { if (n === 1) { early.push(...list); arrived(); } return list; }).catch(err => { if (k === 1) throw err; return null; })));
+      for (const list of got) { if (!list) partial = true; else { products.push(...list); if (list.length < 250) more = false; } }
+      if (partial) more = false;
+    };
+    const finish = async () => {
+      for (let n = 4; more && n <= MAX_PAGES; n += 3) await group(n);
+      if (partial && cached) return null; // the kept copy knows more
+      const out = { t: Date.now() - (partial ? CATALOG_TTL - 2 * 60 * 1000 : 0), ...read(products) };
       const keep = () => {
+        // Browsers give a site about 5 million characters, and the theme needs some too:
+        // a big catalog is kept with fewer photos, a huge one is read again on each page.
         let text = JSON.stringify(out);
-        if (text.length > 1.5e6) text = JSON.stringify({ ...out, cards: Object.fromEntries(Object.entries(cards).map(([h, c]) => [h, { ...c, imgs: c.imgs.slice(0, 2) }])) });
-        try { localStorage.removeItem(`skystyle:catalog:${location.host}`); if (text.length > 2.4e6) localStorage.removeItem(key); else localStorage.setItem(key, text); } catch { /* full or blocked: fine */ }
+        if (text.length > 1.5e6) text = JSON.stringify({ ...out, cards: Object.fromEntries(Object.entries(out.cards).map(([h, c]) => [h, { ...c, imgs: c.imgs.slice(0, 2) }])) });
+        try { ['catalog', 'catalog2'].forEach(k => localStorage.removeItem(`skystyle:${k}:${location.host}`)); if (text.length > 2.4e6) localStorage.removeItem(key); else localStorage.setItem(key, text); } catch { /* full or blocked: fine */ }
       };
       keep();
-      // Slow photos don't hold the block up: what comes later counts from the next page on.
-      colours.then(keep);
-      await Promise.race([colours, new Promise(res => setTimeout(res, 1200))]);
+      // Pieces whose colour has a name no word list knows ("Rocky Road"): read it from
+      // the product photo instead. Nobody waits for that, it counts from the next look on.
+      Promise.all(out.items.filter(i => !i.color).slice(0, 40).map(async i => {
+        const pk = await packshot(out.cards[i.id]);
+        if (pk && pk.color) i.color = pk.color;
+      })).then(keep, () => {});
       return out;
-    } catch (e) {
-      if (cached) return cached; // rate limited or offline: an older copy still works
-      throw e;
+    };
+    if (age < CATALOG_OLD) return { first: cached, old: true, rest: group(1).then(finish).catch(() => null) };
+    // One list of the three is sometimes slow. When the others already hold enough for
+    // a complete look, it starts from those and the slow one joins later.
+    const ready = new Promise(res => {
+      arrived = () => setTimeout(() => {
+        const got = read(early);
+        // A shop with men's and women's clothes needs enough of both.
+        const fits = ['women', 'men'].filter(f => got.items.some(i => i.fit === f));
+        const has = slot => (fits.length ? fits : [null]).every(f => got.items.filter(i => i.slot === slot && (!f || !i.fit || i.fit === f || i.fit === 'unisex')).length >= 6);
+        if (has('shoes') && has('top') && has('bottom') && has('outer') && has('accessory')) res(got);
+      }, 120);
+    });
+    const whole = group(1);
+    try {
+      const soon = await Promise.race([whole, ready]);
+      if (soon) return { first: soon, rest: whole.then(finish).catch(() => null) };
+    } catch (err) {
+      if (cached) return { first: cached, rest: null }; // rate limited or offline: an older copy still works
+      throw err;
     }
+    if (!more) return { first: await finish(), rest: null };
+    return { first: read(products), rest: finish().catch(() => null) };
   }
 
   function skyOf(code) {
@@ -559,8 +663,10 @@
     try {
       // A shopper gets the order days later and wears it for weeks, so the looks
       // follow the next two weeks in the shop's city, not this afternoon.
-      const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
-        + '&daily=apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max,weather_code&forecast_days=16&timezone=auto');
+      // A slow weather service doesn't hold the looks up: the month's guess stands in.
+      const late = new Promise((_, no) => setTimeout(() => no(new Error('weather is late')), 2000));
+      const j = await Promise.race([late, getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+        + '&daily=apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max,weather_code&forecast_days=16&timezone=auto', true)]);
       const d = j.daily;
       const avg = a => { const v = (a || []).filter(Number.isFinite); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : NaN; };
       const feels = (avg(d.apparent_temperature_max) * 2 + avg(d.apparent_temperature_min)) / 3;
@@ -575,7 +681,8 @@
       store.set(key, { t: Date.now(), w });
       return w;
     } catch {
-      return fallback;
+      // Yesterday's outlook for the next two weeks still says more than a guess.
+      return cached && Date.now() - cached.t < 3 * 24 * 60 * 60 * 1000 ? cached.w : fallback;
     }
   }
 
@@ -672,6 +779,9 @@
     .fs { all: unset; box-sizing: border-box; cursor: pointer; font-size: 12px; min-width: 38px; text-align: center; padding: 7px 8px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: ${th.btnRadius}; }
     .fs:hover, .fs:focus-visible { border-color: currentColor; }
     .fs.on { border-color: currentColor; background: color-mix(in srgb, currentColor 10%, transparent); font-weight: 600; }
+    .role { font-size: 13px; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+    .role b { font-weight: 600; }
+    .role span { opacity: .7; }
     .fh, .few { font-size: 12px; opacity: .65; margin: 0 0 12px; }
     .fitdone { all: unset; cursor: pointer; font-size: 13px; padding: 8px 14px; border: 1px solid currentColor; border-radius: ${th.btnRadius}; }
     .psz { all: unset; font-size: 12px; opacity: .8; }
@@ -721,49 +831,73 @@
   `;
 
   // ---------- the block ----------
-  async function run() {
+  // Everything the block needs is asked for as soon as the script runs, quietly behind
+  // the shop's own files, so it is there when the page is ready for the block.
+  function gather() {
     const handle = (location.pathname.match(/\/products\/([^/?#]+)/) || [])[1];
-    if (!handle) return;
-    if (!findMount()) return;
-
-    const exclude = new Set([].concat(cfg.exclude || []).flatMap(x => String(x).split(',')).map(x => x.trim()).filter(Boolean));
-    const [current, engine] = await Promise.all([
-      getJSON(`${shopRoot()}products/${handle}.js`),
-      import(cfg.engine || `${BASE}engine.js`),
+    if (!handle) return null;
+    const all = Promise.all([
+      getJSON(`${shopRoot()}products/${handle}.js`, true),
+      import(cfg.engine || `${BASE}engine_shop.js?v=${ENGINE_BUILD}`),
+      openCatalog(cfg.fit || null),
+      loadWeather(),
     ]);
+    all.catch(() => {}); // run() hears about it
+    return all;
+  }
+  let gathered = null;
+
+  async function run() {
+    const need = gathered || gather();
+    gathered = null;
+    if (!need || !findMount()) return;
+    const exclude = new Set([].concat(cfg.exclude || []).flatMap(x => String(x).split(',')).map(x => x.trim()).filter(Boolean));
+    const [current, engine, source, weather] = await need;
     const shopFit = cfg.fit || null;
-    const [cat, weather] = await Promise.all([loadCatalog(shopFit), loadWeather()]);
 
     // The product on the page is read fresh (its stock may have changed since the catalog was cached).
     const self = label(current, shopFit);
     if (!self || !current.available) return;
     const mount = findMount(current);
     if (!mount) return;
-    const cards = { ...cat.cards, [self.id]: card({ ...current, images: current.images }) };
-    // It goes first: the engine reads up to 600 pieces, and in a bigger shop the last ones are left out.
-    const catalog = [self].concat(cat.items.filter(i => i.id !== self.id && !exclude.has(i.id))).map(i => ({ ...i, fit: i.fit || self.fit }));
+    const ownCard = card({ ...current, images: current.images });
+    self.price = ownCard.price;
+    const pks = store.get(`skystyle:pk:${location.host}`) || {};
+    let cards = {}, catalog = [], itemOf = new Map();
+    function useCatalog(cat) {
+      cards = { ...cat.cards, [self.id]: ownCard };
+      for (const [h, pk] of Object.entries(pks)) if (cards[h] && cards[h].pk === undefined) cards[h].pk = pk;
+      catalog = [self].concat(cat.items.filter(i => i.id !== self.id && !exclude.has(i.id) && cards[i.id])).map(i => ({ ...i, fit: i.fit || self.fit }));
+      itemOf = new Map(catalog.map(i => [i.id, i]));
+    }
+    useCatalog(source.first);
 
     // The shopper's own sizes, kept in this browser only.
     const mineKey = `skystyle:size:${location.host}`;
     const who = self.fit === 'men' ? 'm' : 'w';
     const mine = Object.fromEntries(Object.entries(store.get(mineKey) || {}).filter(([, v]) => typeof v === 'string' && /^[A-Z0-9.]{1,6}$/.test(v)));
-    const itemOf = new Map(catalog.map(i => [i.id, i]));
+    const fits = i => i.id === self.id || inMySize(cards[i.id], i, mine, who);
+    const day = new Date().toISOString().slice(0, 10);
+    const make = stock => startLooks(engine, stock, self, weather, cfg.occasion, day);
     let few = false;
     function plan() {
-      const day = new Date().toISOString().slice(0, 10);
-      const stock = catalog.filter(i => cards[i.id]);
-      const fitting = stock.filter(i => i.id === self.id || inMySize(cards[i.id], i, mine, who));
+      const fitting = catalog.filter(fits);
       few = false;
-      let p = pickLooks(engine, fitting, self, weather, cfg.occasion, day);
+      const p = make(fitting);
+      if (fitting.length === catalog.length || (p.looks.length && p.inSeason)) return p;
       // Too little left in these sizes: then the whole stock, and the block says so.
-      if (fitting.length < stock.length && (p.looks.length < 2 || !p.inSeason)) {
-        const q = pickLooks(engine, stock, self, weather, cfg.occasion, day);
-        if (q.looks.length > p.looks.length || (q.inSeason && !p.inSeason)) { p = q; few = true; }
-      }
-      return p;
+      const q = make(catalog);
+      few = q.looks.length > p.looks.length || (q.inSeason && !p.inSeason);
+      return few ? q : p;
     }
     const t0 = performance.now();
-    const picked = plan();
+    let picked = plan();
+    let rest = source.rest;
+    if (!picked.looks.length && rest) {
+      const cat = await rest;
+      rest = null;
+      if (cat) { useCatalog(cat); picked = plan(); }
+    }
     const ms = Math.round(performance.now() - t0);
     let looks = picked.looks;
     if (!looks.length) return;
@@ -773,14 +907,13 @@
     const host = document.createElement('skystyle-look');
     host.className = 'skystyle-look';
     host.style.setProperty('display', 'block', 'important');
-    if (mount.inside) mount.el.appendChild(host); else if (mount.before) mount.el.before(host); else mount.el.after(host);
+    const place = m => { if (m.inside) m.el.appendChild(host); else if (m.before) m.el.before(host); else m.el.after(host); };
+    place(mount);
     const root = host.attachShadow({ mode: 'open' });
     const th = theme(buyForm(current));
     const money = moneyFormatter();
     const ctx = !picked.inSeason ? '' : weather.guess || weather.pinned || !cfg.city ? T.today : `${T.today}, ${esc(cfg.city)}`;
 
-    const pks = store.get(`skystyle:pk:${location.host}`) || {};
-    for (const [h, pk] of Object.entries(pks)) if (cards[h] && cards[h].pk === undefined) cards[h].pk = pk;
     const sized = (src, w) => { if (!src) return ''; try { const u = new URL(src, location.href); u.searchParams.set('width', w * 2); return u.href; } catch { return src; } };
     let n = 0;
     const chosen = {}; // handle -> variant id
@@ -795,6 +928,7 @@
         <button class="mine" type="button" aria-expanded="false" hidden></button>
         <div class="fitbox" hidden></div>
         <p class="few" hidden>${esc(T.few)}</p>
+        <p class="role" hidden></p>
         <p class="note" hidden></p>
         <ul></ul>
         <div class="foot"><p class="sum"><span class="cnt"></span><span class="tot"></span></p>
@@ -826,6 +960,10 @@
       }
       $('.again').hidden = looks.length < 2;
       $('.few').hidden = !few;
+      const why = reason();
+      const role = looks[n].role === 'less' && n && cost(looks[n]) >= cost(looks[0]) ? null : looks[n].role;
+      $('.role').hidden = !role && !why;
+      $('.role').innerHTML = (role ? `<b>${esc(T[role])}</b>` : '') + (why ? `<span>${esc(why)}</span>` : '');
       $('ul').innerHTML = ids.map(id => {
         const c = cards[id];
         const one = c.variants.length === 1;
@@ -848,6 +986,70 @@
       if (cfg.shop) showWorn(false);
       afterDraw();
     }
+    const cost = ids => ids.reduce((sum, id) => sum + (cards[id] ? cards[id].price : 0), 0);
+    // One short reason, and only one the shop's own product data stands behind.
+    function reason() {
+      const its = looks[n].map(id => itemOf.get(id)).filter(Boolean), at = slot => its.find(i => i.slot === slot && i.id !== self.id);
+      if (looks[n].role === 'less' && n) {
+        const saved = Math.floor(cost(looks[0]) - cost(looks[n]));
+        if (saved > 0) return T.wLess.replace('{m}', () => money(saved));
+      }
+      const w = picked.weather;
+      if (!picked.inSeason || w.guess) return '';
+      const wet = w.rain >= 40 || w.sky === 'rain', shoes = at('shoes'), coat = at('outer');
+      if (wet && shoes && shoes.rainproof) return T.wShoes;
+      if (wet && coat && coat.rainproof) return T.wCoat;
+      if (w.wind >= 20 && coat && coat.windproof) return T.wWind;
+      if (w.feelsLike <= 6 && coat && coat.warmth >= 5) return T.wWarm;
+      return '';
+    }
+
+    // The other looks are made one by one while the shopper sees the first, with a
+    // breath in between so the page never sticks.
+    const breath = ms => new Promise(res => setTimeout(res, ms));
+    let round = 0;
+    async function makeRest() {
+      const mineRound = ++round, p = picked;
+      // The rest of a big shop is usually a moment away: these looks may use it.
+      if (rest && !source.old) {
+        const cat = await Promise.race([rest, breath(2500)]);
+        if (mineRound !== round) return;
+        if (cat) { rest = null; useCatalog(cat); p.join(few ? catalog : catalog.filter(fits)); drawMine(); }
+      }
+      do { await breath(15); if (mineRound !== round) return; } while (p.more());
+      if (looks.length < 2 && !few && catalog.some(i => !fits(i))) {
+        const q = make(catalog);
+        while (q.more()) { await breath(15); if (mineRound !== round) return; }
+        q.looks.forEach(l => { if (looks.length < 4 && !looks.some(x => x.join('|') === l.join('|'))) { few = true; l.role = null; looks.push(l); } });
+      }
+      $('.again').hidden = looks.length < 2;
+      $('.few').hidden = !few;
+    }
+    // The looks came from a kept copy and the shop's stock has been read again since:
+    // new prices show, and a piece that sold out leaves.
+    async function freshen(cat) {
+      while (busy) await breath(200);
+      const before = cards, items = itemOf, shown = [...new Set(looks.flat())].filter(id => id !== self.id);
+      const face = c => (c ? `${c.price}|${c.variants.map(v => v.id)}` : '');
+      useCatalog(cat);
+      const moved = shown.filter(id => face(before[id]) !== face(cards[id]));
+      for (const id of moved) {
+        if (chosen[id] === 'added') { if (!cards[id]) { cards[id] = before[id]; itemOf.set(id, items.get(id)); } continue; } // in the cart: it stays
+        if (cards[id] && cards[id].variants.some(v => v.id === chosen[id])) continue;
+        delete chosen[id]; delete picks[id]; auto.delete(id);
+      }
+      drawMine();
+      if (!moved.length) return;
+      if (shown.some(id => !cards[id] || (!fits(itemOf.get(id) || self) && !few))) {
+        const now = looks[n];
+        const whole = looks.filter(l => l.every(id => cards[id]));
+        if (whole.includes(now)) { looks = whole; n = whole.indexOf(now); } else { const p = plan(); if (p.looks.length) { picked = p; looks = p.looks; } else if (whole.length) looks = whole; else return; n = 0; waiting = false; await makeRestNow(); }
+      }
+      draw();
+      upgradePhotos();
+    }
+    const makeRestNow = () => { draw(); return makeRest(); };
+
     // ---------- my sizes ----------
     const LETTERS = ['XXXS', 'XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', 'XXXXL', 'XXXXXL'];
     const RANK = v => (LETTERS.includes(v) ? LETTERS.indexOf(v) : Number(v));
@@ -894,12 +1096,13 @@
       // Also a row picked by hand follows the new size, unless it is in the cart already.
       for (const id of Object.keys(picks)) if (chosen[id] !== 'added' && (auto.has(id) || sizeKey(cards[id], itemOf.get(id), who) === k)) { delete chosen[id]; delete picks[id]; auto.delete(id); }
       const p = plan();
-      if (p.looks.length) { looks = p.looks; n = 0; }
+      if (p.looks.length) { picked = p; looks = p.looks; n = 0; }
       waiting = false;
       $('.msg').textContent = '';
       drawMine();
       draw();
       upgradePhotos();
+      makeRest();
     }
 
     // ---------- the paid extras (only for a registered shop: data-shop) ----------
@@ -986,7 +1189,6 @@
     drawMine();
     draw();
     upgradePhotos();
-    if (cfg.shop) askStylist();
     if (cfg.shop) {
       window.addEventListener('pagehide', sendCounts);
       // A look counts as seen once half of its list has been on screen for a second.
@@ -1260,13 +1462,27 @@
       }
     });
 
+    // A theme may rebuild its product column while it starts up: then the block goes back in.
+    if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(() => { if (host.isConnected) return; const m = findMount(current); if (m) place(m); }, 300), { once: true });
+    await makeRest();
+    const fresh = source.old && rest ? rest.then(cat => cat && freshen(cat)).catch(() => {}) : null;
     window.dispatchEvent(new CustomEvent('skystyle:shown', { detail: { product: self.id, looks: looks.length, ms } }));
+    if (cfg.shop) { await fresh; askStylist(); } // it is asked once, about looks that will stay
   }
 
   // The look is a nice-to-have: wait for the page to settle and never break it.
   const start = () => run().catch(err => { if (cfg.debug) console.warn('[SkyStyle]', err); });
   window.SkyStyleWidget = { label, card, start };
   if (cfg.manual) return;
+  gathered = gather();
+  if (!gathered) return;
   if (document.readyState === 'complete') setTimeout(start, 0);
-  else window.addEventListener('load', () => setTimeout(start, 0), { once: true });
+  else {
+    // As soon as the product form stands, without waiting for the last photo and tracker.
+    let begun = false;
+    const go = last => { if (begun || (!last && !findMount())) return; begun = true; start(); };
+    window.addEventListener('load', () => setTimeout(() => go(true), 0), { once: true });
+    const ready = () => setTimeout(go, 500);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, { once: true }); else ready();
+  }
 })();

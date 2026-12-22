@@ -43,6 +43,13 @@ To place the block by hand inside a theme section, add an empty
 
 * Up to four looks built around the product on the page, with "Another idea" to cycle.
 * Each piece with its photo, brand, price and an Add button (sizes open inline).
+* Each look has its own character: everyday, dressed up, with colour, easy on the budget. A look only
+  gets the name when its pieces live up to it (the budget one is at least 15% cheaper than the looks before it).
+* A short reason when the shop's own product data backs it ("The shoes are water-resistant, ready
+  for rainy days", "€ 60 less than the first look"). No data, no reason.
+* Quick: everything is asked for while the page loads, behind the shop's own files. The first look
+  shows at once and the other three follow. On later pages it opens from a copy in the browser; when
+  that is over 20 minutes old, stock and prices are read again and corrected on the page.
 * "Add the look to cart" adds every piece, plus the product on the page, in one go.
 * When a piece sells out it simply leaves the next look. Nothing to update.
 * Looks stay short: four or five pieces, one accessory.

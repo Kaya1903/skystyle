@@ -261,6 +261,17 @@ function dayNudge(str) {
   return ((h >>> 0) % 1000) / 1000;
 }
 
+// While looks are being compared, the same few pieces are looked at tens of
+// thousands of times. What their name and kind say is read once per piece then.
+let facts = null;
+function factOf(item, key, read) {
+  if (!facts) return read(item);
+  let f = facts.get(item);
+  if (!f) facts.set(item, f = {});
+  return key in f ? f[key] : (f[key] = read(item));
+}
+const artOf = item => factOf(item, 'art', i => itemLook(i).art);
+
 // How dressy a piece is: 1 relaxed, 2 everyday, 3 smart. The user's own choice wins;
 // otherwise it's read from the kind of piece.
 const RELAXED_ARTS = ['hoodie', 'sweatshirt', 'tank', 'fleece', 'leggings', 'shorts', 'minishorts', 'slide', 'cap', 'bucket'];
@@ -268,7 +279,7 @@ const SMART_ARTS = ['shirt', 'blouse', 'blazer', 'blazerw', 'coat', 'wrapcoat', 
 export function isFormality(f) { return f === 1 || f === 2 || f === 3; }
 export function itemFormality(item) {
   if (isFormality(item.formality)) return item.formality;
-  const art = itemLook(item).art;
+  const art = artOf(item);
   return RELAXED_ARTS.includes(art) ? 1 : SMART_ARTS.includes(art) ? 3 : 2;
 }
 
@@ -398,7 +409,8 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
   let best = null;
   let bestScore = -Infinity;
   const chosen = [];
-  (function search(idx, weatherScore) {
+  facts = new Map();
+  try { (function search(idx, weatherScore) {
     if (idx === slots.length) {
       const picked = chosen.map(c => c.item).filter(Boolean);
       // Color harmony is summed over every pair, so an extra piece always adds to it.
@@ -415,7 +427,7 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
       search(idx + 1, weatherScore + cand.score);
       chosen.pop();
     }
-  })(0, 0);
+  })(0, 0); } finally { facts = null; }
 
   const result = {};
   slots.forEach((s, i) => { if (best[i].item) result[s.category] = best[i].item; });
@@ -425,8 +437,9 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
 // Pieces that are a layer of their own: a heavy shirt-jacket, a fleece, a hoodie.
 const OVERSHIRT = /overshirt|shacket|shirt[- ]jacket|flannel|oduncu|gömlek ceket|kalın gömlek/i;
 const CHUNKY = /chunky|cable|heavy|mohair|tiftik|kalın|iri örgü|saç örgü/i;
-function isBulkyTop(item) {
-  const art = itemLook(item).art;
+const isBulkyTop = item => factOf(item, 'bulky', readBulky);
+function readBulky(item) {
+  const art = artOf(item);
   if (['hoodie', 'fleece', 'sweatshirt'].includes(art)) return true;
   if (OVERSHIRT.test(item.name || '')) return true;
   // A fine or ribbed knit (a turtleneck) sits fine under a cardigan; a chunky one doesn't.
@@ -455,10 +468,12 @@ const MATERIALS = [
   ['knit', /knit|triko|örgü|mohair|tiftik|cardigan|hırka|sweater|kazak/i], ['denim', /denim|jean|kot\b/i],
   ['shearling', /shearling|sherpa|post|kürk/i], ['jersey', /tee|t-shirt|tişört|hoodie|sweatshirt|jersey/i],
 ];
+const readMaterial = item => { const hit = MATERIALS.find(([, re]) => re.test(item.name || '')); return hit ? hit[0] : null; };
+const isAnchorPiece = item => itemFormality(item) >= 3 || /leather|deri|shearling|wool|yün/i.test(item.name || '');
 const LEATHER_GOODS = ['bag', 'tote', 'crossbody', 'belt'];
 const LEATHER_TONE = { siyah: 'black', kahve: 'brown', bej: 'brown' };
 export function leatherClash(acc, shoes) {
-  if (!acc || !shoes || !LEATHER_GOODS.includes(itemLook(acc).art)) return false;
+  if (!acc || !shoes || !LEATHER_GOODS.includes(artOf(acc))) return false;
   const a = LEATHER_TONE[acc.color], s = LEATHER_TONE[shoes.color];
   return !!(a && s && a !== s && /leather|deri|suede|süet/i.test((acc.name || '') + ' ' + (shoes.name || '')));
 }
@@ -470,7 +485,7 @@ export function reviewTaste(items, bandKey) {
   for (const i of items) if (i) by[i.category] = i;
   let t = 0;
   if (by.ust && by.ustune && ['serin', 'ilik', 'sicak', 'cok_sicak'].includes(bandKey)
-    && ['sweater', 'sweatshirt', 'hoodie'].includes(itemLook(by.ust).art) && ['cardigan', 'sweater'].includes(itemLook(by.ustune).art)) t -= 2;
+    && ['sweater', 'sweatshirt', 'hoodie'].includes(artOf(by.ust)) && ['cardigan', 'sweater'].includes(artOf(by.ustune))) t -= 2;
   const red = items.filter(i => i && i.category !== 'yanina' && i.color === 'kirmizi');
   if (red.length && !items.some(i => i && i.color === 'bordo')) t -= 1.2;
   return t;
@@ -485,18 +500,18 @@ export function houseTaste(items) {
     else if (['slim', 'cropped', 'skinny'].includes(bottom.silhouette)) t -= 0.6;
   }
   // One tailored or leather anchor (coat, jacket or shoes) over a relaxed top.
-  const relaxedTop = by.ust && ['hoodie', 'sweatshirt', 'tee', 'longsleeve'].includes(itemLook(by.ust).art);
-  const anchor = [by.dis, by.ayak].some(i => i && (itemFormality(i) >= 3 || /leather|deri|shearling|wool|yün/i.test(i.name || '')));
+  const relaxedTop = by.ust && ['hoodie', 'sweatshirt', 'tee', 'longsleeve'].includes(artOf(by.ust));
+  const anchor = [by.dis, by.ayak].some(i => i && factOf(i, 'anchor', isAnchorPiece));
   if (relaxedTop && anchor) t += 0.5;
   // Texture contrast: three or more different materials read considered.
   const mats = new Set();
-  for (const i of items) if (i && i.category !== 'yanina') for (const [m, re] of MATERIALS) if (re.test(i.name || '')) { mats.add(m); break; }
+  for (const i of items) if (i && i.category !== 'yanina') { const m = factOf(i, 'material', readMaterial); if (m) mats.add(m); }
   if (mats.size >= 3) t += 0.4;
   // Leather goods follow the shoes: a black bag or belt with brown shoes (or the
   // other way round) reads as a slip.
   if (by.yanina && leatherClash(by.yanina, by.ayak)) t -= 1;
   // Knitted vests as the mid layer read twee to this taste: only when nothing else works.
-  if (by.ustune && itemLook(by.ustune).art === 'vest') t -= 1.2;
+  if (by.ustune && artOf(by.ustune) === 'vest') t -= 1.2;
   return t;
 }
 
@@ -525,16 +540,16 @@ export function layerPenalty(items) {
   if (by.ust && by.ustune && isBulkyTop(by.ust)) p += 3;
   // A blazer is cut close: a cardigan or a second knit under it bunches at the
   // shoulders and sleeves. Under a blazer the top layer is the last one.
-  if (by.dis && by.ustune && ['blazer', 'blazerw'].includes(itemLook(by.dis).art) && ['cardigan', 'sweater', 'fleece', 'hoodie', 'sweatshirt'].includes(itemLook(by.ustune).art)) p += 2.5;
+  if (by.dis && by.ustune && ['blazer', 'blazerw'].includes(artOf(by.dis)) && ['cardigan', 'sweater', 'fleece', 'hoodie', 'sweatshirt'].includes(artOf(by.ustune))) p += 2.5;
   // Two knits on top of each other (a crewneck under a quarter-zip).
-  else if (by.ust && by.ustune && itemLook(by.ust).art === 'sweater' && itemLook(by.ustune).art === 'sweater') p += 2.5;
+  else if (by.ust && by.ustune && artOf(by.ust) === 'sweater' && artOf(by.ustune) === 'sweater') p += 2.5;
   // Under a dress only a thin fitted top works, not a sweater, blouse or shirt.
-  if (by.ust && by.alt && itemLook(by.alt).art === 'dress' && !['longsleeve', 'tee', 'tank'].includes(itemLook(by.ust).art)) p += 2;
+  if (by.ust && by.alt && artOf(by.alt) === 'dress' && !['longsleeve', 'tee', 'tank'].includes(artOf(by.ust))) p += 2;
   // A dress with both a top under it and a cardigan over it is four layers deep: too much.
-  if (by.ust && by.ustune && by.alt && itemLook(by.alt).art === 'dress') p += 2.5;
+  if (by.ust && by.ustune && by.alt && artOf(by.alt) === 'dress') p += 2.5;
   // A knit under a cardigan or another knit in the very same color: one flat block.
   const KNITS = ['sweater', 'cardigan', 'vest', 'fleece', 'hoodie', 'sweatshirt'];
-  if (by.ust && by.ustune && by.ust.color && by.ust.color === by.ustune.color && KNITS.includes(itemLook(by.ust).art) && KNITS.includes(itemLook(by.ustune).art)) p += 1.5;
+  if (by.ust && by.ustune && by.ust.color && by.ust.color === by.ustune.color && KNITS.includes(artOf(by.ust)) && KNITS.includes(artOf(by.ustune))) p += 1.5;
   // Same sand, olive or brown on pieces that sit next to each other.
   if (sameMud(by.dis, by.alt)) p += 1.5;
   if (sameMud(by.ust, by.dis) || sameMud(by.ustune, by.dis)) p += 1.2;
