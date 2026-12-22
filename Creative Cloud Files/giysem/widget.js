@@ -543,7 +543,8 @@
     const self = label(current, shopFit);
     if (!self || !current.available) return;
     const cards = { ...cat.cards, [self.id]: card({ ...current, images: current.images }) };
-    const catalog = cat.items.filter(i => i.id !== self.id && !exclude.has(i.id)).concat(self).map(i => ({ ...i, fit: i.fit || self.fit }));
+    // It goes first: the engine reads up to 600 pieces, and in a bigger shop the last ones are left out.
+    const catalog = [self].concat(cat.items.filter(i => i.id !== self.id && !exclude.has(i.id))).map(i => ({ ...i, fit: i.fit || self.fit }));
 
     const t0 = performance.now();
     const res = engine.buildOutfits({
