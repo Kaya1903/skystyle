@@ -238,7 +238,10 @@
     const sizeIdx = (p.options || []).findIndex(o => SIZE_OPT.test(typeof o === 'string' ? o : o.name));
     const firstColor = colorIdx >= 0 ? ((p.variants || []).find(v => v.available) || {})[`option${colorIdx + 1}`] : null;
     const variants = (p.variants || []).filter(v => v.available && (colorIdx < 0 || v[`option${colorIdx + 1}`] === firstColor))
-      .map(v => ({ id: v.id, size: sizeIdx >= 0 ? v[`option${sizeIdx + 1}`] : v.title, price: Number(v.price) }));
+      .map(v => ({ id: v.id, size: sizeIdx >= 0 ? v[`option${sizeIdx + 1}`] : [1, 2, 3].filter(k => k !== colorIdx + 1).map(k => v[`option${k}`]).filter(Boolean).join(' / ') || v.title, price: Number(v.price) }));
+    // Some shops put colour and size in one option ("chocolate / 37"): show only what differs.
+    const lead = variants.length > 1 && (String(variants[0].size).match(/^.+ \/ /) || [])[0];
+    if (lead && variants.every(v => String(v.size).startsWith(lead))) variants.forEach(v => { v.size = String(v.size).slice(lead.length); });
     const imgs = (p.images || []).slice(0, 6).map(i => (typeof i === 'string' ? i : i && i.src)).filter(Boolean);
     const src = imgs[0];
     const cents = typeof (p.variants || [])[0]?.price === 'number' && !String(p.variants[0].price).includes('.');
@@ -490,6 +493,8 @@
     .add.done { border-color: transparent; opacity: .7; cursor: default; }
     .sizes { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: -2px; }
     .sz { all: unset; cursor: pointer; font-size: 12px; min-width: 34px; text-align: center; padding: 6px 8px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: ${th.btnRadius}; }
+    li.need .sizes::before { content: attr(data-l); font-size: 12px; font-weight: 600; align-self: center; margin-right: 2px; }
+    li.need .sz { border-color: currentColor; }
     .sz.on { border-color: currentColor; background: color-mix(in srgb, currentColor 8%, transparent); }
     .foot { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); margin-top: 10px; padding-top: 14px; }
     .sum { display: flex; justify-content: space-between; font-size: 14px; margin: 0 0 12px; }
@@ -497,15 +502,19 @@
       background: ${th.accent}; color: ${th.accentText}; border-radius: ${th.btnRadius}; text-transform: ${th.btnCase};
       letter-spacing: ${th.btnSpacing}; font-size: ${th.btnSize}; font-weight: ${th.btnWeight}; }
     .all:hover, .all:focus-visible { filter: brightness(.95); }
+    .all:disabled { opacity: .6; cursor: default; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483000; display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 32px);
+      padding: 14px 16px 14px 20px; background: #1c1b19; color: #fff; font-size: 14px; line-height: 1.35; border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.28); }
+    .toast a { color: #1c1b19; background: #fff; text-decoration: none; padding: 9px 14px; border-radius: 4px; white-space: nowrap; font-weight: 600; font-size: 13px; }
     .msg { font-size: 13px; margin: 10px 0 0; min-height: 1em; }
     .msg a { color: inherit; }
     .by { font-size: 11px; opacity: .45; margin: 12px 0 0; text-align: right; }
     .note { margin: -4px 0 14px; font-size: 14px; line-height: 1.45; font-style: italic; }
     .note b { display: block; font-style: normal; font-weight: 600; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: .55; margin-bottom: 2px; }
-    .model { margin-top: 10px; width: 100%; padding: 11px 14px; background: transparent; color: inherit; border: 1px solid currentColor; border-radius: ${th.radius}; font: inherit; font-size: 13px; cursor: pointer; }
+    .model { margin-top: 10px; width: 100%; padding: 11px 14px; background: transparent; color: inherit; border: 1px solid currentColor; border-radius: ${th.btnRadius}; font: inherit; font-size: 13px; cursor: pointer; }
     .model:disabled { opacity: .5; cursor: default; }
     .worn { margin-top: 12px; }
-    .worn img { display: block; width: 100%; height: auto; background: #f3f1ee; border-radius: ${th.radius}; }
+    .worn img { display: block; width: 100%; height: auto; background: #f3f1ee; border-radius: ${th.btnRadius}; }
     .worn p { font-size: 11.5px; opacity: .55; margin: 6px 0 0; }
     .by a { color: inherit; text-decoration: none; }
   `;
@@ -589,7 +598,7 @@
           <button class="all" type="button">${esc(T.addAll)}</button><p class="msg" role="status"></p>
           ${cfg.shop ? `<button class="model" type="button">${esc(T.model)}</button><div class="worn" hidden></div>` : ''}</div>
         <p class="by"><a href="https://skystyle.pages.dev/demo" target="_blank" rel="noopener">${esc(T.by)}</a></p>
-      </section>`;
+      </section><div class="toast" role="status" hidden></div>`;
     const $ = s => root.querySelector(s);
     host.dataset.ms = ms;
 
@@ -604,6 +613,7 @@
       }
       store.set(`skystyle:pk:${location.host}`, Object.fromEntries(Object.entries(cards).filter(([, c]) => c.pk !== undefined).map(([h, c]) => [h, c.pk])));
     }
+    let afterDraw = () => {}; // set once the cart part below is ready
     function others() { return looks[n].filter(id => id !== self.id); }
     function draw() {
       const ids = others();
@@ -614,7 +624,7 @@
           <a class="pic${c.pk ? ' pk' : ''}" href="${esc(c.url)}"><img src="${esc(sized(c.pk ? c.pk.src : c.img, 160))}" alt="" loading="lazy"></a>
           <div class="txt"><p class="ven">${esc(c.vendor)}</p><a class="nm" href="${esc(c.url)}">${esc(c.name)}</a><p class="pr">${esc(money(c.price))}</p></div>
           <button class="add${chosen[id] === 'added' ? ' done' : ''}" type="button" data-add="${esc(id)}">${chosen[id] === 'added' ? '✓' : esc(T.add)}</button>
-          ${one ? '' : `<div class="sizes" hidden>${c.variants.map(v => `<button class="sz${chosen[id] === v.id ? ' on' : ''}" type="button" data-v="${v.id}">${esc(v.size)}</button>`).join('')}</div>`}
+          ${one ? '' : `<div class="sizes" data-l="${esc(T.size)}" hidden>${c.variants.map(v => `<button class="sz${chosen[id] === v.id ? ' on' : ''}" type="button" data-v="${v.id}">${esc(v.size)}</button>`).join('')}</div>`}
         </li>`;
       }).join('');
       const total = [self.id, ...ids].reduce((s, id) => s + (cards[id] ? cards[id].price : 0), 0);
@@ -624,6 +634,7 @@
       $('.note').hidden = !note;
       if (note) $('.note').innerHTML = `<b>${esc(T.stylist)}</b>“${esc(note)}”`;
       if (cfg.shop) showWorn(false);
+      afterDraw();
     }
     // ---------- the paid extras (only for a registered shop: data-shop) ----------
     const api = path => new URL(`api/${path}`, BASE).href;
@@ -718,39 +729,178 @@
       io.observe($('ul'));
     }
 
-    // Dawn and the themes built on it redraw the header cart count from a section;
-  // ask the shop for it again so the number matches what was just added.
-  async function refreshCartIcon() {
-    const el = document.getElementById('cart-icon-bubble');
-    if (!el) return;
-    try {
-      const j = await getJSON(`${shopRoot()}?sections=cart-icon-bubble`);
-      const html = j && j['cart-icon-bubble'];
-      if (!html) return;
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      el.innerHTML = (doc.querySelector('.shopify-section') || doc.body).innerHTML;
-    } catch { /* the count catches up on the next page */ }
-  }
+    // ---------- the cart ----------
+    // Each theme draws its cart its own way and most give no way to say "it changed".
+    // So after an add: the header count is set from the real cart, a clear message
+    // with a link to the cart shows on screen, and until the next page load the cart
+    // icon opens the cart page itself, since the theme's own drawer may still show
+    // the cart as it was before.
+    const cartUrl = `${shopRoot()}cart`;
+    let cartChanged = false;
+    let ownAdded = false;
+    let busy = false;
+    let waiting = false; // "add the look" was pressed and some sizes are still to be picked
+    document.addEventListener('click', e => {
+      if (!cartChanged || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      const u = new URL(a.href, location.href);
+      if (u.origin !== location.origin || u.pathname.replace(/\/$/, '') !== cartUrl) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      location.assign(cartUrl);
+    }, true);
 
-  async function addToCart(variantIds) {
-      const r = await fetch(`${shopRoot()}cart/add.js`, {
+    async function refreshCart() {
+      let cart = null;
+      try { cart = await getJSON(`${cartUrl}.js`); } catch { return; }
+      const dawn = document.getElementById('cart-icon-bubble');
+      if (dawn) {
+        try {
+          const html = (await getJSON(`${shopRoot()}?sections=cart-icon-bubble`))['cart-icon-bubble'];
+          const doc = html && new DOMParser().parseFromString(html, 'text/html');
+          if (doc) { dawn.innerHTML = (doc.querySelector('.shopify-section') || doc.body).innerHTML; return; }
+        } catch { /* fall through to the plain count */ }
+      }
+      // Other themes: the small number by the cart icon (only elements that hold nothing but a number).
+      const spots = document.querySelectorAll('[data-cart-count], [class*="cart" i][class*="count" i], [class*="cart" i] [class*="count" i], [class*="cart" i][class*="indicator" i], [class*="cart" i] [class*="indicator" i]');
+      for (const el of spots) {
+        if (el.children.length || !/^\(?\d*\)?$/.test(el.textContent.trim()) || el.closest('[class*="quantity" i], [class*="qty" i], form')) continue;
+        el.textContent = /\(/.test(el.textContent) ? `(${cart.item_count})` : cart.item_count;
+        for (let p = el, k = 0; p && k < 3; p = p.parentElement, k++) {
+          if (!/count|indicator|bubble|badge/i.test(String(p.className))) break;
+          p.classList.remove('hidden', 'hide', 'is-hidden', 'visually-hidden');
+          p.hidden = false;
+        }
+      }
+    }
+
+    let toastTimer = 0;
+    function toast(text, link) {
+      const el = $('.toast');
+      el.innerHTML = `<span>${esc(text)}</span>${link ? `<a href="${esc(cartUrl)}">${esc(T.view)}</a>` : ''}`;
+      el.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.hidden = true; }, 8000);
+    }
+    const failText = err => (err && err.shop) || T.error;
+
+    async function addToCart(variantIds) {
+      const res = await fetch(`${cartUrl}/add.js`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ items: variantIds.map(id => ({ id, quantity: 1 })) }),
       });
-      if (!r.ok) throw new Error('cart');
+      if (!res.ok) {
+        // The shop says why in its own words ("only 1 left, already in your cart").
+        const j = await res.json().catch(() => ({}));
+        throw Object.assign(new Error('cart'), { shop: typeof j.description === 'string' ? j.description.slice(0, 160) : '' });
+      }
+      cartChanged = true;
       // Themes listen for different events; these cover the common ones.
       for (const ev of ['cart:refresh', 'cart:updated', 'theme:cart:refresh']) document.dispatchEvent(new CustomEvent(ev, { bubbles: true }));
       window.dispatchEvent(new CustomEvent('skystyle:added', { detail: { variants: variantIds } }));
-      refreshCartIcon();
-      $('.msg').innerHTML = `${esc(T.added)} · <a href="${shopRoot()}cart">${esc(T.view)}</a>`;
+      refreshCart();
+      $('.msg').innerHTML = `${esc(T.added)} · <a href="${esc(cartUrl)}">${esc(T.view)}</a>`;
+      toast(T.added, true);
     }
 
-    root.addEventListener('click', async e => {
+    const missing = () => others().filter(id => !chosen[id] && cards[id].variants.length > 1);
+    const rowOf = id => [...root.querySelectorAll('li')].find(li => li.dataset.h === id);
+    // The big button says what happens next: add the look, pick the sizes, or go to the cart.
+    function drawAll() {
+      const done = ownAdded && others().every(id => chosen[id] === 'added');
+      $('.all').textContent = done ? T.view : waiting ? T.pick : T.addAll;
+      $('.all').disabled = busy;
+      const open = waiting ? missing() : [];
+      root.querySelectorAll('li').forEach(li => {
+        const need = open.includes(li.dataset.h);
+        li.classList.toggle('need', need);
+        if (need) li.querySelector('.sizes').hidden = false;
+      });
+    }
+    afterDraw = drawAll;
+    function showMissing() {
+      const row = rowOf(missing()[0]);
+      const box = row && row.getBoundingClientRect();
+      if (box && (box.top < 110 || box.bottom > innerHeight - 90)) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+
+    async function addPiece(id, variant) {
+      if (busy) return;
+      busy = true;
+      drawAll();
+      try {
+        await addToCart([variant]);
+        countAdd([id]);
+        chosen[id] = 'added';
+        const li = rowOf(id);
+        if (li) {
+          const b = li.querySelector('.add');
+          b.classList.add('done');
+          b.textContent = '✓';
+          const s = li.querySelector('.sizes');
+          if (s) s.hidden = true;
+        }
+      } catch (err) {
+        delete chosen[id];
+        const li = rowOf(id);
+        if (li) li.querySelectorAll('.sz').forEach(b => b.classList.remove('on'));
+        $('.msg').textContent = failText(err);
+        toast(failText(err));
+      }
+      busy = false;
+      drawAll();
+    }
+
+    async function addLook() {
+      if (busy) return;
+      const ids = others().filter(id => chosen[id] !== 'added');
+      if (missing().length) {
+        waiting = true;
+        $('.msg').textContent = '';
+        drawAll();
+        showMissing();
+        return;
+      }
+      waiting = false;
+      busy = true;
+      drawAll();
+      try {
+        // Whatever is already in the cart is left out: asking for a second one of the
+        // last piece in stock would make the shop refuse the whole look.
+        const cart = await getJSON(`${cartUrl}.js`).catch(() => null);
+        const inCart = new Set(((cart && cart.items) || []).map(x => Number(x.variant_id || x.id)));
+        const pick = id => Number(chosen[id] || cards[id].variants[0].id);
+        const fresh = ids.filter(id => !inCart.has(pick(id)));
+        const variants = fresh.map(pick);
+        // The page's own size choice counts for the product on the page.
+        const form = host.closest('form') || document.querySelector('form[action*="/cart/add"]');
+        const own = form && form.querySelector('[name=id]');
+        const ownId = own && Number(own.value);
+        if (ownId && !ownAdded && !inCart.has(ownId)) variants.unshift(ownId);
+        if (variants.length) {
+          await addToCart(variants);
+          countAdd(fresh, true);
+        } else toast(T.added, true);
+        ids.forEach(id => { chosen[id] = 'added'; });
+        ownAdded = true;
+        draw();
+        upgradePhotos();
+      } catch (err) {
+        $('.msg').textContent = failText(err);
+        toast(failText(err));
+      }
+      busy = false;
+      drawAll();
+    }
+
+    root.addEventListener('click', e => {
       if (e.target.closest('.model')) { count({ t: 'model' }); showWorn(true); return; }
       if (e.target.closest('.pic, .nm')) { count({ t: 'click' }); return; }
-      const again = e.target.closest('.again');
-      if (again) {
+      if (e.target.closest('.again')) {
+        if (busy) return;
         n = (n + 1) % looks.length;
+        waiting = false;
         count({ t: 'another' });
         $('ul').classList.add('fade');
         setTimeout(() => { draw(); upgradePhotos(); $('ul').classList.remove('fade'); }, 220);
@@ -760,48 +910,25 @@
       const add = e.target.closest('[data-add]');
       if (add && !add.classList.contains('done')) {
         const id = add.dataset.add;
-        const c = cards[id];
-        if (c.variants.length === 1) {
-          try { await addToCart([c.variants[0].id]); countAdd([id]); chosen[id] = 'added'; add.classList.add('done'); add.textContent = '✓'; } catch { $('.msg').textContent = T.error; }
-        } else {
-          const s = add.parentElement.querySelector('.sizes');
-          s.hidden = !s.hidden;
-        }
+        if (cards[id].variants.length === 1) addPiece(id, cards[id].variants[0].id);
+        else { const s = rowOf(id).querySelector('.sizes'); s.hidden = !s.hidden; }
         return;
       }
       const sz = e.target.closest('.sz');
       if (sz) {
+        if (busy) return;
         const li = sz.closest('li');
         const id = li.dataset.h;
         li.querySelectorAll('.sz').forEach(b => b.classList.toggle('on', b === sz));
         chosen[id] = Number(sz.dataset.v);
-        if (!$('.all').dataset.wait) {
-          try { await addToCart([chosen[id]]); countAdd([id]); chosen[id] = 'added'; const b = li.querySelector('.add'); b.classList.add('done'); b.textContent = '✓'; li.querySelector('.sizes').hidden = true; } catch { $('.msg').textContent = T.error; }
-        }
+        // While the whole look is waiting for sizes, the last one picked adds it all.
+        if (!waiting) addPiece(id, chosen[id]);
+        else if (missing().length) { drawAll(); showMissing(); } else addLook();
         return;
       }
       if (e.target.closest('.all')) {
-        // The page's own size choice counts for the product on the page.
-        const form = host.closest('form') || document.querySelector('form[action*="/cart/add"]');
-        const own = form && form.querySelector('[name=id]');
-        const ids = others().filter(id => chosen[id] !== 'added');
-        const open = ids.filter(id => !chosen[id] && cards[id].variants.length > 1);
-        if (open.length) {
-          $('.all').dataset.wait = '1';
-          root.querySelectorAll('li').forEach(li => { if (open.includes(li.dataset.h)) li.querySelector('.sizes').hidden = false; });
-          $('.msg').textContent = T.pick;
-          return;
-        }
-        const variants = ids.map(id => chosen[id] || cards[id].variants[0].id);
-        if (own && own.value) variants.unshift(Number(own.value));
-        try {
-          await addToCart(variants);
-          countAdd(ids, true);
-          ids.forEach(id => { chosen[id] = 'added'; });
-          delete $('.all').dataset.wait;
-          draw();
-          upgradePhotos();
-        } catch { $('.msg').textContent = T.error; }
+        if (ownAdded && others().every(id => chosen[id] === 'added')) location.assign(cartUrl);
+        else addLook();
       }
     });
 
