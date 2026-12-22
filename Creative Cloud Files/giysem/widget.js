@@ -35,7 +35,7 @@
   const cfg = Object.assign({}, data, window.SkyStyleConfig || {});
   const BASE = cfg.base || (script && script.src ? new URL('.', script.src).href : 'https://skystyle.pages.dev/');
   // The engine in one small file, made by build_engine.py (which also fills in this version).
-  const ENGINE_BUILD = 'f27404af2e';
+  const ENGINE_BUILD = 'b6656ea0f8';
   const CATALOG_TTL = 20 * 60 * 1000; // after this the catalog is read again, behind the looks
   const CATALOG_OLD = 24 * 60 * 60 * 1000; // older than this it is no longer shown first
   const WEATHER_TTL = 6 * 60 * 60 * 1000;
@@ -277,6 +277,11 @@
     return ROOMY.includes(outer.kind) && !items.some(x => x.slot === 'accessory' && x.id === selfId) ? 'accessory' : null;
   }
 
+  // A summer blouse, tee or tank: in the cold it needs a knit between it and the coat
+  // (a dress over it is that layer already).
+  const isThin = i => i.slot === 'top' && (i.warmth <= 1 || (i.warmth <= 2 && ['tee', 'tank', 'shortshirt', 'polo'].includes(i.kind)));
+  const bareTop = (items, w) => w.feelsLike <= 8 && items.some(isThin) && !items.some(i => i.kind === 'dress') && items.some(i => i.slot === 'mid');
+
   // The engine compares everything with everything, so it gets a part of each shelf:
   // up to 50 pieces a slot, every kind in turn, a different part on every page. That
   // way a shop of 3,000 is as quick as one of 300 and all of its stock gets shown.
@@ -469,7 +474,12 @@
     for (const w of tries) {
       // Near freezing, nobody is shown a sleeveless jacket or summer shoes to go with it.
       const cold = i => w.feelsLike <= 6 && ((i.slot === 'outer' && i.kind === 'vest') || (i.slot === 'shoes' && (i.warmth <= 1 || i.openHeel)));
-      const stock = all.filter(i => i.id === self.id || !cold(i));
+      // Nor a summer top under the coat, when the shop has enough warmer ones. When the
+      // page is about that top, the coat has to have room for a knit.
+      const chilly = w.feelsLike <= 8, noThin = chilly && self.slot !== 'mid' && all.filter(i => i.slot === 'top' && !isThin(i)).length >= 3;
+      const roomy = chilly && isThin(self) && all.some(i => i.slot === 'outer' && ROOMY.includes(i.kind));
+      const out = i => cold(i) || (noThin && isThin(i)) || (roomy && i.slot === 'outer' && !ROOMY.includes(i.kind));
+      const stock = all.filter(i => i.id === self.id || !out(i));
       const byId = new Map(stock.map(i => [i.id, i]));
       const looks = [], made = [], used = new Map(), seen = new Set();
       let knit = 0;
@@ -479,14 +489,14 @@
         const short = new Map(), full = new Map();
         catalog.forEach((i, k) => { const s = i.id.length > 80 ? `~${k}` : i.id; short.set(i.id, s); full.set(s, i.id); });
         const res = engine.buildOutfits({
-          catalog: catalog.map(i => ({ ...i, id: short.get(i.id) })), weather: w, include: [short.get(self.id)], rotate: true, count, date,
+          catalog: catalog.map(i => ({ ...i, id: short.get(i.id), warmth: chilly && isThin(i) ? 1 : i.warmth })), weather: w, include: [short.get(self.id)], rotate: true, count, date,
           customer: { fit: self.fit, style: 'casual', occasion: occasion || null },
         });
         for (const o of res.outfits) {
           const items = o.items.map(x => ({ ...x, id: full.get(x.id) }));
           // One of the four keeps its cardigan or knitted vest: elsewhere those give way to the coat.
           const spot = looks.length && !knit && self.slot !== 'mid' ? knitSpot(items, self.id, w) : null;
-          const its = trimLook(items, self.id, spot).map(x => byId.get(x.id)).filter(Boolean).sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
+          const its = trimLook(items, self.id, bareTop(items.map(x => byId.get(x.id)).filter(Boolean), w) ? (self.slot === 'accessory' ? 'none' : 'accessory') : spot).map(x => byId.get(x.id)).filter(Boolean).sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
           const ids = its.map(i => i.id);
           if (ids.length < 3 || seen.has(ids.join('|'))) continue;
           if (spot) knit++;
@@ -507,7 +517,7 @@
       return {
         looks, weather: w, inSeason: w === weather,
         // Pieces that came in later (the rest of a big shop) join from here on.
-        join(items) { for (const i of items) if (!byId.has(i.id) && !cold(i)) { byId.set(i.id, i); stock.push(i); } },
+        join(items) { for (const i of items) if (!byId.has(i.id) && !out(i)) { byId.set(i.id, i); stock.push(i); } },
         more() {
           if (looks.length >= 4) return false;
           const role = roles.shift();

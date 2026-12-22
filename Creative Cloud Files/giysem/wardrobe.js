@@ -418,7 +418,7 @@ export function pickWardrobeOutfit(items, categories, { bandKey, needsRain, need
       // instead, so an unneeded layer doesn't win just for being there.
       const pairs = picked.length * (picked.length - 1) / 2 || 1;
       const color = relaxed ? (outfitColorScore(picked) / pairs) * 6 : outfitColorScore(picked);
-      const total = weatherScore + COLOR_WEIGHT * color - layerPenalty(picked) - darkDayPenalty(picked, bandKey) + houseTaste(picked) + reviewTaste(picked, bandKey) - anchorPenalty(picked, anchors);
+      const total = weatherScore + COLOR_WEIGHT * color - layerPenalty(picked) - thinTopPenalty(picked, bandKey) - darkDayPenalty(picked, bandKey) + houseTaste(picked) + reviewTaste(picked, bandKey) - anchorPenalty(picked, anchors);
       if (total > bestScore) { bestScore = total; best = [...chosen]; }
       return;
     }
@@ -458,6 +458,15 @@ export function darkDayPenalty(items, bandKey) {
   const big = items.filter(i => i && ['ust', 'ustune', 'dis', 'alt'].includes(i.category) && i.color);
   const deep = big.filter(i => DEEP.includes(i.color)).length;
   return big.length >= 2 && deep >= 3 ? 1.5 : big.length >= 2 && deep === big.length ? 1 : 0;
+}
+
+// In the cold a summer blouse, tee or tank can't be all there is under the coat:
+// a warmer top or a knit over it. A dress keeps its thin top, it is a layer of its own.
+export function thinTopPenalty(items, bandKey) {
+  if (!['soguk', 'dondurucu'].includes(bandKey)) return 0;
+  const top = items.find(i => i && i.category === 'ust');
+  if (!top || (top.warmth || 3) > 1 || items.some(i => i && i.category === 'ustune')) return 0;
+  return items.some(i => i && i.category === 'alt' && artOf(i) === 'dress') ? 1.5 : 5;
 }
 
 // The house taste (from the owner's reference set): relaxed, wide bottoms; a

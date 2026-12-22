@@ -1,5 +1,5 @@
 // Made by build_engine.py from the engine modules. Do not edit: change those and run it again.
-export const BUILD = 'f27404af2e';
+export const BUILD = 'b6656ea0f8';
 const t = (lang, key) => key;
 const tx = (lang, s) => s;
 const fillTemplate = (s, ctx) => (typeof s !== 'string' ? s : s.replaceAll('{t}', ctx.feelsLike).replaceAll('{w}', ctx.wind).replaceAll('{r}', ctx.rainMax));
@@ -362,7 +362,7 @@ function pickWardrobeOutfit(items, categories, { bandKey, needsRain, needsWind, 
       const picked = chosen.map(c => c.item).filter(Boolean);
       const pairs = picked.length * (picked.length - 1) / 2 || 1;
       const color = relaxed ? (outfitColorScore(picked) / pairs) * 6 : outfitColorScore(picked);
-      const total = weatherScore + COLOR_WEIGHT * color - layerPenalty(picked) - darkDayPenalty(picked, bandKey) + houseTaste(picked) + reviewTaste(picked, bandKey) - anchorPenalty(picked, anchors);
+      const total = weatherScore + COLOR_WEIGHT * color - layerPenalty(picked) - thinTopPenalty(picked, bandKey) - darkDayPenalty(picked, bandKey) + houseTaste(picked) + reviewTaste(picked, bandKey) - anchorPenalty(picked, anchors);
       if (total > bestScore) { bestScore = total; best = [...chosen]; }
       return;
     }
@@ -395,6 +395,12 @@ function darkDayPenalty(items, bandKey) {
   const big = items.filter(i => i && ['ust', 'ustune', 'dis', 'alt'].includes(i.category) && i.color);
   const deep = big.filter(i => DEEP.includes(i.color)).length;
   return big.length >= 2 && deep >= 3 ? 1.5 : big.length >= 2 && deep === big.length ? 1 : 0;
+}
+function thinTopPenalty(items, bandKey) {
+  if (!['soguk', 'dondurucu'].includes(bandKey)) return 0;
+  const top = items.find(i => i && i.category === 'ust');
+  if (!top || (top.warmth || 3) > 1 || items.some(i => i && i.category === 'ustune')) return 0;
+  return items.some(i => i && i.category === 'alt' && artOf(i) === 'dress') ? 1.5 : 5;
 }
 const MATERIALS = [
   ['leather', /leather|deri|suede|süet|patent|rugan/i], ['wool', /wool|yün|cashmere|kaşmir|merino|tweed|flannel|flanel/i],

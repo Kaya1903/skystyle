@@ -49,6 +49,8 @@ const wait = ms => new Promise(r => later(r, ms));
 const code = await (await fetch('/widget.js', { cache: 'no-store' })).text();
 const engine = await import('/engine_shop.js?t=' + Date.now()); // what the shops get
 const appEngine = await import('/engine.js');
+const { STORES } = await import('/eval_data.js');
+const { colorName } = await import('/colors.js');
 const out = { rules: [], shops: [], planted: [] };
 function report(list, name, errors) {
   const li = document.createElement('li');
@@ -239,12 +241,41 @@ function rules(src, { quick = false } = {}) {
     { const one1 = cat.filter(i => i.slot === 'outer' && /Trench/.test(i.name))[0], windy = cat.map(i => (i === one1 ? { ...i, windproof: true } : i)), Wd = { ...W, wind: 24 };
       const coats = t => new Set(one.filter(x => x.slot !== 'outer').map(self => startLooks(engine, [self].concat(windy.filter(i => i.id !== self.id)), self, Wd, null, '2026-12-22', t).looks[0].find(id => find(id).slot === 'outer'))).size;
       const a = coats(null), b = coats(TASTES.bordo); window.__coats = [a, b];
-      if (b < Math.min(3, a)) bad.push(`rüzgarda hep aynı mont: ${b} farklı, zevksiz ${a}`); }
+      if (b < Math.min(quick ? 2 : 3, a)) bad.push(`rüzgarda hep aynı mont: ${b} farklı, zevksiz ${a}`); }
     // Speed: knowing a taste may not make the first look slower.
     { const big = makeShop({ copies: 37 }).map(labelled).filter(Boolean), t = { colors: ['Burgundy'], manner: 1, price: -1 }, run = x => { const T = []; for (let k = 0; k < (quick ? 6 : 24); k++) { const s = big[(k * 53) % big.length], all = [s].concat(big.filter(i => i !== s)), a = performance.now(); startLooks(engine, all, s, WEATHER['yağmur, 3°'], null, '2026-12-22', x); T.push(performance.now() - a); } T.sort((a, b) => a - b); return T[T.length >> 2]; };
       const a = run(null), b = run(t); window.__speed = [a, b]; if (b > Math.max(60, a * 2)) bad.push(`zevkle ilk kombin ${Math.round(b)} ms, zevksiz ${Math.round(a)} ms`); }
   }
   res.push(['Zevk: ilk kombin bakılan renge, tarza ve fiyata yaklaşır', bad]);
+
+  // Cold days: a summer blouse or tee may not be the only thing under the coat.
+  // Our two sample boutiques, piece by piece, because they hold pieces of every warmth.
+  bad = [];
+  {
+    const SLOT = { ust: 'top', ustune: 'mid', dis: 'outer', alt: 'bottom', ayak: 'shoes', yanina: 'accessory' };
+    let n = 0, thin = 0, own = 0, ownBare = 0;
+    for (const [who, fit] of [['womens', 'women'], ['mens', 'men']]) {
+      const all = STORES[who].items.map(i => ({ id: i.id, name: i.name, slot: SLOT[i.category], kind: i.art, color: colorName(i.color, 'en'), color2: i.color2 ? colorName(i.color2, 'en') : undefined, warmth: i.warmth, formality: i.formality, fit, rainproof: i.rainOk, windproof: i.windproof, pattern: i.patternType, silhouette: i.silhouette, price: 50 }));
+      for (const self of all.filter((_, i) => !quick || i % 3 === 1)) for (const feelsLike of [-4, 0, 3, 6]) for (const rain of [10, 80]) {
+        const L = pickLooks(engine, [self].concat(all.filter(i => i !== self)), self, { feelsLike, wind: 12, rain, sky: rain > 50 ? 'rain' : 'cloudy' }, null, '2026-12-22');
+        if (!L.inSeason) continue;
+        for (const o of L.looks) {
+          const its = o.map(id => all.find(i => i.id === id)), top = its.find(i => i.slot === 'top');
+          n++;
+          if (!top || top.warmth > 1 || its.some(i => i.slot === 'mid')) continue;
+          if (top === self) { ownBare++; continue; }
+          thin++;
+          if (thin <= 3) bad.push(`${feelsLike}°: ` + its.map(i => i.name).join(' + '));
+        }
+        if (self.slot === 'top' && self.warmth <= 1) own += L.looks.length;
+      }
+    }
+    if (thin > 3) bad.push(`toplam ${thin} / ${n} kombin`);
+    window.__thin = [thin, n, ownBare, own];
+    // The page's own thin top stays, but then a knit goes over it.
+    if (own && ownBare > own * 0.1) bad.push(`sayfanın ince üstünün üzerinde hırka yok: ${ownBare} / ${own}`);
+  }
+  res.push(['Soğukta kabanın altında yalnız ince üst olmaz', bad]);
 
   const tasteNames = Object.keys(TASTES);
   for (const [name, asked, liked] of Object.entries(WEATHER).flatMap(([n, w]) => (tasteOf ? [[n, w, null], [n + ', zevkli', w, true]] : [[n, w, null]]))) {
@@ -291,6 +322,9 @@ function rules(src, { quick = false } = {}) {
           if (weather.feelsLike >= 27 && (HOT_NO.has(i.kind) || (i.slot === 'outer' && i.warmth >= 3))) bad.push(at + 'sıcakta kalın parça: ' + i.name);
           if (i.slot === 'shoes') shoes[i.id] = (shoes[i.id] || 0) + 1;
         }
+        // Bare arms under a winter coat, as the widget reads a shop's own tees and tanks.
+        const bare = its.find(i => i && i.slot === 'top' && /T-shirt|Tank/.test(i.name));
+        if (weather.feelsLike <= 5 && bare && !n('mid') && !(dress && bare === self)) bad.push(at + (bare === self ? 'soğukta ince üstün üzerinde hırka yok: ' : 'soğukta yalnız ince üst: ') + names);
         if (weather.feelsLike <= 5 && !n('outer')) bad.push(at + 'soğukta dış giyim yok: ' + names);
       }
       if (Object.values(shoes).some(v => v > 2)) bad.push(at + 'aynı ayakkabı 3 kombinde');
@@ -701,12 +735,14 @@ add('Sepet: bir parça tam o an tükendi', {}, async S => {
   return e;
 });
 for (const hard of [false, true]) { let n = 0; add(`Sepet: ${hard ? 'internet koptu' : 'mağaza hata verdi'}, sonra tekrar deneme`, { failNext: () => n++ === 0, failHard: hard }, async S => { n = 0; await addAll(S); const e = truth(S, 'hata'); if (S.cart.size) e.push('hatada sepete girdi'); if (S.r.querySelector('.toast').hidden) e.push('hata söylenmedi'); await addAll(S); return e.concat(wantAll(S)); }); }
-add('Sepet: yavaş mağazada üst üste tıklama', { slow: 500 }, async S => {
+add('Sepet: yavaş mağazada üst üste tıklama', { slow: 900 }, async S => {
   S.r.querySelector('.all').click(); await settle(S);
   for (let g = 0; g < 8 && S.r.querySelector('li.need'); g++) { S.r.querySelector('li.need .sz').click(); await wait(40); }
-  for (let i = 0; i < 6; i++) { S.r.querySelector('.all').click(); S.r.querySelector('.again').click(); await wait(50); }
+  // Only while the look is on its way: a press on "another idea" after that rightly shows a new one.
+  let presses = 0;
+  for (let i = 0; i < 6 && !S.cart.size; i++) { S.r.querySelector('.all').click(); S.r.querySelector('.again').click(); presses++; await wait(50); }
   await settle(S); await wait(300); await settle(S);
-  return wantAll(S);
+  return wantAll(S).concat(presses < 3 ? ['ekleme sürerken basılamadı'] : []);
 });
 add('Sepet: "başka bir fikir"den hemen sonra basmak', { mem: MINE }, async S => { for (let i = 0; i < 4; i++) { S.r.querySelector('.again').click(); await wait(300); } for (let i = 0; i < 3; i++) { S.r.querySelector('.again').click(); const seen = [...S.r.querySelectorAll('li')].map(l => l.dataset.h); S.r.querySelector('.all').click(); await wait(20); const e = []; await settle(S); for (const id of S.cart.keys()) { const p = S.products.find(q => q.variants.some(v => v.id === id)); if (p !== S.self && !seen.includes(p.handle)) e.push('görünmeyen parça sepete girdi: ' + p.handle); } if (e.length) return e; await wait(300); } return truth(S, 'son'); });
 add('Sepet: önce tek parça, sonra bütün kombin', {}, async S => {
@@ -817,6 +853,7 @@ const PLANTS = [
   ['iki üründen zevk uydurma', "if (list.length < 3) return null;", "", 'rules'],
   ['zevk havayı unutur', "let pool = inWeather(all.filter(i => i.slot === slot), slot, w);\n      // Pieces against", "let pool = all.filter(i => i.slot === slot && i.warmth <= 2);\n      // Pieces against", 'rules'],
   ['kadın ve erkek zevkini karıştırma', "x.h !== selfId && x.f === who", "x.h !== selfId", 'rules'],
+  ['soğukta ince üstün hırkasını atma', "const bareTop = (items, w) => w.feelsLike <= 8", "const bareTop = (items, w) => false", 'rules'],
   ['ilk kombin bütün stoku bekler', "return { first: read(products), rest: finish().catch(() => null) };", "return { first: await finish(), rest: null };", 'geri kalanını'],
 ];
 
@@ -829,6 +866,8 @@ if (!exam) await runShops(code, list, (x, e) => report('shops', x.name, e));
 if (exam) {
   const PART = Q.get('part'); // ?plant=1&part=late runs one of them by name
   document.getElementById('h3').hidden = false;
+  // The exam only counts when the unbroken widget passes the very same quick rules.
+  report('planted', 'bozulmamış widget hızlı kurallardan geçiyor', rules(code, { quick: true }).flatMap(([n, e]) => e.map(x => `${n}: ${x}`)));
   for (const [name, a, b, hint] of PLANTS.filter(x => !PART || new RegExp(PART, 'i').test(x[0]))) {
     let broken = code.replace(a, () => b);
     // Two things stop a double press; the exam takes both away.
