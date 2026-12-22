@@ -173,7 +173,12 @@
     const tags = (Array.isArray(p.tags) ? p.tags : String(p.tags || '').split(',')).map(t => String(t).trim());
     const head = `${title} ${type}`;
     if (SKIP.test(title) || (SKIP.test(type) && !KINDS.some(([re]) => re.test(title)))) return null;
-    let hit = KINDS.find(([re]) => re.test(title)) || KINDS.find(([re]) => re.test(type));
+    // "Knit beanie", "sweater hat", "boot bag": the last word says what it is, and the
+    // shop's own product type settles it when the two disagree.
+    const plain = /\b(with|met|mit|avec|con|and|en|und|et|neck|neckline|collar|detail|details|hals|kraag|kragen|top)\b/i.test(title) ? title
+      : title.replace(/\b(knit|knitwear|rib|sweater|boots?|coat|jacket)\b(?=.*\b(beanie|muts|hats?|scarf|sjaal|shawl|bags?|tas|tote)\b)/gi, ' ');
+    let hit = KINDS.find(([re]) => re.test(plain)) || KINDS.find(([re]) => re.test(type));
+    if (hit && hit[1] !== 'accessory' && !/[&\/,+>]|\b(and|en|und|et)\b/i.test(type)) hit = KINDS.filter(k => k[1] === 'accessory' && k[0].test(type) && !KINDS.some(o => o[1] !== 'accessory' && o[0].test(type)))[0] || hit;
     // A knitted hat reads as a beanie; other hats are left out.
     if (!hit && /\bhats?\b/i.test(head) && /\b(wool|wol|knit|merino|cashmere|alpaca|mohair|rib)\b/i.test(`${head} ${p.body_html || p.description || ''}`)) hit = [null, 'accessory', 'beanie'];
     if (!hit) return null;
@@ -194,8 +199,9 @@
     if (/\b(wool|wol|cashmere|merino|alpaca|mohair|teddy|shearling|sherpa|fleece|lined|gevoerd|padded|quilted|down|dons|thermal|chunky|thick|boiled)\b/i.test(all)) warmth += 1;
     if (/\b(linen|linnen|lin|seersucker|mesh|sheer|crochet|gauze|voile)\b/i.test(all) || (kind !== 'scarf' && /\bsilk|zijde|satin\b/i.test(head))) warmth -= 1;
     if (kind === 'scarf' && /\b(silk|zijde|satin|cotton|katoen|bandana)\b/i.test(head)) warmth = 1;
+    const openHeel = slot === 'shoes' && /\b(mules?|clogs?|slingbacks?|open[- ]?(heel|back|toe)|peep ?toe)\b/i.test(head);
     // An open heel is a mild-weather shoe, whatever the lining says.
-    if (slot === 'shoes' && /\b(mules?|clogs?|slingbacks?|open[- ]?(heel|back|toe)|peep ?toe)\b/i.test(head)) warmth = Math.min(warmth, 2);
+    if (openHeel) warmth = Math.min(warmth, 2);
     // Bare arms: a gilet or sleeveless jacket keeps less warm than its fabric suggests.
     if (slot === 'outer' && (kind === 'vest' || /\b(sleeveless|mouwloos|sans manches|[aä]rmellos)\b/i.test(head))) { kind = 'vest'; warmth -= 1; }
     warmth = Math.max(1, Math.min(5, warmth));
@@ -224,11 +230,53 @@
     if (pattern === 'stripes' && colors.length < 2) colors = colors.concat(colorsIn(body).filter(c => !colors.includes(c))).slice(0, 2);
 
     return {
-      id: String(p.handle), name: title, slot, kind, fit, warmth, formality, pattern, silhouette,
+      id: String(p.handle), name: title, slot, kind, fit, warmth, openHeel, formality, pattern, silhouette,
       color: colors[0], color2: pattern !== 'solid' ? colors[1] : undefined,
       rainproof: /\b(waterproof|water-?repellent|waterdicht|waterafstotend|imperm[eé]able|rain ?proof)\b/i.test(all) && (slot === 'outer' || slot === 'shoes'),
       windproof: /\b(windproof|wind-?resistant|winddicht)\b/i.test(all) && slot === 'outer',
     };
+  }
+
+  // A look a shopper takes in at a glance: the engine dresses for the weather in
+  // full layers, but on a product page four or five pieces read better than seven.
+  // With a coat on, the extra knit layer goes (unless it is the product), and one
+  // accessory is enough (a bag first, since it finishes most looks).
+  const BAGS = ['bag', 'tote', 'crossbody'];
+  function trimLook(items, selfId) {
+    const has = slot => items.some(x => x.slot === slot);
+    let out = items.filter(x => x.id === selfId || x.slot !== 'mid' || !has('outer'));
+    const self = items.find(x => x.id === selfId);
+    const accs = out.filter(x => x.slot === 'accessory' && x.id !== selfId);
+    const keep = self && self.slot === 'accessory' ? null : (accs.find(x => BAGS.includes(x.kind)) || accs[0]);
+    return out.filter(x => x.slot !== 'accessory' || x.id === selfId || x === keep);
+  }
+
+  // The looks for one product. Runs on the shop's weather; a product that is out of
+  // season (sandals in December, a wool coat in June) gets looks for the nearest
+  // weather it is made for, instead of an empty page.
+  function pickLooks(engine, all, self, weather, occasion, date) {
+    const temps = [0, 6, 13, 20, 26].sort((a, b) => Math.abs(a - weather.feelsLike) - Math.abs(b - weather.feelsLike));
+    const tries = [weather].concat(temps.map(t => ({ feelsLike: t, wind: 10, rain: 20, sky: 'cloudy' })));
+    for (const w of tries) {
+      // Near freezing, nobody is shown a sleeveless jacket or summer shoes to go with it.
+      const cold = i => w.feelsLike <= 6 && ((i.slot === 'outer' && i.kind === 'vest') || (i.slot === 'shoes' && (i.warmth <= 1 || i.openHeel)));
+      const catalog = all.filter(i => i.id === self.id || !cold(i));
+      const slotOf = id => (catalog.find(i => i.id === id) || {}).slot;
+      // The engine cuts ids at 80 characters and some product addresses are longer.
+      const short = new Map(), full = new Map();
+      catalog.forEach((i, k) => { const s = i.id.length > 80 ? `~${k}` : i.id; short.set(i.id, s); full.set(s, i.id); });
+      const res = engine.buildOutfits({
+        catalog: catalog.map(i => ({ ...i, id: short.get(i.id) })), weather: w, include: [short.get(self.id)], rotate: true, count: 6, date,
+        customer: { fit: self.fit, style: 'casual', occasion: occasion || null },
+      });
+      const seen = new Set();
+      const looks = res.outfits
+        .map(o => trimLook(o.items.map(x => ({ ...x, id: full.get(x.id) })), self.id).map(x => x.id).filter(Boolean).sort((a, b) => ORDER.indexOf(slotOf(a)) - ORDER.indexOf(slotOf(b))))
+        .filter(ids => ids.length >= 3 && !seen.has(ids.join('|')) && seen.add(ids.join('|')))
+        .slice(0, 4);
+      if (looks.length) return { looks, weather: w, inSeason: w === weather };
+    }
+    return { looks: [], weather, inSeason: true };
   }
 
   // What the block shows for a product: vendor, title without the vendor, price, picture, sizes.
@@ -434,15 +482,26 @@
   }
 
   // ---------- where the block goes and how it looks ----------
-  function findMount() {
+  // The buy form of the product on this page. Pages often hold more of them: cards
+  // that sell something else, and a bar that stays on screen while scrolling.
+  function buyForm(product) {
+    const ids = new Set(((product && product.variants) || []).map(v => String(v.id)));
+    const floats = f => { for (let e = f; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') return true; return false; };
+    const seen = [...document.querySelectorAll('form[action*="/cart/add"]')].filter(f => f.offsetWidth > 0 && f.querySelector('[type=submit], button[name=add]'));
+    const mine = seen.filter(f => { const i = f.querySelector('[name=id]'); return i && ids.has(String(i.value)); });
+    const list = mine.length ? mine : seen;
+    return list.find(f => !floats(f)) || list[0] || null;
+  }
+
+  function findMount(product) {
     if (cfg.mount) { const m = document.querySelector(cfg.mount); if (m) return { el: m, inside: true }; }
     const marked = document.querySelector('[data-skystyle]');
     if (marked) return { el: marked, inside: true };
-    const forms = [...document.querySelectorAll('form[action*="/cart/add"]')].filter(f => f.offsetWidth > 0 && f.querySelector('[type=submit], button[name=add]'));
-    if (!forms.length) return null;
+    const main = buyForm(product);
+    if (!main) return null;
     // Best spot: under the buy button and its small print (price notes, pickup),
     // before the description, accordions or app blocks start.
-    const btn = forms[0].querySelector('button[name=add], [type=submit]');
+    const btn = main.querySelector('button[name=add], [type=submit]');
     let row = btn;
     while (row.parentElement && row.parentElement !== document.body && row.parentElement.children.length < 4) row = row.parentElement;
     for (let e = row.nextElementSibling; e; e = e.nextElementSibling) {
@@ -451,7 +510,21 @@
         return { el: e, inside: false, before: true };
       }
     }
-    return { el: forms[0], inside: false };
+    return { el: main, inside: false };
+  }
+
+  // How far apart two CSS colours are, 1 (the same) to 21 (black on white).
+  function contrast(a, b) {
+    const lum = c => {
+      const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      x.canvas.width = x.canvas.height = 1;
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 1, 1);
+      x.fillStyle = c; x.fillRect(0, 0, 1, 1);
+      const [r, g, bl] = [...x.getImageData(0, 0, 1, 1).data].map(v => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+    };
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
   }
 
   function theme(form) {
@@ -461,13 +534,26 @@
     const hs = title ? getComputedStyle(title) : null;
     const body = getComputedStyle(document.body);
     const clear = c => !c || c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
-    return {
+    const look = {
       font: body.fontFamily, heading: hs ? hs.fontFamily : body.fontFamily, text: body.color,
-      accent: bs && !clear(bs.backgroundColor) ? bs.backgroundColor : body.color,
-      accentText: bs && !clear(bs.backgroundColor) ? bs.color : body.backgroundColor,
       btnRadius: bs ? bs.borderRadius : '0px', btnCase: bs ? bs.textTransform : 'none', btnSpacing: bs ? bs.letterSpacing : 'normal',
       btnSize: bs ? bs.fontSize : '13px', btnWeight: bs ? bs.fontWeight : '400',
     };
+    // The shop's button colours are used only if they can be read: some themes give an
+    // outlined button the page's own colour, or draw its label in another layer.
+    let page = '#fff';
+    for (let e = form || document.body; e; e = e.parentElement) {
+      const c = getComputedStyle(e).backgroundColor;
+      if (!clear(c)) { page = c; break; }
+    }
+    let accent = bs && !clear(bs.backgroundColor) ? bs.backgroundColor : body.color;
+    let accentText = bs && !clear(bs.backgroundColor) ? bs.color : page;
+    // Some browsers hide canvas pixels: then nothing can be measured, and the shop's colours stay.
+    const blind = contrast('#000', '#fff') < 15;
+    if (blind) return { ...look, accent, accentText };
+    if (contrast(accent, page) < 1.1) { accent = body.color; accentText = page; }
+    if (clear(accentText) || contrast(accent, accentText) < 1.8) accentText = contrast(accent, '#fff') >= 3 ? '#fff' : '#111';
+    return { ...look, accent, accentText };
   }
 
   const CSS = th => `
@@ -524,26 +610,11 @@
     .by a { color: inherit; text-decoration: none; }
   `;
 
-  // A look a shopper takes in at a glance: the engine dresses for the weather in
-  // full layers, but on a product page four or five pieces read better than seven.
-  // With a coat on, the extra knit layer goes (unless it is the product), and one
-  // accessory is enough (a bag first, since it finishes most looks).
-  const BAGS = ['bag', 'tote', 'crossbody'];
-  function trimLook(items, selfId) {
-    const has = slot => items.some(x => x.slot === slot);
-    let out = items.filter(x => x.id === selfId || x.slot !== 'mid' || !has('outer'));
-    const self = items.find(x => x.id === selfId);
-    const accs = out.filter(x => x.slot === 'accessory' && x.id !== selfId);
-    const keep = self && self.slot === 'accessory' ? null : (accs.find(x => BAGS.includes(x.kind)) || accs[0]);
-    return out.filter(x => x.slot !== 'accessory' || x.id === selfId || x === keep);
-  }
-
   // ---------- the block ----------
   async function run() {
     const handle = (location.pathname.match(/\/products\/([^/?#]+)/) || [])[1];
     if (!handle) return;
-    const mount = findMount();
-    if (!mount) return;
+    if (!findMount()) return;
 
     const exclude = new Set([].concat(cfg.exclude || []).flatMap(x => String(x).split(',')).map(x => x.trim()).filter(Boolean));
     const [current, engine] = await Promise.all([
@@ -556,23 +627,16 @@
     // The product on the page is read fresh (its stock may have changed since the catalog was cached).
     const self = label(current, shopFit);
     if (!self || !current.available) return;
+    const mount = findMount(current);
+    if (!mount) return;
     const cards = { ...cat.cards, [self.id]: card({ ...current, images: current.images }) };
     // It goes first: the engine reads up to 600 pieces, and in a bigger shop the last ones are left out.
     const catalog = [self].concat(cat.items.filter(i => i.id !== self.id && !exclude.has(i.id))).map(i => ({ ...i, fit: i.fit || self.fit }));
 
     const t0 = performance.now();
-    const res = engine.buildOutfits({
-      catalog, weather, include: [self.id], rotate: true, count: 6, date: new Date().toISOString().slice(0, 10),
-      customer: { fit: self.fit, style: 'casual', occasion: cfg.occasion || null },
-    });
+    const picked = pickLooks(engine, catalog.filter(i => cards[i.id]), self, weather, cfg.occasion, new Date().toISOString().slice(0, 10));
     const ms = Math.round(performance.now() - t0);
-    const slotOf = id => (catalog.find(i => i.id === id) || {}).slot;
-    const seenLook = new Set();
-    const looks = res.outfits
-      .map(o => trimLook(o.items, self.id))
-      .map(items => items.map(x => x.id).filter(id => cards[id]).sort((a, b) => ORDER.indexOf(slotOf(a)) - ORDER.indexOf(slotOf(b))))
-      .filter(ids => ids.length >= 3 && !seenLook.has(ids.join('|')) && seenLook.add(ids.join('|')))
-      .slice(0, 4);
+    const looks = picked.looks;
     if (!looks.length) return;
 
     // Its own tag, not a div: many themes hide empty divs (div:empty), and from
@@ -582,9 +646,9 @@
     host.style.setProperty('display', 'block', 'important');
     if (mount.inside) mount.el.appendChild(host); else if (mount.before) mount.el.before(host); else mount.el.after(host);
     const root = host.attachShadow({ mode: 'open' });
-    const th = theme(document.querySelector('form[action*="/cart/add"]'));
+    const th = theme(buyForm(current));
     const money = moneyFormatter();
-    const ctx = weather.guess || weather.pinned || !cfg.city ? T.today : `${T.today}, ${esc(cfg.city)}`;
+    const ctx = !picked.inSeason ? '' : weather.guess || weather.pinned || !cfg.city ? T.today : `${T.today}, ${esc(cfg.city)}`;
 
     const pks = store.get(`skystyle:pk:${location.host}`) || {};
     for (const [h, pk] of Object.entries(pks)) if (cards[h] && cards[h].pk === undefined) cards[h].pk = pk;
@@ -596,7 +660,7 @@
     root.innerHTML = `<style>${CSS(th)}</style>
       <section class="box" aria-label="${esc(T.title)}">
         <div class="head"><h3>${esc(T.title)}</h3>${looks.length > 1 ? `<button class="again" type="button">${esc(T.another)} ↻</button>` : ''}</div>
-        <p class="ctx">${ctx}</p>
+        ${ctx ? `<p class="ctx">${ctx}</p>` : ''}
         <p class="note" hidden></p>
         <ul></ul>
         <div class="foot"><p class="sum"><span class="cnt"></span><span class="tot"></span></p>
@@ -668,7 +732,7 @@
       try {
         const outs = looks.map(ids => ({ items: ids.map(id => { const i = catalog.find(x => x.id === id); return { slot: i.slot, id, name: cards[id] ? cards[id].name : i.name, kind: i.kind, color: i.color ? String(i.color).toLowerCase() : null }; }) }));
         const body = { shop: cfg.shop, lang, store: true, occasion: cfg.occasion || null, recent: [],
-          weather: { feelsLike: weather.feelsLike, wind: weather.wind, rain: weather.rain, uv: weather.uv, sky: weather.sky },
+          weather: (({ feelsLike, wind, rain, uv, sky }) => ({ feelsLike, wind, rain, uv, sky }))(picked.weather),
           person: { gender: self.fit === 'men' ? 'erkek' : 'kadin', styleVibe: 'casual', comfort: 'normal', learned: '', taste: '' },
           candidates: engine.stylistCandidates(outs) };
         const r = await fetch(api('stylist'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -767,14 +831,25 @@
           if (doc) { dawn.innerHTML = (doc.querySelector('.shopify-section') || doc.body).innerHTML; return; }
         } catch { /* fall through to the plain count */ }
       }
-      // Other themes: the small number by the cart icon (only elements that hold nothing but a number).
-      const spots = document.querySelectorAll('[data-cart-count], [class*="cart" i][class*="count" i], [class*="cart" i] [class*="count" i], [class*="cart" i][class*="indicator" i], [class*="cart" i] [class*="indicator" i]');
+      // Other themes: the small number or dot by the cart icon.
+      const MARK = /count|indicator|bubble|badge|dot\b/i;
+      const links = [...document.querySelectorAll('a[href]')].filter(a => a.origin === location.origin && a.pathname.replace(/\/$/, '') === cartUrl);
+      const spots = new Set(document.querySelectorAll('[data-cart-count], cart-count, [class*="cart" i][class*="count" i], [class*="cart" i] [class*="count" i], [class*="cart" i][class*="indicator" i], [class*="cart" i] [class*="indicator" i]'));
+      links.forEach(a => a.querySelectorAll('*').forEach(e => { if (MARK.test(e.getAttribute('class') || '') || /^\(?\d+\)?$/.test(e.textContent.trim())) spots.add(e); }));
       for (const el of spots) {
-        if (el.children.length || !/^\(?\d*\)?$/.test(el.textContent.trim()) || el.closest('[class*="quantity" i], [class*="qty" i], form')) continue;
-        el.textContent = /\(/.test(el.textContent) ? `(${cart.item_count})` : cart.item_count;
+        const text = el.textContent.trim();
+        // Only elements that hold nothing but a number (or nothing at all).
+        if (el instanceof SVGElement || el.children.length || !/^\(?\d*\)?$/.test(text) || el.closest('[class*="quantity" i], [class*="qty" i], form')) continue;
+        const inLink = links.some(a => a.contains(el));
+        // An empty one may be a plain dot: it gets shown, not filled.
+        if (text) el.textContent = /\(/.test(text) ? `(${cart.item_count})` : cart.item_count;
+        else if (!inLink) continue;
         for (let p = el, k = 0; p && k < 3; p = p.parentElement, k++) {
-          if (!/count|indicator|bubble|badge/i.test(String(p.className))) break;
-          p.classList.remove('hidden', 'hide', 'is-hidden', 'visually-hidden');
+          const cls = p.getAttribute('class') || '';
+          if (!MARK.test(cls)) break;
+          p.classList.remove('hidden', 'hide', 'is-hidden', 'visually-hidden', 'opacity-0');
+          // "is-visible" and "name--visible" are how themes switch a dot on.
+          if (!text) cls.split(/\s+/).filter(c => MARK.test(c) && !c.includes('--')).forEach(c => p.classList.add('is-visible', `${c}--visible`));
           p.hidden = false;
         }
       }
@@ -805,8 +880,15 @@
       for (const ev of ['cart:refresh', 'cart:updated', 'theme:cart:refresh']) document.dispatchEvent(new CustomEvent(ev, { bubbles: true }));
       window.dispatchEvent(new CustomEvent('skystyle:added', { detail: { variants: variantIds } }));
       refreshCart();
-      $('.msg').innerHTML = `${esc(T.added)} · <a href="${esc(cartUrl)}">${esc(T.view)}</a>`;
-      toast(T.added, true);
+      say(T.added, true);
+    }
+    function say(text, link) {
+      $('.msg').innerHTML = esc(text) + (link ? ` · <a href="${esc(cartUrl)}">${esc(T.view)}</a>` : '');
+      toast(text, link);
+    }
+    async function cartIds() {
+      const cart = await getJSON(`${cartUrl}.js`).catch(() => null);
+      return new Set(((cart && cart.items) || []).map(x => Number(x.variant_id || x.id)));
     }
 
     const missing = () => others().filter(id => !chosen[id] && cards[id].variants.length > 1);
@@ -847,11 +929,14 @@
           if (s) s.hidden = true;
         }
       } catch (err) {
-        delete chosen[id];
-        const li = rowOf(id);
-        if (li) li.querySelectorAll('.sz').forEach(b => b.classList.remove('on'));
-        $('.msg').textContent = failText(err);
-        toast(failText(err));
+        // Refused because it is already in the cart: then it counts as added.
+        const there = (await cartIds()).has(Number(variant));
+        if (there) { chosen[id] = 'added'; cartChanged = true; refreshCart(); draw(); upgradePhotos(); } else {
+          delete chosen[id];
+          const li = rowOf(id);
+          if (li) li.querySelectorAll('.sz').forEach(b => b.classList.remove('on'));
+        }
+        say(failText(err), there);
       }
       busy = false;
       drawAll();
@@ -870,31 +955,41 @@
       waiting = false;
       busy = true;
       drawAll();
+      // Whatever is already in the cart is left out: asking for a second one of the
+      // last piece in stock would make the shop refuse the whole look.
+      const before = await cartIds();
+      const pick = id => Number(chosen[id] || cards[id].variants[0].id);
+      const fresh = ids.filter(id => !before.has(pick(id)));
+      const variants = fresh.map(pick);
+      // The page's own size choice counts for the product on the page.
+      const form = buyForm(current);
+      const own = form && form.querySelector('[name=id]');
+      // Only ever a variant of this product: the form found may sell something else.
+      // Without a readable choice it is the one themes start on, the first in stock.
+      const sells = id => current.variants.some(v => v.id === id);
+      const ownId = [own && Number(own.value), Number(new URLSearchParams(location.search).get('variant'))].find(sells)
+        || (current.variants.find(v => v.available) || {}).id;
+      if (ownId && !ownAdded && !before.has(ownId)) variants.unshift(ownId);
       try {
-        // Whatever is already in the cart is left out: asking for a second one of the
-        // last piece in stock would make the shop refuse the whole look.
-        const cart = await getJSON(`${cartUrl}.js`).catch(() => null);
-        const inCart = new Set(((cart && cart.items) || []).map(x => Number(x.variant_id || x.id)));
-        const pick = id => Number(chosen[id] || cards[id].variants[0].id);
-        const fresh = ids.filter(id => !inCart.has(pick(id)));
-        const variants = fresh.map(pick);
-        // The page's own size choice counts for the product on the page.
-        const form = host.closest('form') || document.querySelector('form[action*="/cart/add"]');
-        const own = form && form.querySelector('[name=id]');
-        const ownId = own && Number(own.value);
-        if (ownId && !ownAdded && !inCart.has(ownId)) variants.unshift(ownId);
         if (variants.length) {
           await addToCart(variants);
           countAdd(fresh, true);
-        } else toast(T.added, true);
+        } else say(T.added, true);
         ids.forEach(id => { chosen[id] = 'added'; });
         ownAdded = true;
-        draw();
-        upgradePhotos();
       } catch (err) {
-        $('.msg').textContent = failText(err);
-        toast(failText(err));
+        // The shop may have added some of the pieces before it ran into one it can't
+        // sell. The cart itself says which, so the block shows what is really in it.
+        const now = await cartIds();
+        const got = ids.filter(id => now.has(pick(id)));
+        countAdd(got.filter(id => fresh.includes(id)));
+        got.forEach(id => { chosen[id] = 'added'; });
+        if (!ownId || now.has(ownId)) ownAdded = true;
+        if (variants.some(v => now.has(v))) { cartChanged = true; refreshCart(); }
+        say(failText(err), now.size > 0);
       }
+      draw();
+      upgradePhotos();
       busy = false;
       drawAll();
     }
