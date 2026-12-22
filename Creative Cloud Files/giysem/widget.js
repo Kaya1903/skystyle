@@ -282,6 +282,9 @@
   const isThin = i => i.slot === 'top' && (i.warmth <= 1 || (i.warmth <= 2 && ['tee', 'tank', 'shortshirt', 'polo'].includes(i.kind)));
   const bareTop = (items, w) => w.feelsLike <= 8 && items.some(isThin) && !items.some(i => i.kind === 'dress') && items.some(i => i.slot === 'mid');
 
+  // A blazer, denim jacket or windbreaker is no winter coat, not even a wool blazer.
+  const isLight = i => i.slot === 'outer' && (['blazer', 'blazerw', 'cropjacket', 'windbreaker'].includes(i.kind) || (i.kind === 'jacket' && /\b(denim|jeans)\b/i.test(i.name || '')));
+
   // The engine compares everything with everything, so it gets a part of each shelf:
   // up to 50 pieces a slot, every kind in turn, a different part on every page. That
   // way a shop of 3,000 is as quick as one of 300 and all of its stock gets shown.
@@ -482,7 +485,9 @@
       // page is about that top, the coat has to have room for a knit.
       const chilly = w.feelsLike <= 8, noThin = chilly && self.slot !== 'mid' && all.filter(i => i.slot === 'top' && !isThin(i)).length >= 3;
       const roomy = chilly && isThin(self) && all.some(i => i.slot === 'outer' && ROOMY.includes(i.kind));
-      const out = i => cold(i) || (noThin && isThin(i)) || (roomy && i.slot === 'outer' && !ROOMY.includes(i.kind));
+      // Nor a blazer or denim jacket instead of a coat, when the shop has one.
+      const coats = w.feelsLike <= 6 && all.some(i => i.id !== self.id && i.slot === 'outer' && i.kind !== 'vest' && i.warmth >= 4 && !isLight(i));
+      const out = i => cold(i) || (coats && isLight(i)) || (noThin && isThin(i)) || (roomy && i.slot === 'outer' && !ROOMY.includes(i.kind));
       const stock = all.filter(i => i.id === self.id || !out(i));
       const byId = new Map(stock.map(i => [i.id, i]));
       const looks = [], made = [], used = new Map(), seen = new Set();
@@ -528,7 +533,9 @@
           if (role) { ask(roleStock(role, stock, self, w, used).concat(self), 2, role); return true; }
           // Not every character worked out: the rest are simply other good looks.
           if (plain++ > 2) return false;
-          ask(stock.filter(i => i.id === self.id || !used.has(i.id)), 2) || ask(stock, 6);
+          // Coats and knits may come back in the cold: rather the same coat than none.
+          const left = stock.filter(i => i.id === self.id || !used.has(i.id)), gone = ['outer', 'mid'].filter(s => chilly && !left.some(i => i.slot === s));
+          ask(left.concat(stock.filter(i => i.id !== self.id && used.has(i.id) && gone.includes(i.slot))), 2) || ask(stock, 6);
           return true;
         },
       };

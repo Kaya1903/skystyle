@@ -310,6 +310,37 @@ function rules(src, { quick = false } = {}) {
   }
   res.push(['Küçük mağazada da soğukta mont ve hırka eksik kalmaz', bad]);
 
+  // The same boutiques, but every piece labelled by its name, as in a real shop: there a
+  // wool blazer came out as warm as a coat and was worn as one at 1 degree.
+  bad = [];
+  {
+    const c = { looks: 0, light: 0, noCoat: 0, pages: 0 };
+    for (const [who, fit] of [['womens', 'women'], ['mens', 'men']]) {
+      const all = STORES[who].items.map(i => label({ title: i.name, product_type: '', handle: i.id, tags: [fit], options: [], variants: [] }, fit)).filter(Boolean).map(i => ({ ...i, price: 50 }));
+      if (all.length < STORES[who].items.length * 0.9) bad.push(`${who}: ${STORES[who].items.length} parçadan ${all.length} tanındı`);
+      for (const [shop, stock] of [['tam', all], ['tek mont', (() => { let k = 0; return all.filter(i => i.slot !== 'outer' || /blazer|denim/i.test(i.name) || (i.warmth >= 4 && k++ < 1)); })()]])
+        for (const self of stock.filter((i, k) => !['mid', 'outer'].includes(i.slot) && k % (quick ? 5 : 2) === 0)) for (const feelsLike of [-4, 1, 5]) {
+          const L = pickLooks(engine, [self].concat(stock.filter(i => i !== self)), self, { feelsLike, wind: 12, rain: 36, sky: 'rain' }, null, '2026-12-22');
+          if (!L.inSeason) continue;
+          c.pages++;
+          for (const o of L.looks) {
+            const its = o.map(id => stock.find(i => i.id === id)), at = `${shop}, ${feelsLike}°, ${self.name}: ` + its.filter(i => i !== self).map(i => i.name).join(' + '), coat = its.find(i => i.slot === 'outer');
+            c.looks++;
+            if (!coat) { if (c.noCoat++ < 2) bad.push('mont yok: ' + at); }
+            else if (/blazer|denim/i.test(coat.name)) { if (c.light++ < 3) bad.push('mont yerine ince ceket: ' + at); }
+          }
+        }
+    }
+    // A real coat in a denim blue stays a coat.
+    { const L = STORES.womens.items.filter(i => i.category !== 'dis').map(i => label({ title: i.name, product_type: '', handle: i.id, tags: ['women'], options: [], variants: [] }, 'women')).filter(Boolean).concat(['Wool coat denim blue', 'Black wool coat', 'Camel wool coat'].map(t => label({ title: t, product_type: '', handle: t, tags: ['women'], options: [], variants: [] }, 'women')));
+      const got = new Set(L.filter(i => i.slot === 'bottom').flatMap(self => pickLooks(engine, [self].concat(L.filter(i => i !== self)), self, { feelsLike: 1, wind: 12, rain: 36, sky: 'rain' }, null, '2026-12-22').looks.flat()));
+      if (!got.has('Wool coat denim blue')) bad.push('denim mavisi palto hiç çıkmadı'); }
+    window.__light = c;
+    if (c.light || c.noCoat) bad.push(`${c.looks} kombinde ince ceketli ${c.light}, montsuz ${c.noCoat}`);
+    if (c.looks < c.pages * 2.5) bad.push(`${c.pages} sayfada yalnız ${c.looks} kombin`);
+  }
+  res.push(['Soğukta mont yerine blazer ya da kot ceket olmaz', bad]);
+
   const tasteNames = Object.keys(TASTES);
   for (const [name, asked, liked] of Object.entries(WEATHER).flatMap(([n, w]) => (tasteOf ? [[n, w, null], [n + ', zevkli', w, true]] : [[n, w, null]]))) {
     bad = [];
@@ -886,6 +917,7 @@ const PLANTS = [
   ['iki üründen zevk uydurma', "if (list.length < 3) return null;", "", 'rules'],
   ['zevk havayı unutur', "let pool = inWeather(all.filter(i => i.slot === slot), slot, w);\n      // Pieces against", "let pool = all.filter(i => i.slot === slot && i.warmth <= 2);\n      // Pieces against", 'rules'],
   ['kadın ve erkek zevkini karıştırma', "x.h !== selfId && x.f === who", "x.h !== selfId", 'rules'],
+  ['blazer kışın mont sayılıyor', "const isLight = i => i.slot === 'outer' &&", "const isLight = i => false &&", 'rules'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
   ['soğukta ince üstün hırkasını atma', "const bareTop = (items, w) => w.feelsLike <= 8", "const bareTop = (items, w) => false", 'rules'],
   ['ilk kombin bütün stoku bekler', "return { first: read(products), rest: finish().catch(() => null) };", "return { first: await finish(), rest: null };", 'geri kalanını'],
