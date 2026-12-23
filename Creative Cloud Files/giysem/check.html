@@ -100,6 +100,7 @@ function partsOf(src) {
   return new Function(`const strip = html => String(html || '').replace(/<[^>]*>/g, ' ');\nconst ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];\n${src.slice(a, b)}\nreturn { label, pickLooks, startLooks: typeof startLooks === 'function' ? startLooks : null, tasteOf: typeof tasteOf === 'function' ? tasteOf : null, tasteNote: typeof tasteNote === 'function' ? tasteNote : null, IS: typeof IS === 'object' ? IS : null, sizeInfo: typeof sizeInfo === 'function' ? sizeInfo : null, inMySize: typeof inMySize === 'function' ? inMySize : null, knitSpot: typeof knitSpot === 'function' ? knitSpot : null, trimLook };`)();
 }
 const WORDS = [
+  ['Milly pufferjas', 'Jackets & Coats', 'outer', 'pufferw'], ['Nora winterjas zwart', '', 'outer', 'coat'], ['Lot spijkerjasje blauw', '', 'outer', 'jacket'],
   ['Gaia Bralette White', 'Tops', null], ['Avanti Bandeau Top Navy', 'Tops', 'top', 'tank'],
   ['River Bandana Short | Purple', 'Shorts', 'bottom', 'shorts'], ['Bandana Paisley Red', 'Accessories', 'accessory', 'scarf'], ['Wool Scarf Grey', 'Knitwear', 'accessory', 'scarf'],
   // Shops file their shoes under accessories too.
@@ -171,6 +172,20 @@ function rules(src, { quick = false } = {}) {
     if (!l || l.fit !== want) bad.push(`ad "${title}" → ${l && l.fit}, beklenen ${want}`);
   }
   res.push(['Kadın ve erkek etiketleri 8 dilde', bad]);
+
+  // A shop with one bag and some scarves: not the same bag on every product page.
+  bad = [];
+  {
+    const L = STORES.womens.items.filter(i => !['dis', 'aks'].includes(i.category)).map(i => label({ title: i.name, product_type: '', handle: i.id, tags: ['women'], options: [], variants: [] }, 'women')).filter(i => i && i.slot !== 'accessory' && i.slot !== 'outer')
+      .concat([['Black wool coat', 'Coats'], ['Camel wool coat', 'Coats'], ['Navy parka', 'Coats'], ['Tilda bag black', 'Bags'], ['Wool scarf grey', 'Scarves'], ['Wool scarf camel', 'Scarves'], ['Wool scarf navy', 'Scarves'], ['Check scarf brown', 'Scarves'], ['Merino beanie black', 'Hats']].map(([t, ty]) => label({ title: t, product_type: ty, handle: t, tags: ['women'], options: [], variants: [] }, 'women')));
+    const pages = L.filter(i => ['top', 'bottom'].includes(i.slot) && i.kind !== 'dress' && i.warmth >= 3).slice(0, 16), n = {};
+    let all = 0;
+    for (const self of pages) { const f = startLooks(engine, [self].concat(L.filter(i => i !== self)), self, { feelsLike: 2, wind: 12, rain: 30, sky: 'cloudy' }, null, '2026-12-22').looks[0] || []; for (const id of f) { const x = L.find(i => i.id === id); if (x && x.slot === 'accessory') { n[id] = (n[id] || 0) + 1; all++; } } }
+    const most = Math.max(0, ...Object.values(n));
+    if (pages.length < 8 || all < pages.length / 2) bad.push(`test boş: ${pages.length} sayfa, ${all} aksesuar`);
+    else if (most > all * 0.65) bad.push(`${all} ilk kombinin ${most} tanesinde aynı aksesuar`);
+  }
+  res.push(['Az aksesuarlı mağazada her sayfada aynı çanta çıkmaz', bad]);
 
   // Short sleeves stay a thin top, however thick the cloth is said to be.
   bad = [];
@@ -372,9 +387,9 @@ function rules(src, { quick = false } = {}) {
         }
     }
     // The same in the shop's own language: a "spijkerjasje" is a denim jacket too.
-    { const L = STORES.womens.items.filter(i => i.category !== 'dis').map(i => label({ title: i.name, product_type: '', handle: i.id, tags: ['women'], options: [], variants: [] }, 'women')).filter(Boolean).concat([['Ota spijkerjasje mid worn', 'Jas'], ['Veste en jean', 'Veste'], ['Jeansjacke hell', 'Jacken'], ['Black wool coat', 'Coats']].map(([t, ty]) => label({ title: t, product_type: ty, handle: t, tags: ['women'], options: [], variants: [] }, 'women')).filter(Boolean));
+    { const L = STORES.womens.items.filter(i => i.category !== 'dis').map(i => label({ title: i.name, product_type: '', handle: i.id, tags: ['women'], options: [], variants: [] }, 'women')).filter(Boolean).concat([['Ota spijkerjasje mid worn', 'Jas'], ['Veste en jean', 'Veste'], ['Lorraine denim jas', 'Denim'], ['Jeansjacke hell', 'Jacken'], ['Black wool coat', 'Coats']].map(([t, ty]) => label({ title: t, product_type: ty, handle: t, tags: ['women'], options: [], variants: [] }, 'women')).filter(Boolean));
       const got = new Set(L.filter(i => i.slot === 'bottom').flatMap(self => pickLooks(engine, [self].concat(L.filter(i => i !== self)), self, { feelsLike: 1, wind: 12, rain: 36, sky: 'rain' }, null, '2026-12-22').looks.flat()));
-      for (const t of ['Ota spijkerjasje mid worn', 'Veste en jean', 'Jeansjacke hell']) if (got.has(t)) bad.push('kot ceket mont yerine: ' + t); }
+      for (const t of ['Ota spijkerjasje mid worn', 'Veste en jean', 'Lorraine denim jas', 'Jeansjacke hell']) if (got.has(t)) bad.push('kot ceket mont yerine: ' + t); }
     // A real coat in a denim blue stays a coat.
     { const L = STORES.womens.items.filter(i => i.category !== 'dis').map(i => label({ title: i.name, product_type: '', handle: i.id, tags: ['women'], options: [], variants: [] }, 'women')).filter(Boolean).concat(['Wool coat denim blue', 'Black wool coat', 'Camel wool coat'].map(t => label({ title: t, product_type: '', handle: t, tags: ['women'], options: [], variants: [] }, 'women')));
       const got = new Set(L.filter(i => i.slot === 'bottom').flatMap(self => pickLooks(engine, [self].concat(L.filter(i => i !== self)), self, { feelsLike: 1, wind: 12, rain: 36, sky: 'rain' }, null, '2026-12-22').looks.flat()));
@@ -1120,6 +1135,7 @@ const PLANTS = [
   ['fiyat mağazadan farklı yazılıyor', "const own = cfg.moneyFormat ? null : pageMoney(product);", "const own = null;", '^Fiyat'],
   ['başka bir fiyatı örnek alma', "if (!prices.has(", "if (false && !prices.has(", '55'],
   ['kısa kollu ceket mont yerine', "if (slot === 'outer' && /\\b(short|", "if (false && /\\b(short|", 'rules'],
+  ['her sayfada aynı aksesuar', "if (slot === 'accessory' && pool.length >= 4)", "if (false)", 'rules'],
   ['fotoğrafsız ürünü gösterme', "if (!(p.images || []).length) continue;", "", 'fotoğrafı olmayan'],
   ['gradyanlı düğmenin rengi alınmıyor', "|| painted(bs)", "", 'gradyanla'],
   ['tırnak cilası mont sanılıyor', "|| OTHER_SHELF.test(type) ||", "||", 'rules'],

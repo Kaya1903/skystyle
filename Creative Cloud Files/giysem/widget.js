@@ -82,15 +82,15 @@
     [/\b(chinos?)\b/i, 'bottom', 'chinos'],
     [/\b(trousers?|pants?|broek|pantalon|hose|joggers?|culottes?)\b/i, 'bottom', 'trousers'],
     [/\b(trench ?coat|trench|rain ?coat|regenjas)\b/i, 'outer', 'trench'],
-    [/\b(puffer|down jacket|donsjas|doudoune|padded coat)\b/i, 'outer', 'puffer'],
+    [/\b(puffer|pufferja(s|ck)|down jacket|donsjas|doudoune|padded coat)\b/i, 'outer', 'puffer'],
     [/\b(parka)\b/i, 'outer', 'parka'],
     [/\b(wrap coat)\b/i, 'outer', 'wrapcoat'],
-    [/\b(coat|overcoat|topcoat|mantel|manteau|jas)\b/i, 'outer', 'coat'],
+    [/\b(coat|overcoat|topcoat|mantel|manteau|\w*jas)\b/i, 'outer', 'coat'],
     [/\b(blazer|colbert)\b/i, 'outer', 'blazer'],
     [/\b(bomber)\b/i, 'outer', 'bomber'],
     [/\b(windbreaker|anorak)\b/i, 'outer', 'windbreaker'],
     [/\b(gilet|bodywarmer|body warmer|quilted vest|padded vest|puffer vest)\b/i, 'outer', 'vest'],
-    [/\b(jacket|jack|jasje|veste|blouson|shacket|overshirt)\b/i, 'outer', 'jacket'],
+    [/\b(jacket|jack|\w*jasje|veste|blouson|shacket|overshirt)\b/i, 'outer', 'jacket'],
     [/\b(knitted vest|knit vest|spencer|waistcoat|slipover|sleeveless sweater)\b/i, 'mid', 'vest'],
     [/\b(cardigan|cardi|vest)\b/i, 'mid', 'cardigan'],
     [/\b(hoodie|hooded)\b/i, 'top', 'hoodie'],
@@ -302,7 +302,7 @@
   const bareTop = (items, w) => w.feelsLike <= 8 && items.some(isThin) && !items.some(i => i.kind === 'dress') && items.some(i => i.slot === 'mid');
 
   // A blazer, denim jacket or windbreaker is no winter coat, not even a wool blazer.
-  const isLight = i => i.slot === 'outer' && (['blazer', 'blazerw', 'cropjacket', 'windbreaker'].includes(i.kind) || (['jacket', 'coat'].includes(i.kind) && /\bspijker\w+|\bjeansja\w+|\bveste? en jean/i.test(i.name || '')) || (i.kind === 'jacket' && /\b(denim|jeans?)\b/i.test(i.name || '')));
+  const isLight = i => i.slot === 'outer' && (['blazer', 'blazerw', 'cropjacket', 'windbreaker'].includes(i.kind) || (['jacket', 'coat'].includes(i.kind) && /\bspijker\w+|\bjeansja\w+|\bveste? en jean|\bdenim ?(jas|jasje|jack|jacke)\b/i.test(i.name || '')) || (i.kind === 'jacket' && /\b(denim|jeans?)\b/i.test(i.name || '')));
 
   // The engine compares everything with everything, so it gets a part of each shelf:
   // up to 50 pieces a slot, every kind in turn, a different part on every page. That
@@ -313,6 +313,13 @@
     const out = [self];
     for (const slot of ORDER) {
       const pool = all.filter(i => i.slot === slot && i.id !== self.id);
+      // With few accessories the engine would finish every look in the shop with its same
+      // favourite bag: each product page gets its own half of them.
+      if (slot === 'accessory' && pool.length >= 4) {
+        const mixed = pool.map(i => [mix(`${date}|${self.id}|${i.id}`), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+        out.push(...mixed.slice(0, Math.min(SHELF, Math.max(3, Math.ceil(pool.length / 2)))));
+        continue;
+      }
       if (pool.length <= SHELF) { out.push(...pool); continue; }
       const kinds = {};
       pool.map(i => [mix(`${date}|${self.id}|${i.id}`) - (i.rainproof || i.windproof ? 2 ** 32 : 0), i]).sort((a, b) => a[0] - b[0]).forEach(([, i]) => (kinds[i.kind] = kinds[i.kind] || []).push(i));
