@@ -21,6 +21,7 @@
 //   fit: women | men | unisex (default: read from the product tags, else unisex)
 //   mount: a CSS selector to put the block in (default: after the add to cart form)
 //   exclude: product handles to keep out of looks (gift cards, samples ...)
+//   pins: { product handle: [handles] }, a look of the shop's own that comes first on that page
 //   taste: 'off' to never learn from what a shopper looks at (default: only when the shop's
 //          own cookie choice allows preferences)
 //   weather: { feelsLike, wind, rain, sky } to pin the weather (previews, tests)
@@ -265,9 +266,9 @@
     if (RELAXED.has(kind) || /\b(jogg\w*|sweat ?pants?|track ?pants?|training)\b/i.test(head)) formality = 1;
     else if (SMART.has(kind) || /\b(tailored|pleated|satin|silk|suit)\b/i.test(head)) formality = 3;
 
-    const pattern = /\b(stripes?|striped|streep|gestreept|rayures?|marini[eè]re|breton)\b/i.test(head) ? 'stripes'
-      : /\b(check|checked|plaid|ruit|geruit|tartan|houndstooth|pied[- ]de[- ]poule|carreaux)\b/i.test(head) ? 'checks'
-      : /\b(dots?|polka|stip|stippen|pois)\b/i.test(head) ? 'dots'
+    const pattern = /\b(stripes?|striped|pinstripe|streep|strepen|gestreepte?|rayures?|marini[eè]re|breton)\b/i.test(head) ? 'stripes'
+      : /\b(checks?|checked|checkered|chequered|gingham|plaid|ruit|ruiten|geruite?|tartan|houndstooth|pied[- ]de[- ]poule|carreaux)\b/i.test(head) ? 'checks'
+      : /\b(dots?|dotted|polka|stip|stippen|gestipte?|pois)\b/i.test(head) ? 'dots'
       : /\b(floral|flowers?|bloemen|fleurs?|fleuri)\b/i.test(head) ? 'floral'
       : /\b(print|printed|paisley|leopard|luipaard|animal|graphic|motif|zebra|snake|slang)\b/i.test(head) ? 'print' : 'solid';
     const silhouette = /\b(barrel|balloon|wide|wijde|flared?|palazzo|large)\b/i.test(head) ? 'wide'
@@ -324,6 +325,17 @@
   // (a dress over it is that layer already).
   const isThin = i => i.slot === 'top' && (i.warmth <= 1 || (i.warmth <= 2 && ['tee', 'tank', 'shortshirt', 'polo'].includes(i.kind)));
   const bareTop = (items, w) => w.feelsLike <= 8 && items.some(isThin) && !items.some(i => i.kind === 'dress') && items.some(i => i.slot === 'mid');
+
+  // A dress is a look of its own: no blouse or shirt with it, at most a jumper over a thin
+  // one in the cold. Overalls are the exception, they need something underneath.
+  const isDress = i => ['dress', 'jumpsuit'].includes(i.kind) && !/\b(overalls?|dungarees?|salopette|tuinbroek|latzhose|pinafore)\b/i.test(i.name || '');
+  function dressAlone(items, self, chilly) {
+    const dress = items.find(isDress);
+    const alone = dress && self.slot !== 'top';
+    const rest = items.filter(i => i.slot !== 'top' || (i.kind === 'sweater' && dress && dress.kind === 'dress' && dress.warmth <= 2 && chilly));
+    if (alone && rest.length >= 3) return rest;
+    return items;
+  }
 
   // A blazer, denim jacket or windbreaker is no winter coat, not even a wool blazer.
   const isLight = i => i.slot === 'outer' && (['blazer', 'blazerw', 'cropjacket', 'windbreaker'].includes(i.kind) || (['jacket', 'coat'].includes(i.kind) && /\bspijker\w+|\bjeansja\w+|\bveste? en jean|\bdenim ?(jas|jasje|jack|jacke)\b/i.test(i.name || '')) || (i.kind === 'jacket' && /\b(denim|jeans?)\b/i.test(i.name || '')));
@@ -396,6 +408,33 @@
     const want = mine[sizeKey(c, item, who)];
     if (!want) return true;
     return c.variants.some(v => v.fit.includes(want));
+  }
+  // Roughly where a clothing size sits, 1 (XS) to 5 (XL), whatever the system. Never used to
+  // choose a size for anyone: only to keep a last XS coat and a last XL skirt apart.
+  function sizeSpot(sys, size, who) {
+    if (sys === 'abc') { const at = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL'].indexOf(size); return at >= 0 ? at : /^X{3,}L$/.test(size) ? 7 : null; }
+    const n = Number(size);
+    if (!n) return null;
+    if (sys === 'eu') return n > 60 ? null : (n - (who === 'm' ? 42 : 32)) / 2;
+    if (sys === 'waist') return (n - (who === 'm' ? 26 : 22)) / 2;
+    return sys === 'nr' ? n + 1 : null;
+  }
+  // The pieces one person could wear together. A slot with too little left in the middle
+  // sizes gets the neighbouring ones, and stays whole when even those are gone.
+  function oneBody(items, self, cards, mine, who) {
+    const spots = i => { const c = cards[i.id]; return c && c.sys && SIZE_GROUP[i.slot] && i.slot !== 'shoes' ? c.variants.flatMap(v => v.fit).map(f => sizeSpot(c.sys, f, who)).filter(x => x !== null) : []; };
+    const known = Object.entries(mine).filter(([k]) => k.startsWith(`${who}:top:`) || k.startsWith(`${who}:bottom:`)).map(([k, v]) => sizeSpot(k.split(':')[2], v, who)).filter(x => x !== null);
+    const at = known.length ? known[0] : spots(self).sort((a, b) => Math.abs(a - 3) - Math.abs(b - 3))[0];
+    const want = at === undefined ? 3 : at, out = [];
+    for (const slot of ORDER) {
+      const pool = items.filter(i => i.slot === slot && i.id !== self.id), off = new Map(pool.map(i => { const x = spots(i); return [i, x.length ? Math.min(...x.map(y => Math.abs(y - want))) : 0]; }));
+      const near = pool.filter(i => off.get(i) <= 0.5), next = pool.filter(i => off.get(i) <= 1);
+      // The right size of a thin jacket is no help in winter: then rather any size of a coat.
+      const warm = i => i.warmth >= 4 && !isLight(i), ok = list => list.length > 0 && (slot !== 'outer' || list.some(warm) || !pool.some(warm));
+      out.push(...(near.length >= 3 && ok(near) ? near : ok(next) ? next : pool));
+    }
+    const keep = new Set(out);
+    return items.filter(i => i.id === self.id || keep.has(i));
   }
   function myVariant(c, item, mine, who) {
     const want = mine[sizeKey(c, item, who)];
@@ -512,7 +551,8 @@
       if (slot === self.slot) continue;
       let pool = inWeather(all.filter(i => i.slot === slot), slot, w);
       if (role === 'smart') pool = some(pool, i => !sporty(i));
-      if (w.rain >= 50 && (slot === 'shoes' || slot === 'outer')) pool = some(pool, i => i.rainproof && (used.get(i.id) || 0) < 2);
+      // With only one or two waterproof pieces in the shop, every second look would show them.
+      if (w.rain >= 50 && (slot === 'shoes' || slot === 'outer') && pool.filter(i => i.rainproof).length >= 4) pool = some(pool, i => i.rainproof && (used.get(i.id) || 0) < 2);
       pool = some(pool, i => !used.has(i.id) || (i.rainproof && w.rain >= 50 && used.get(i.id) < 2));
       if (role === 'smart' && slot === 'outer' && want < 4) pool = some(pool, isSmart);
       if (role === 'smart' && body({ slot })) pool = some(some(pool, i => !isEasy(i)), isSmart);
@@ -545,7 +585,7 @@
       const roomy = chilly && isThin(self) && all.some(i => i.slot === 'outer' && ROOMY.includes(i.kind));
       // Nor a blazer or denim jacket instead of a coat, when the shop has one.
       const coats = w.feelsLike <= 6 && all.some(i => i.id !== self.id && i.slot === 'outer' && i.kind !== 'vest' && i.warmth >= 4 && !isLight(i));
-      const out = i => cold(i) || (coats && isLight(i)) || (noThin && isThin(i)) || (roomy && i.slot === 'outer' && !ROOMY.includes(i.kind));
+      const out = i => cold(i) || (coats && isLight(i)) || (noThin && isThin(i)) || (roomy && i.slot === 'outer' && !ROOMY.includes(i.kind)) || (self.slot === 'top' && isDress(i));
       const stock = all.filter(i => i.id === self.id || !out(i));
       const byId = new Map(stock.map(i => [i.id, i]));
       const looks = [], made = [], used = new Map(), seen = new Set();
@@ -556,14 +596,16 @@
         const short = new Map(), full = new Map();
         catalog.forEach((i, k) => { const s = i.id.length > 80 ? `~${k}` : i.id; short.set(i.id, s); full.set(s, i.id); });
         const res = engine.buildOutfits({
-          catalog: catalog.map(i => ({ ...i, id: short.get(i.id), warmth: chilly && isThin(i) ? 1 : i.warmth })), weather: w, include: [short.get(self.id)], rotate: true, count, date,
+          // The engine keeps caps and sunglasses for sunny days, but people buy them all year:
+          // on its own page a cap then counts as a hat, and sunglasses as any small extra.
+          catalog: catalog.map(i => ({ ...i, ...(i.id !== self.id ? {} : chilly && i.kind === 'cap' ? { kind: 'beanie' } : w.sky !== 'clear' && i.kind === 'sunglasses' ? { kind: 'belt' } : {}), id: short.get(i.id), warmth: chilly && isThin(i) ? 1 : i.warmth })), weather: w, include: [short.get(self.id)], rotate: true, count, date,
           customer: { fit: self.fit, style: 'casual', occasion: occasion || null },
         });
         for (const o of res.outfits) {
           const items = o.items.map(x => ({ ...x, id: full.get(x.id) }));
           // One of the four keeps its cardigan or knitted vest: elsewhere those give way to the coat.
           const spot = looks.length && !knit && self.slot !== 'mid' ? knitSpot(items, self.id, w) : null;
-          const its = trimLook(items, self.id, bareTop(items.map(x => byId.get(x.id)).filter(Boolean), w) ? (self.slot === 'accessory' ? 'none' : 'accessory') : spot).map(x => byId.get(x.id)).filter(Boolean).sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
+          const its = dressAlone(trimLook(items, self.id, bareTop(items.map(x => byId.get(x.id)).filter(Boolean), w) ? (self.slot === 'accessory' ? 'none' : 'accessory') : spot).map(x => byId.get(x.id)).filter(Boolean), self, chilly).sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
           const ids = its.map(i => i.id);
           if (ids.length < 3 || seen.has(ids.join('|'))) continue;
           if (spot) knit++;
@@ -1177,9 +1219,36 @@
     }
     const make = stock => startLooks(engine, stock, self, weather, cfg.occasion, day, taste);
     let few = false;
-    function plan() {
+    const together = items => oneBody(items, self, cards, mine, who);
+    // The shop can put a look of its own first on a product's page. It only shows while
+    // every piece of it is in stock, and in the shopper's size unless pinsAnySize is set.
+    const pin = [].concat((cfg.pins && typeof cfg.pins === 'object' && cfg.pins[self.id]) || []);
+    // And the look a shopper added from is the one they find when they come back from the
+    // cart, that same day, until they change their sizes. Kept in this browser only.
+    const keptKey = `skystyle:look:${location.host}`;
+    const keptAll = () => { const k = store.get(keptKey); return k && k.day === day && k.looks && typeof k.looks === 'object' ? k.looks : {}; };
+    let kept = keptAll()[self.id];
+    if (!Array.isArray(kept)) kept = [];
+    function keepLook(ids) {
+      const look = [looks[n], ...looks].find(l => l && ids.every(id => l.includes(id)));
+      if (!look) return;
+      kept = [...look];
+      store.set(keptKey, { day, looks: Object.fromEntries([...Object.entries(keptAll()).filter(([h]) => h !== self.id).slice(-19), [self.id, kept]]) });
+    }
+    function first(p, handles, anySize) {
+      const its = [self.id, ...handles].filter((id, i, a) => a.indexOf(id) === i).map(id => itemOf.get(id));
+      if (its.length < 3 || its.some(i => !i || !cards[i.id] || !cards[i.id].variants.length || (!anySize && !fits(i)))) return p;
+      const ids = its.sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot)).map(i => i.id), key = ids.join('|');
+      const same = p.looks.findIndex(l => l.join('|') === key);
+      if (same >= 0) p.looks.unshift(p.looks.splice(same, 1)[0]); else p.looks.unshift(ids);
+      return p;
+    }
+    function plan() { return first(first(plan0(), pin, cfg.pinsAnySize), kept, true); }
+    function plan0() {
       const fitting = catalog.filter(fits);
       few = false;
+      const p0 = make(together(fitting));
+      if (p0.looks.length && p0.inSeason) return p0;
       const p = make(fitting);
       if (fitting.length === catalog.length || (p.looks.length && p.inSeason)) return p;
       // Too little left in these sizes: then the whole stock, and the block says so.
@@ -1187,9 +1256,14 @@
       few = q.looks.length > p.looks.length || (q.inSeason && !p.inSeason);
       return few ? q : p;
     }
+    let rest = source.rest;
+    // The first visit to a big shop: the pieces of the shop's own look may still be on their way.
+    if (rest && [...pin, ...kept].some(id => !itemOf.has(id))) {
+      const cat = await Promise.race([rest, new Promise(res => setTimeout(res, 2500))]);
+      if (cat) { rest = null; useCatalog(cat); }
+    }
     const t0 = performance.now();
     let picked = plan();
-    let rest = source.rest;
     if (!picked.looks.length && rest) {
       const cat = await rest;
       rest = null;
@@ -1317,7 +1391,7 @@
       if (rest && !source.old) {
         const cat = await Promise.race([rest, breath(2500)]);
         if (mineRound !== round) return;
-        if (cat) { rest = null; useCatalog(cat); p.join(few ? catalog : catalog.filter(fits)); drawMine(); }
+        if (cat) { rest = null; useCatalog(cat); p.join(few ? catalog : together(catalog.filter(fits))); drawMine(); syncCart(); }
       }
       do { await breath(15); if (mineRound !== round) return; } while (p.more());
       if (looks.length < 2 && !few && catalog.some(i => !fits(i))) {
@@ -1402,6 +1476,8 @@
       store.set(mineKey, mine);
       // Also a row picked by hand follows the new size, unless it is in the cart already.
       for (const id of Object.keys(picks)) if (chosen[id] !== 'added' && (auto.has(id) || sizeKey(cards[id], itemOf.get(id), who) === k)) { delete chosen[id]; delete picks[id]; auto.delete(id); }
+      kept = [];
+      store.set(keptKey, { day, looks: Object.fromEntries(Object.entries(keptAll()).filter(([h]) => h !== self.id)) });
       const p = plan();
       if (p.looks.length) { picked = p; looks = p.looks; n = 0; }
       waiting = false;
@@ -1432,6 +1508,7 @@
     }
     function countAdd(ids, whole) {
       if (!ids.length) return;
+      keepLook(ids.filter(id => id !== self.id));
       remember(whole ? [self.id, ...ids] : ids, 3);
       count({ t: 'add', h: ids, value: Math.round(ids.reduce((s, id) => s + cards[id].price, 0) * 100) / 100, whole: !!whole, first: !addedOnce });
       addedOnce = true;
@@ -1452,7 +1529,7 @@
         notes[shown[pick].join('|')] = String(j.note).slice(0, 300);
         // The stylist's pick goes first, unless the shopper has already moved on.
         if (looks !== shown) draw(); // the shopper set their sizes meanwhile
-        else if (n === 0 && pick !== 0) { looks.unshift(looks.splice(pick, 1)[0]); draw(); upgradePhotos(); } else if (looks[n] === looks[pick]) draw();
+        else if (n === 0 && pick !== 0 && !pin.length && !kept.length) { looks.unshift(looks.splice(pick, 1)[0]); draw(); upgradePhotos(); } else if (looks[n] === looks[pick]) draw();
       } catch { /* no note: the looks still show */ }
     }
     function showWorn(make) {
@@ -1517,7 +1594,7 @@
     const cartUrl = `${shopRoot()}cart`;
     let cartChanged = false;
     let ownAdded = false;
-    let busy = false;
+    let busy = false, turns = 0; // turns: how often adding began or ended
     let waiting = false; // "add the look" was pressed and some sizes are still to be picked
     document.addEventListener('click', e => {
       if (!cartChanged || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -1601,6 +1678,27 @@
       return new Set(((cart && cart.items) || []).map(x => Number(x.variant_id || x.id)));
     }
 
+    // What is in the cart already, from an earlier page or another tab: those pieces are
+    // ticked off, and what was taken out of the cart can be added again.
+    async function syncCart() {
+      const turn = turns, cart = await getJSON(`${cartUrl}.js`).catch(() => null);
+      // Something was added while the answer was on its way: then the answer is old.
+      if (!cart || !Array.isArray(cart.items) || busy || turn !== turns || !host.isConnected) return;
+      const inCart = new Set(cart.items.map(x => Number(x.variant_id || x.id)));
+      let changed = false;
+      for (const [id, c] of Object.entries(cards)) {
+        if (id === self.id) continue;
+        const v = c.variants.find(x => inCart.has(x.id));
+        if (v && chosen[id] !== 'added') { chosen[id] = 'added'; picks[id] = v.id; auto.delete(id); changed = true; } else if (!v && chosen[id] === 'added') { delete chosen[id]; delete picks[id]; auto.delete(id); changed = true; }
+      }
+      const own = (current.variants || []).some(v => inCart.has(Number(v.id)));
+      if (own !== ownAdded) { ownAdded = own; changed = true; }
+      if (changed) { $('.msg').textContent = ''; draw(); upgradePhotos(); }
+    }
+    // The back button may bring a page back exactly as it was left.
+    window.addEventListener('pageshow', e => { if (e.persisted) syncCart(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncCart(); });
+
     const missing = () => others().filter(id => !chosen[id] && cards[id].variants.length > 1);
     const rowOf = id => [...root.querySelectorAll('li')].find(li => li.dataset.h === id);
     // The big button says what happens next: add the look, pick the sizes, or go to the cart.
@@ -1624,7 +1722,7 @@
 
     async function addPiece(id, variant) {
       if (busy) return;
-      busy = true;
+      busy = true; turns++;
       drawAll();
       try {
         await addToCart([variant]);
@@ -1649,7 +1747,7 @@
         }
         say(failText(err), there);
       }
-      busy = false;
+      busy = false; turns++;
       drawAll();
     }
 
@@ -1713,7 +1811,7 @@
         say(T.ownOut.replace('{m}', out.m).replace('{x}', out.x));
         return;
       }
-      busy = true;
+      busy = true; turns++;
       drawAll();
       // Whatever is already in the cart is left out: asking for a second one of the
       // last piece in stock would make the shop refuse the whole look.
@@ -1742,7 +1840,7 @@
       }
       draw();
       upgradePhotos();
-      busy = false;
+      busy = false; turns++;
       drawAll();
     }
 
@@ -1824,6 +1922,7 @@
     const back = () => { if (host.isConnected) return; const m = findMount(current); if (m) place(m); };
     live = { host, back };
     if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(back, 300), { once: true });
+    syncCart(); // what is in the cart already
     await makeRest();
     const fresh = source.old && rest ? rest.then(cat => cat && freshen(cat)).catch(() => {}) : null;
     window.dispatchEvent(new CustomEvent('skystyle:shown', { detail: { product: self.id, looks: looks.length, ms } }));

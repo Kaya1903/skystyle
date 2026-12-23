@@ -165,6 +165,9 @@ function rules(src, { quick = false } = {}) {
     const got = l ? `${l.slot}/${l.kind}` : 'yok';
     if (slot === null ? l : (!l || l.slot !== slot || (kind && l.kind !== kind))) bad.push(`"${title}" → ${got}, beklenen ${slot || 'yok'}${kind ? '/' + kind : ''}`);
   }
+  for (const [title, want] of [['Checkered pants grey', 'checks'], ['Geruite blouse', 'checks'], ['Gingham shirt', 'checks'], ['Gestreepte trui', 'stripes'], ['Balloon sweater strepen', 'stripes'], ['Pinstripe blazer', 'stripes'], ['Gestipte jurk', 'dots'], ['Wool coat black', 'solid']]) {
+    const i = label({ title, product_type: '', handle: title, tags: ['women'], options: [], variants: [] }); if (!i || i.pattern !== want) bad.push(`"${title}" deseni ${i && i.pattern}, beklenen ${want}`);
+  }
   res.push([`Ürün tanıma: ${WORDS.length} isim, 4 dilde`, bad]);
 
   // Who a piece is for, from the shop's tags in its own language.
@@ -207,8 +210,30 @@ function rules(src, { quick = false } = {}) {
     if (pages.length < 10 || all < pages.length) bad.push(`test boş: ${pages.length} sayfa, ${all} parça`);
     for (const [id, k] of Object.entries(n)) if (k > pages.length * 0.6) bad.push(`${pages.length} sayfanın ${k} tanesinde ${id}`);
     if (!n['Black storm parka'] && !n['Black trail sneakers']) bad.push('yağmurda su geçirmez parça hiç çıkmıyor');
+    const m = {}; // the second look has its own way of choosing
+    for (const self of pages) for (const id of pickLooks(engine, [self].concat(L.filter(i => i !== self)), self, { feelsLike: 3, wind: 15, rain: 53, uv: 1, sky: 'rain' }, null, '2026-12-23').looks[1] || []) m[id] = (m[id] || 0) + 1;
+    for (const id of ['Black storm parka', 'Black trail sneakers']) if (m[id] > pages.length * 0.6) bad.push(`ikinci fikirlerin ${m[id]} tanesinde ${id} (${pages.length} sayfa)`);
   }
   res.push(['Yağmurda her sayfada aynı mont ve ayakkabı çıkmaz', bad]);
+
+  // A dress is a look of its own: no blouse next to it, at most a jumper over a thin one.
+  // Overalls do need a top. And a cap in December gets a winter look, not a summer one.
+  bad = [];
+  {
+    const mk = (t, ty) => label({ title: t, product_type: ty, handle: t, tags: ['women'], options: [], variants: [] }, 'women');
+    const L = STORES.womens.items.map(i => mk(i.name, '')).filter(Boolean).concat(['Black wool coat', 'Camel wool coat', 'Navy wool coat', 'Grey wool coat'].map(t => mk(t, 'Coats')),
+      ['Silk blouse ivory', 'Poplin blouse blue', 'Satin blouse black', 'Merino sweater grey', 'Merino sweater navy', 'Ribbed long sleeve top black'].map(t => mk(t, '')));
+    const W = { feelsLike: 3, wind: 13, rain: 30, uv: 1, sky: 'cloudy' }, WR = { feelsLike: 3, wind: 13, rain: 43, uv: 1, sky: 'rain' }, run = (s, w = W) => pickLooks(engine, [s].concat(L.filter(i => i !== s && i.id !== s.id)), s, w, null, '2026-12-23');
+    const find = id => L.concat(extra).find(i => i.id === id), extra = ['Midi dress burgundy', 'Knitted dress black', 'Wrap dress navy', 'Velvet jumpsuit green'].map(t => mk(t, 'Dresses')), over = mk('Canvas overalls black', ''), cap = mk('Olive service cap', 'Caps'), sun = mk('Tortoise sunglasses', 'Sunglasses');
+    extra.push(over, cap, sun);
+    let n = 0;
+    for (const s of extra.slice(0, 4)) { const R = run(s); if (!R.looks.length) bad.push('kombin yok: ' + s.name); for (const l of R.looks) { n++; const t = l.map(find).find(i => i.slot === 'top'); if (t && (t.kind !== 'sweater' || s.kind !== 'dress' || s.warmth > 2)) bad.push(`${s.name} + ${t.name}`); } }
+    if (n < 8) bad.push(`test boş: ${n} kombin`);
+    if (!run(over).looks.some(l => l.map(find).some(i => i.slot === 'top'))) bad.push('tulumun (overall) altında üst yok');
+    for (const s of L.filter(i => i.slot === 'top' && i.warmth >= 2).slice(0, 8)) for (const l of run(s).looks) if (l.map(find).some(i => i.kind === 'dress')) bad.push(`${s.name} + elbise`);
+    for (const w of [W, WR]) { const G = run(sun, w); if (!G.looks.length || !G.inSeason || !G.looks[0].map(find).some(i => i.slot === 'outer')) bad.unshift('güneş gözlüğü sayfasında kış kombini yok: ' + w.sky); const C = run(cap, w); if (!C.inSeason) bad.unshift('şapka sayfası mevsim dışı sayılıyor: ' + w.sky); if (!C.looks.length || !C.looks[0].map(find).some(i => i.slot === 'outer')) bad.unshift('şapka sayfasında mont yok: ' + w.sky); }
+  }
+  res.push(['Elbisenin yanında bluz olmaz, şapka kışın mont ister', bad.slice(0, 8)]);
 
   // Sold in the shop only: the cart would refuse it, so it stays out of looks.
   bad = [];
@@ -585,10 +610,14 @@ async function openShop(sc, src) {
     if (url.host.includes('open-meteo')) { if (sc.slowWeather) await wait(sc.slowWeather); if (sc.noWeather) throw new TypeError('offline'); const n = 16, a = v => Array(n).fill(v), t = sc.temp == null ? 3 : sc.temp; return J({ daily: { apparent_temperature_max: a(t), apparent_temperature_min: a(t), precipitation_probability_max: a(sc.rain == null ? 30 : sc.rain), wind_speed_10m_max: a(15), uv_index_max: a(2), weather_code: a(3) } }); }
     if (url.origin !== location.origin) { S.outside.push(url.href); throw new TypeError('blocked by the test bench'); }
     if (path.startsWith('/api/')) { if (path === '/api/widget-event') { S.events.push(...(JSON.parse(o.body).events || JSON.parse(o.body).e || [])); return new W.Response(null, { status: 204 }); } return J({ error: 'off' }, 502); }
-    if (path === '/products.json') { if (sc.slowCatalog) await wait(sc.slowCatalog); S.got = (S.got || 0) + 1; if (sc.catalogDown) return J({}, 429); const pg = Number(url.searchParams.get('page') || 1); if (sc.slowPages && sc.slowPages.includes(pg)) await wait(2500); if (pg === sc.failPage) return J({}, 429); return J({ products: products.slice((pg - 1) * 250, pg * 250) }); }
+    if (path === '/products.json') { if (sc.slowCatalog) await wait(sc.slowCatalog); S.got = (S.got || 0) + 1; if (sc.catalogDown) return J({}, 429); const pg = Number(url.searchParams.get('page') || 1); if (sc.slowPages && sc.slowPages.includes(pg)) await wait(sc.pageDelay || 2500); if (pg === sc.failPage) return J({}, 429); return J({ products: products.slice((pg - 1) * 250, pg * 250) }); }
     const m = path.match(/^\/products\/(.+)\.js$/);
     if (m) { const p = products.find(x => x.handle === decodeURIComponent(m[1])); return p ? J(asJs(p)) : J({}, 404); }
-    if (path === '/cart.js') return J({ item_count: [...S.cart.values()].reduce((a, b) => a + b, 0), items: [...S.cart].map(([id, quantity]) => ({ id, variant_id: id, quantity })) });
+    if (path === '/cart.js') {
+      const now = { item_count: [...S.cart.values()].reduce((a, b) => a + b, 0), items: [...S.cart].map(([id, quantity]) => ({ id, variant_id: id, quantity })) };
+      if (S.cartLate) { const ms = S.cartLate; S.cartLate = 0; await wait(ms); } // the answer is already old when it comes
+      return J(now);
+    }
     if (path === '/cart/add.js') {
       S.adds++;
       const items = JSON.parse(o.body).items;
@@ -840,7 +869,7 @@ add('Hız: eklenen parça, stok yenilenince sepette kalır', {}, async S0 => {
   return e;
 });
 // ---- sizes
-const OK_SIZE = ['M', '36', '28', '38'];
+const OK_SIZE = ['M', '36', '28', '38'], SHOE_TITLE = /boots|loafers|sneakers|flats|mule|sandal|heel|pump/i;
 const rowSize = (S, li) => ((li.querySelector('.psz') || {}).textContent || '').replace(/^\S+ /, '');
 const inCartSizes = S => [...S.cart.keys()].filter(id => !S.self.variants.some(v => v.id === id)).map(id => S.find(id).option2).filter(Boolean);
 add('Beden: bilinen bedenler sorulmadan eklenir', { mem: MINE }, async S => {
@@ -857,6 +886,19 @@ add('Beden: bedeni kalmayan parça önerilmez', { mem: MINE, edit: (P, s) => P.f
   return e;
 });
 add('Beden: hiçbir parçada kalmadıysa bölüm yine çıkar', { mem: MINE, edit: P => P.forEach(p => p.variants.forEach(v => { if (OK_SIZE.includes(v.option2)) v.available = false; })) }, async S => { const e = look(S); if (S.r.querySelector('.few').hidden) e.push('beden notu yok'); return e.concat(await full(S)); });
+// A shelf where many pieces have one size left: a last XS coat never meets a last XL skirt.
+add('Beden: küçük son bedenle büyük son beden aynı kombinde olmaz', { edit: (P, s) => { let n = 0; P.forEach(p => { if (p === s || p.options.length < 2 || SHOE_TITLE.test(p.title)) return; const k = n++ % 3; if (k) { p.last = k === 1 ? 'küçük' : 'büyük'; p.variants.forEach((v, i) => { v.available = i === (k === 1 ? 0 : p.variants.length - 1); }); } }); } }, async S => {
+  const e = look(S);
+  let seen = 0;
+  for (let k = 0; k < 4; k++) {
+    const L = [...S.r.querySelectorAll('li')].map(li => S.products.find(p => p.handle === li.dataset.h)).filter(p => p.last);
+    seen++;
+    if (new Set(L.map(p => p.last)).size > 1) e.push(`${k + 1}. fikir: ` + L.map(p => `${p.title} yalnız ${p.variants.find(v => v.available).option2}`).join(', '));
+    await nextLook(S);
+  }
+  if (!S.r.querySelector('.few').hidden) e.push('beden seçmeyen müşteriye beden notu yazıyor');
+  return e;
+});
 add('Beden: tek beden kaldıysa bedeni yazar', { edit: (P, s) => P.forEach(p => { if (p !== s) p.variants.forEach((v, i) => { v.available = i === 0; }); }) }, async S => { const e = look(S); for (const li of S.r.querySelectorAll('li')) { const p = S.products.find(q => q.handle === li.dataset.h); if (p.options.length > 1 && rowSize(S, li) !== p.variants[0].option2) e.push('hangi beden olduğu yazmıyor: ' + p.handle); } return e; });
 add('Beden: bir kez seçilen beden hatırlanır', {}, async S => {
   const e = [];
@@ -1066,6 +1108,104 @@ add('Ürün adında kod', { edit: P => P.forEach(p => { p.title += ' <img src=x 
 add('Renk ve beden tek seçenekte', { edit: P => P.forEach(p => { if (p.options.length > 1) { p.options = [{ name: 'Title', values: p.variants.map(v => v.title) }]; p.variants.forEach(v => { v.option1 = v.title; v.option2 = null; }); } }) }, async S => { const e = look(S); S.r.querySelector('.all').click(); await settle(S); const t = [...S.r.querySelectorAll('.need .sz')].map(x => x.textContent); if (!t.length || t.some(x => x.includes('/'))) e.push('beden düğmeleri sade değil: ' + t.join(', ')); return e; });
 for (const lang of ['nl', 'de', 'fr', 'es', 'it', 'pl', 'tr']) add(`Dil: ${lang}`, { lang, width: 360 }, async S => { const e = await full(S); if (S.r.querySelector('h3').textContent === 'Complete the look') e.push('çeviri yok'); return e; });
 add('Sepet: ürün zaten sepette', { inCart: (P, s) => [s.variants[0].id] }, full);
+// The most ordinary shopper there is: adds the look, opens the cart, comes back, takes
+// something out, comes back again, reloads. The block is always there and knows the cart.
+add('Gezinti: ekle, sepete git, geri dön, birini çıkar, yenile', {}, async S0 => {
+  const e = look(S0);
+  await addAll(S0);
+  let mem = { ...S0.mem }, cart = new Map(S0.cart);
+  const again = async when => {
+    const S = await openShop({ products: S0.products, mem, inCart: () => [...cart.keys()] }, S0.src);
+    if (!S.host) { e.push(`${when}: bölüm yok`); S.f.remove(); return null; }
+    await wait(400);
+    S.shown = [...S.r.querySelectorAll('li')].map(li => li.dataset.h);
+    S.inC = S.shown.filter(h => S0.products.find(p => p.handle === h).variants.some(v => cart.has(v.id)));
+    S.done1 = [...S.r.querySelectorAll('li')].filter(li => li.querySelector('.add').classList.contains('done')).map(li => li.dataset.h);
+    if (S.inC.join() !== S.done1.join()) e.push(`${when}: sepette ${S.inC.length} parçası var, ${S.done1.length} tanesini biliyor`);
+    e.push(...truth(S, when));
+    return S;
+  };
+  let S = await again('sepetten dönünce');
+  if (S) {
+    if (S.inC.length === S.shown.length && S.r.querySelector('.all').textContent !== S.viewText) e.push('hepsi sepetteyken yine "sepete ekle" diyor');
+    if (!S.inC.length) e.push('test boş: dönünce sepettekiler görünmüyor');
+    S.f.remove();
+  }
+  const gone = [...cart.keys()].find(id => !S0.self.variants.some(v => v.id === id)); cart.delete(gone); // taken out on the cart page
+  S = await again('birini sepetten çıkarınca');
+  if (S) { await addAll(S); for (const [id, q] of S.cart) if (q > 1) e.push(`dönünce ekleyince ${id} iki kez girdi`); cart = new Map(S.cart); mem = { ...S.mem }; S.f.remove(); }
+  S = await again('yeniden açınca');
+  if (S) {
+    // The browser's back button may bring the old page back as it was: the cart has moved on.
+    S.cart.clear(); cart.clear();
+    S.W.dispatchEvent(new S.W.PageTransitionEvent('pageshow', { persisted: true })); await wait(400);
+    if (S.r.querySelector('.add.done')) e.push('geri tuşu: sepet boşaldı ama "eklendi" yazıyor');
+    e.push(...truth(S, 'geri tuşu')); S.f.remove();
+  }
+  return e;
+});
+// The look someone added is the look they find when they come back from the cart, also when
+// it was the second idea or the rest of a big shop came in meanwhile. Next day: a new one.
+for (const [name, o] of [['ikinci fikir', {}], ['büyük mağaza', { big: true, slowPages: [2, 3, 4, 5], pageDelay: 1500 }]]) add(`Gezinti: eklenen kombin dönünce aynı kalır, ${name}`, o, async S0 => {
+  const e = look(S0), h = S => [...S.r.querySelectorAll('li')].map(li => li.dataset.h).join();
+  if (!o.big) await nextLook(S0);
+  await addAll(S0);
+  const was = h(S0), back = { products: S0.products, self: S0.self.handle, inCart: () => [...S0.cart.keys()] };
+  let S = await openShop({ ...back, mem: { ...S0.mem } }, S0.src);
+  await wait(400);
+  if (h(S) !== was) e.push(`dönünce başka kombin: ${was} yerine ${h(S)}`);
+  if (S.r.querySelector('.all').textContent !== S.viewText) e.push('hepsi sepetteyken yine "sepete ekle" diyor');
+  // An old record does no harm.
+  const mem = { ...S.mem }; S.f.remove();
+  const k = Object.keys(mem).find(x => x.startsWith('skystyle:look:'));
+  if (k) { mem[k] = mem[k].replace(/\d{4}-\d\d-\d\d/g, '2020-01-01'); S = await openShop({ ...back, mem }, S0.src); if (!S.host) e.push('eski kayıtla bölüm yok'); S.f.remove(); }
+  return e;
+});
+add('Gezinti: beden değişince saklanan kombin bırakılır', {}, async S => {
+  const e = look(S), kept = () => Object.entries(S.mem).some(([k, v]) => k.startsWith('skystyle:look:') && v.includes(`"${S.self.handle}":`));
+  await addAll(S);
+  if (!kept()) e.push('test boş: kombin saklanmadı');
+  S.r.querySelector('.mine').click(); await wait(100);
+  const b = S.r.querySelector('.fitbox [data-g]');
+  if (!b) return e.concat('test boş: beden düğmesi yok');
+  b.click(); await wait(300);
+  if (kept()) e.push('beden değişti ama eski kombin saklı kaldı');
+  return e;
+});
+// A shop may put a look of its own first on a product's page.
+add('Mağazanın sabitlediği kombin önce gelir', { cfg: { get pins() { const P = makeShop(), h = t => P.find(p => p.handle.startsWith(t)).handle; return { [h('tailored-blazer')]: [h('merino-sweater'), h('wide-leg-trousers'), h('chelsea-boots'), h('shoulder-bag')] }; } } }, async S => {
+  const e = look(S), h = () => [...S.r.querySelectorAll('li')].map(li => li.dataset.h).join();
+  const first = h(); if (!/merino-sweater.*wide-leg-trousers.*chelsea-boots.*shoulder-bag/.test(first)) e.push('sabitlenen gelmedi: ' + first);
+  const seen = new Set([first]); for (let i = 0; i < 4; i++) { await nextLook(S); seen.add(h()); } if (seen.size < 4) e.push(`yalnız ${seen.size} farklı kombin`);
+  await addAll(S); return e.concat(truth(S, 'eklenince'));
+});
+add('Mağazanın sabitlediği kombin, büyük mağazada ilk ziyarette de gelir', { big: true, slowPages: [2, 3, 4, 5], pageDelay: 700, edit: P => { for (const t of ['merino-sweater', 'wide-leg-trousers', 'chelsea-boots']) { const i = P.findIndex(p => p.handle.startsWith(t)); P.push(P.splice(i, 1)[0]); } }, cfg: { get pins() { const P = makeShop(), h = t => P.find(p => p.handle.startsWith(t)).handle; return { [h('tailored-blazer')]: [h('merino-sweater'), h('wide-leg-trousers'), h('chelsea-boots')] }; } } }, async S => {
+  const e = look(S), first = [...S.r.querySelectorAll('li')].map(li => li.dataset.h).join(), pin = Object.values(S.sc.cfg.pins)[0];
+  if (S.products.length <= 250) e.push('test boş: mağaza tek sayfa');
+  if (!pin.every(h => first.split(',').includes(h))) e.push('sabitlenen gelmedi: ' + first);
+  return e;
+});
+// Pieces of a big shop that load after the first look can be in the cart as well.
+add('Sepet: sonradan yüklenen parçalar da sepette tanınır', { big: true, slowPages: [2, 3, 4, 5], pageDelay: 700, inCart: (P, self) => P.slice(250).filter(p => p !== self).map(p => p.variants[0].id) }, async S => {
+  const e = look(S); let n = 0;
+  await wait(1500);
+  for (let i = 0; i < 4; i++) {
+    for (const li of S.r.querySelectorAll('li')) if (S.products.find(p => p.handle === li.dataset.h).variants.some(v => S.cart.has(v.id))) { n++; if (!li.querySelector('.add').classList.contains('done')) e.push('sepette ama işaretsiz: ' + li.dataset.h); }
+    await nextLook(S);
+  }
+  return n ? e : e.concat('test boş: sepetteki parça hiç görünmedi');
+});
+// The cart was read, then the shopper added the look, then the old answer arrived.
+add('Sepet: geç gelen eski cevap ekleneni silmez', {}, async S => {
+  const e = look(S);
+  S.cartLate = 2500;
+  S.W.dispatchEvent(new S.W.PageTransitionEvent('pageshow', { persisted: true })); await wait(30);
+  await addAll(S);
+  if (!S.r.querySelector('.add.done')) e.push('test boş: eklenmedi');
+  await wait(2700);
+  return e.concat(wantAll(S));
+});
+add('Mağazanın sabitlediği kombinde tükenen varsa gösterilmez', { edit: P => { P.find(p => p.handle.startsWith('merino-sweater')).variants.forEach(v => { v.available = false; }); }, cfg: { get pins() { const P = makeShop(), h = t => P.find(p => p.handle.startsWith(t)).handle; return { [h('tailored-blazer')]: [h('merino-sweater'), h('wide-leg-trousers'), h('chelsea-boots')] }; } } }, async S => { const e = look(S); if (S.r.querySelector('li[data-h^="merino-sweater"]') && !S.products.find(p => p.handle === S.r.querySelector('li[data-h^="merino-sweater"]').dataset.h).variants.some(v => v.available)) e.push('tükenen parça gösterildi'); return e; });
 // The look's first piece is the one in the cart: a shop that refuses it leaves the later ones out.
 add('Sepet: son parça zaten sepette', { edit: P => P.forEach(p => p.variants.forEach(v => { v.stock = 1; })) }, async S => {
   const e = look(S), first = S.products.find(p => p.handle === S.r.querySelector('li').dataset.h);
@@ -1214,8 +1354,18 @@ const PLANTS = [
   ['fiyat mağazadan farklı yazılıyor', "const own = cfg.moneyFormat ? null : pageMoney(product);", "const own = null;", '^Fiyat'],
   ['başka bir fiyatı örnek alma', "if (!prices.has(", "if (false && !prices.has(", '55'],
   ['kısa kollu ceket mont yerine', "if (slot === 'outer' && /\\b(short|", "if (false && /\\b(short|", 'rules'],
+  ['sepeti unutuyor', "    syncCart(); // what is in the cart already", "    // what is in the cart already", 'Gezinti'],
+  ['sabitlenen kombin yok sayılıyor', "first(first(plan0(), pin, cfg.pinsAnySize), kept, true)", "first(plan0(), kept, true)", 'sabitlediği kombin önce'],
+  ['eski sepet cevabına inanıyor', "|| busy || turn !== turns ||", "|| busy ||", 'geç gelen eski'],
+  ['sonradan gelen parçayı sepette aramıyor', "drawMine(); syncCart(); }", "drawMine(); }", 'sonradan yüklenen'],
+  ['dönünce başka kombin gösteriyor', "cfg.pinsAnySize), kept, true)", "cfg.pinsAnySize), [], true)", 'eklenen kombin'],
+  ['sabitlenen kombini beklemiyor', "if (rest && [...pin", "if (false && [...pin", 'ilk ziyarette de'],
+  ['XS ile XL aynı kombinde', "const p0 = make(together(fitting));", "const p0 = make(fitting);", 'küçük son beden'],
+  ['elbisenin yanında bluz', "if (alone && rest.length >= 3) return rest;", "", 'rules'],
+  ['kışın şapkaya yazlık kombin', "chilly && i.kind === 'cap' ? { kind: 'beanie' } :", "", 'rules'],
   ['yalnız mağazada satılan öneriliyor', "if (tags.some(t => SHOP_ONLY.test(t))) return null;", "", 'rules'],
   ['yazı tipi Times kalıyor', "const plain = /^", "const plain = /^zzz", 'yalnız yazılarda'],
+  ['ikinci fikirde hep aynı yağmurluk', "&& pool.filter(i => i.rainproof).length >= 4) pool", ") pool", 'rules'],
   ['yağmurda hep aynı mont', "if (few.length && few.length < 4 &&", "if (false &&", 'rules'],
   ['her soğuk kombinde çanta', "if (warm.length >= 4 &&", "if (false &&", 'rules'],
   ['saç ürünü bluz sanılır', "if (tags.some(t => CARE_TAG.test(t)) ||", "if (false &&", 'rules'],

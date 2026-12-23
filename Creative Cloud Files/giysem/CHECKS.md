@@ -46,6 +46,11 @@ Her birinde ekran görüntüsüne **gözle** bakılır: doğru yerde mi, sayfan�
 duruyor. Bütün kombin sepete eklenir, sepet sayfasındaki parça ve tutar karşılaştırılır.
 Masaüstü ve telefon genişliği. Sonra denemede eklenen parçalar sepetten çıkarılır.
 
+**Yolculuk (her mağazada, atlanmaz):** ürün sayfası, kombini ekle, sepete git, geri tuşu,
+sepetten başka bir ürüne tıkla, sayfayı yenile, bir parçayı sepetten çıkar, ürüne dön.
+Her durakta bölüm yerinde olmalı ve sepettekileri işaretli göstermeli. Sayfaları tek tek
+açıp bakmak bunun yerine geçmez.
+
 ## 5: yayından sonra
 
 Canlı `widget.js` yereldekiyle karşılaştırılır, gerçek bir mağazada canlı dosyayla bir tam
