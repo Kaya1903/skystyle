@@ -100,6 +100,10 @@ function partsOf(src) {
   return new Function(`const strip = html => String(html || '').replace(/<[^>]*>/g, ' ');\nconst ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];\n${src.slice(a, b)}\nreturn { label, pickLooks, startLooks: typeof startLooks === 'function' ? startLooks : null, tasteOf: typeof tasteOf === 'function' ? tasteOf : null, tasteNote: typeof tasteNote === 'function' ? tasteNote : null, IS: typeof IS === 'object' ? IS : null, sizeInfo: typeof sizeInfo === 'function' ? sizeInfo : null, inMySize: typeof inMySize === 'function' ? inMySize : null, knitSpot: typeof knitSpot === 'function' ? knitSpot : null, trimLook };`)();
 }
 const WORDS = [
+  // Written another way: T shirt, jorts, a single short or jean, a knit filed under skirts or scarves.
+  ['Nine T shirt White', 'T-Shirts', 'top', 'tee'], ['Polka Dot Jorts', 'Trousers', 'bottom', 'shorts'], ['Knit Short Dark Blue', 'Bottoms', 'bottom', 'shorts'], ['H.D. Jean 12oz Denim', 'Bottoms', 'bottom', 'jeans'], ['Darts Jean Jacket Indigo', 'Jackets', 'outer'], ['Veste en jean bleu', '', 'outer'],
+  ['Wool Layered Knit Grey', 'Skirts', 'bottom', 'skirt'], ['Layered Knit Sand', 'Tops & Bottoms', 'top', 'sweater'], ['Hairy knit bandana blue', 'scarfs', 'accessory', 'scarf'], ['Fitted Strap Top Brown', 'Tops', 'top'], ['Baby alpaca trui grijs', '', 'top', 'sweater'], ['Baby romper pink', '', null], ['Bowie Charm Blazer Brown', 'Jackets', 'outer', 'blazerw'],
+  ['Bag charm heart', '', null], ['Leather bag strap black', '', null], ['Hoodie and tee mystery box', '', null], ['Short Sleeve Knit Sand', 'Knitwear', 'top', 'sweater'],
   // A shelf of two kinds of outerwear, a colour called navy blazer, flowers as a print.
   ['CIELO Sky Captain Blue', 'Coats & Jackets', 'outer', 'coat'], ['Light Padded Jacket Navy Blazer', '', 'outer', 'jacket'], ['Navy Blazer', '', 'outer', 'blazerw'], ['Four Flowers T-shirt White', '', 'top', 'tee'], ['Spray Outline Long Sleeve Green', '', 'top', 'longsleeve'],
   ['Heat Protection Spray', '', null], ['Hair and body spray', '', null], ['Dried Flowers Pink', '', null], ['Canvas Overalls Black', '', 'bottom', 'jumpsuit'],
@@ -189,6 +193,28 @@ function rules(src, { quick = false } = {}) {
     else if (most > all * 0.65) bad.push(`${all} ilk kombinin ${most} tanesinde aynı aksesuar`);
   }
   res.push(['Az aksesuarlı mağazada her sayfada aynı çanta çıkmaz', bad]);
+
+  // Rain, and one waterproof parka and one pair of waterproof shoes in the shop: not on every page.
+  bad = [];
+  {
+    const mk = (t, ty, b = '') => label({ title: t, product_type: ty, handle: t, tags: ['women'], body_html: b, options: [], variants: [] }, 'women');
+    const col = ['Black', 'Camel', 'Navy', 'Grey', 'Brown', 'Beige', 'Green', 'Burgundy', 'White', 'Khaki'];
+    const L = STORES.womens.items.filter(i => !['dis', 'aks'].includes(i.category)).map(i => mk(i.name, '')).filter(i => i && !['accessory', 'outer', 'shoes'].includes(i.slot))
+      .concat(col.map(c => mk(c + ' wool coat', 'Coats')), col.map(c => mk(c + ' leather boots', 'Boots')), [mk('Black storm parka', 'Coats', 'Waterproof and windproof.'), mk('Black trail sneakers', 'Sneakers', 'Waterproof membrane.')]);
+    const pages = L.filter(i => ['top', 'bottom'].includes(i.slot) && i.kind !== 'dress' && i.warmth >= 2).slice(0, 24), n = {};
+    let all = 0;
+    for (const self of pages) { const f = startLooks(engine, [self].concat(L.filter(i => i !== self)), self, { feelsLike: 3, wind: 15, rain: 53, uv: 1, sky: 'rain' }, null, '2026-12-23').looks[0] || []; for (const id of f) { const x = L.find(i => i.id === id); if (x && ['outer', 'shoes'].includes(x.slot)) { n[id] = (n[id] || 0) + 1; all++; } } }
+    if (pages.length < 10 || all < pages.length) bad.push(`test boş: ${pages.length} sayfa, ${all} parça`);
+    for (const [id, k] of Object.entries(n)) if (k > pages.length * 0.6) bad.push(`${pages.length} sayfanın ${k} tanesinde ${id}`);
+    if (!n['Black storm parka'] && !n['Black trail sneakers']) bad.push('yağmurda su geçirmez parça hiç çıkmıyor');
+  }
+  res.push(['Yağmurda her sayfada aynı mont ve ayakkabı çıkmaz', bad]);
+
+  // Sold in the shop only: the cart would refuse it, so it stays out of looks.
+  bad = [];
+  for (const t of ['instoreonly', 'In-store only', 'in store only']) if (label({ title: 'Wool sweater grey', product_type: 'Sweaters', handle: 'w', tags: ['women', t], options: [], variants: [] })) bad.push(t);
+  if (!label({ title: 'Wool sweater grey', product_type: 'Sweaters', handle: 'w', tags: ['women', 'in store pickup'], options: [], variants: [] })) bad.push('mağazadan teslim ürünü de atılıyor');
+  res.push(['Yalnız mağazada satılan ürün kombine girmez', bad]);
 
   // No product types: the shop's tags say what a piece is, and what is hair care.
   bad = [];
@@ -906,6 +932,10 @@ ownSize('kayıtlı beden tükendiyse sorar', S => c1(S) + '/' + S.self.variants[
   const m = S.r.querySelector('.msg').textContent;
   if (!/M/.test(m) || !m.includes(S.self.variants[0].option2)) e.push('ne olduğunu söylemiyor: ' + m);
 }, { edit: (P, s) => { s.variants.find(v => v.option2 === 'M').available = false; } });
+// Themes built from small utility classes: the page keeps the browser's Times, only the
+// texts themselves carry the shop's font, and no class says "price".
+add('Tema: yazı tipi yalnız yazılarda, fiyatın sınıfı yok', { lang: 'nl', layout: { html: o => page({ main: `<div class="flex"><span class="price-badge">-50%</span><p class="text-xs">€39,00</p></div>` + btn(o), css: 'body{font-family:Times}h1,p,button{font-family:Verdana,sans-serif}' }).replace('<p class="price">€10</p>', '') }, edit: P => P.forEach(p => p.variants.forEach(v => { v.price = '39.00'; })) },
+  S => { const e = visible(S), f = S.host ? S.W.getComputedStyle(S.host).fontFamily : ''; if (!/Verdana/.test(f)) e.push('yazı tipi: ' + f); const t = S.r ? S.r.querySelector('li .p, li .price, li').textContent : ''; if (!/€\d+,00/.test(t)) e.push('fiyat: ' + t.slice(0, 80)); return e; });
 // The block writes prices the way the shop's own page does ("89,00 zł", not "PLN 89.00").
 const NB = /[\s\u00a0\u202f]+/g;
 for (const [shown, want, big, sc = {}] of [
@@ -937,6 +967,11 @@ add('Beden: sayfada beden okunamıyorsa sessizce ilkini almaz', { layout: LAYOUT
   S.r.querySelector('.all').click(); await settle(S);
   if (S.cart.size) e.push('beden sormadan ekledi');
   if (S.r.querySelector('.fitbox').hidden) e.push('beden kutusu açılmadı');
+  return e;
+});
+add('Stok: fiyatı 0 olan ürün kombine girmez', { edit: (P, s) => P.forEach((p, i) => { if (p !== s && i % 2) p.variants.forEach(v => { v.price = '0.00'; }); }) }, async S => {
+  const e = visible(S);
+  for (let k = 0; k < 4; k++) { for (const li of S.r.querySelectorAll('li')) if (Number(S.products.find(p => p.handle === li.dataset.h).variants[0].price) === 0) e.push('bedava görünen: ' + li.dataset.h); S.r.querySelector('.again').click(); await settle(S); }
   return e;
 });
 add('Stok: fotoğrafı olmayan ürün kombine girmez', { edit: (P, s) => P.forEach((p, i) => { if (p !== s && i % 2) p.images = []; }) }, async S => {
@@ -1141,7 +1176,7 @@ const PLANTS = [
   ['ürün adı temizlenmiyor', 'href="${esc(c.url)}">${esc(c.name)}</a>', 'href="${esc(c.url)}">${c.name}</a>', 'adında kod'],
   ['başka ürün sepete giriyor', "const v = pageVariant(), id = v && v.id;", "const o = buyForm(current) && buyForm(current).querySelector('[name=id]'), v = pageVariant(), id = o ? Number(o.value) : v && v.id;", 'numarasını'],
   ['uzun adresli ürün bozuyor', "i.id.length > 80 ? `~${k}` : i.id", "i.id", 'uzun'],
-  ['tükenen ürün gösteriliyor', "if (!(p.variants || []).some(v => v.available)) continue;", "", 'Yarısı'],
+  ['tükenen ürün gösteriliyor', "if (!(p.variants || []).some(v => v.available && Number(v.price) > 0)) continue;", "", 'Yarısı'],
   ['yalnız ilk 750 ürün', "const MAX_PAGES = 12;", "const MAX_PAGES = 3;", 'en son sayfada'],
   ['bedeni olmayan parça öneriliyor', "return c.variants.some(v => v.fit.includes(want));", "return true;", 'kalmayan'],
   ['yanlış beden seçiliyor', "v.fit.length === 1 && v.fit[0] === want", "v.fit.length === 1", 'sorulmadan'],
@@ -1179,6 +1214,9 @@ const PLANTS = [
   ['fiyat mağazadan farklı yazılıyor', "const own = cfg.moneyFormat ? null : pageMoney(product);", "const own = null;", '^Fiyat'],
   ['başka bir fiyatı örnek alma', "if (!prices.has(", "if (false && !prices.has(", '55'],
   ['kısa kollu ceket mont yerine', "if (slot === 'outer' && /\\b(short|", "if (false && /\\b(short|", 'rules'],
+  ['yalnız mağazada satılan öneriliyor', "if (tags.some(t => SHOP_ONLY.test(t))) return null;", "", 'rules'],
+  ['yazı tipi Times kalıyor', "const plain = /^", "const plain = /^zzz", 'yalnız yazılarda'],
+  ['yağmurda hep aynı mont', "if (few.length && few.length < 4 &&", "if (false &&", 'rules'],
   ['her soğuk kombinde çanta', "if (warm.length >= 4 &&", "if (false &&", 'rules'],
   ['saç ürünü bluz sanılır', "if (tags.some(t => CARE_TAG.test(t)) ||", "if (false &&", 'rules'],
   ['türü yazmayan mont tanınmaz', "if (!hit && sorts.length && sorts.every(k => k[1] === 'outer'))", "if (false)", 'rules'],

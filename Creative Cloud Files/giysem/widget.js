@@ -68,7 +68,7 @@
   // ---------- labelling a store product ----------
   // Rules run over the title and product type first (they name the garment),
   // then the description and tags for material, pattern and fit.
-  const SKIP = /\b(socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens?|wanten|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|pyjamas?|pajamas?|bra|bralettes?|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit|stickers?|nails?|nail polish|tanning|sunscreen|lotion|shampoo|conditioner|serum|deodorant|mascara|lipstick|soap|diffuser|body (cream|wash|oil|butter|scrub|milk|mist))\b/i;
+  const SKIP = /\b(mystery box|cadeauverpakking|socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens?|wanten|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|pyjamas?|pajamas?|bra|bralettes?|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit|stickers?|nails?|nail polish|tanning|sunscreen|lotion|shampoo|conditioner|serum|deodorant|mascara|lipstick|soap|diffuser|body (cream|wash|oil|butter|scrub|milk|mist))\b/i;
   // Shelves with no clothes on them, whatever a title there sounds like ("top coat", "Es Cap").
   const OTHER_SHELF = /\b(beauty|cosmetics?|make-?up|skin ?care|hair ?care|body ?care|nail \w+|home|living|interior|kitchen|garden|electronics?|stationery|food|toys?|verzorging|wonen)\b/i;
   // Shops without product types mark their hair and skin care in the tags.
@@ -80,7 +80,7 @@
     [/\b(skirt|rok|jupe|rock|falda|gonna)\b/i, 'bottom', 'skirt'],
     [/\b(jeans|denim pants?|spijkerbroek)\b/i, 'bottom', 'jeans'],
     [/\b(leggings?)\b/i, 'bottom', 'leggings'],
-    [/\b(shorts|bermuda)\b/i, 'bottom', 'shorts'],
+    [/\b(shorts|jorts|bermuda)\b/i, 'bottom', 'shorts'],
     [/\b(chinos?)\b/i, 'bottom', 'chinos'],
     [/\b(trousers?|pants?|broek|pantalon|hose|joggers?|culottes?)\b/i, 'bottom', 'trousers'],
     [/\b(trench ?coat|trench|rain ?coat|regenjas)\b/i, 'outer', 'trench'],
@@ -176,23 +176,34 @@
   const COLOR_OPT = /^(colou?r|kleur|farbe|couleur|colore|kolor|renk)$/i;
   const SIZE_OPT = /^(size|maat|gr[oö][sß]e|taille|talla|taglia|rozmiar|beden)$/i;
 
+  // The shop sells it over the counter only: the cart would refuse it.
+  const SHOP_ONLY = /^in[-_ ]?store[-_ ]?only$|^only[-_ ]?in[-_ ]?store$|^alleen in (de )?winkel$/i;
+
   function label(p, shopFit) {
     // Dutch writes it as one word: "herenjas", "damesbroek".
-    const title = String(p.title || '').replace(/\b(heren|dames)(?=[a-z]{3})/gi, '$1 ');
+    const title = String(p.title || '').replace(/\b(heren|dames)(?=[a-z]{3})/gi, '$1 ').replace(/\bT shirt/gi, 'T-shirt');
     const type = String(p.product_type || p.type || '');
     const tags = (Array.isArray(p.tags) ? p.tags : String(p.tags || '').split(',')).map(t => String(t).trim());
     const head = `${title} ${type}`;
-    // Flowers and spray paint are prints too, once the title names a garment.
-    const garment = KINDS.some(([re]) => re.test(title.replace(/\bbody\b/gi, ' ')));
+    if (tags.some(t => SHOP_ONLY.test(t))) return null;
+    // Flowers and spray paint are prints too, once the title names a garment; a strap top has
+    // straps and baby alpaca is wool.
+    const garment = KINDS.some(([re, at]) => at !== 'accessory' && re.test(title.replace(/\bbody\b/gi, ' ')));
+    const calm = title.replace(/\bbaby (?=alpaca|cashmere|cotton|merino|cord|llama)|\bstraps? (?=top|dress)/gi, ' ');
     if (tags.some(t => CARE_TAG.test(t)) || (p.options || []).some(o => ((o && o.values) || []).some(v => /^\d+ ?ml$/i.test(String(v).trim())))) return null;
-    if (SKIP.test(garment ? title.replace(/\b(flowers?|spray)\b/gi, ' ') : title) || OTHER_SHELF.test(type) || (SKIP.test(type) && !KINDS.some(([re]) => re.test(title)))) return null;
+    if (SKIP.test(garment ? calm.replace(/\b(flowers?|spray|charms?)\b/gi, ' ') : title) || OTHER_SHELF.test(type) || (SKIP.test(type) && !KINDS.some(([re]) => re.test(title)))) return null;
     // "Knit beanie", "sweater hat", "boot bag": the last word says what it is, and the
     // shop's own product type settles it when the two disagree.
     const plain = /\b(with|met|mit|avec|con|and|en|und|et|neck|neckline|collar|detail|details|hals|kraag|kragen|top)\b/i.test(title) ? title
-      : title.replace(/\b(knit|knitwear|rib|sweater|boots?|coat|jacket|puffer|denim|jeans)\b(?=.*\b(beanie|muts|hats?|scarf|sjaal|shawl|bags?|tas|tote|sacoche|backpack|rugzak|pouch|clutch|purse)\b)/gi, ' ');
+      : title.replace(/\b(knit|knitwear|rib|sweater|boots?|coat|jacket|puffer|denim|jeans)\b(?=.*\b(beanie|muts|hats?|scarf|sjaal|shawl|bandana|bags?|tas|tote|sacoche|backpack|rugzak|pouch|clutch|purse)\b)/gi, ' ');
     // "Padded Jacket Navy Blazer": here navy blazer is the colour.
     const named = /\b(jacket|jack|jas|coat|bodywarmer)\b.*\bnavy blazer$/i.test(plain.trim()) ? plain.replace(/\bblazer\b/gi, ' ') : plain;
     let hit = KINDS.find(([re]) => re.test(named)) || KINDS.find(([re]) => re.test(type));
+    // "Knit short", "layered knit" on the skirt shelf: knit is only the cloth there.
+    if (hit && hit[2] === 'sweater' && /\bknit\b/i.test(named) && /\b(bottoms?|shorts?|skirts?|pants|trousers|dresse?s?)\b/i.test(type) && !/[&\/,+>]|\b(and|en|und|et)\b/i.test(type) && !KINDS.some(([re, , k]) => k === 'sweater' && re.test(named.replace(/\bknit\b/gi, ' ')))) {
+      hit = KINDS.find(k => k[1] === 'bottom' && k[0].test(type.replace(/(sse|\w)s\b/gi, '$1').replace(/sse\b/gi, 'ss'))) || (/\bshort\b/i.test(named) ? KINDS.find(k => k[2] === 'shorts') : KINDS.find(k => k[2] === 'trousers'));
+    }
+    if (!hit && /\bjean\b/i.test(named)) hit = KINDS.find(k => k[2] === 'jeans');
     // Shops name their types in the plural ("Coats", "Dresses"), and the title may be only
     // a name ("Ezra"). A type of two things ("Dresses & Skirts") doesn't say which it is.
     if (!hit) {
@@ -325,7 +336,11 @@
     const mix = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; };
     const out = [self];
     for (const slot of ORDER) {
-      const pool = all.filter(i => i.slot === slot && i.id !== self.id);
+      let pool = all.filter(i => i.slot === slot && i.id !== self.id);
+      // Rain, and hardly anything waterproof in the shop: that one parka would be on every
+      // page. Two pages out of three look at the rest of the shelf first.
+      const few = ['outer', 'shoes'].includes(slot) ? pool.filter(i => i.rainproof) : [];
+      if (few.length && few.length < 4 && pool.length >= 10 && !turn && mix(`${date}|${slot}|${self.id}`) % 3) pool = pool.filter(i => !i.rainproof);
       // With few accessories the engine would finish every look in the shop with its same
       // favourite bag: each product page gets its own half of them.
       if (slot === 'accessory' && pool.length >= 4) {
@@ -629,7 +644,10 @@
   function pageMoney(product) {
     const prices = new Set((product && product.variants || []).map(v => (typeof v.price === 'number' ? v.price : Math.round(Number(v.price) * 100))));
     const AFFIX = /^(\p{Sc}|\p{L}{1,3}\.?|\p{L}{1,2}\p{Sc})$/u;
-    for (const el of [...document.querySelectorAll('[class*="price" i], product-price, sale-price, [class*="money" i]')].slice(0, 80)) {
+    const named = [...document.querySelectorAll('[class*="price" i], product-price, sale-price, [class*="money" i]')].slice(0, 80);
+    // Themes made of small utility classes don't call it a price: any short text after those.
+    const texts = [...(document.querySelector('main, #MainContent') || document.body).querySelectorAll('p, span, div, strong, b')].filter(e => !e.childElementCount && e.textContent.length < 24 && /\d/.test(e.textContent)).slice(0, 80);
+    for (const el of named.concat(texts)) {
       if (el.closest('skystyle-look')) continue;
       // Without the label only a screen reader reads ("Sale price").
       let text = el.textContent;
@@ -770,7 +788,7 @@
     const read = products => {
       const items = [], cards = {};
       for (const p of products) {
-        if (!(p.variants || []).some(v => v.available)) continue;
+        if (!(p.variants || []).some(v => v.available && Number(v.price) > 0)) continue; // a price of nothing: not really for sale
         if (!(p.images || []).length) continue; // nobody buys a piece they can't see
         const l = label(p, shopFit);
         if (!l) continue;
@@ -950,9 +968,14 @@
     const bs = btn ? getComputedStyle(btn) : null;
     const hs = title ? getComputedStyle(title) : null;
     const body = getComputedStyle(document.body);
+    // Some themes give only the texts their font and leave the page itself on the browser's
+    // Times: then the button's font is the shop's.
+    const plain = /^"?(times( new roman)?|serif|-webkit-standard)"?$/i;
+    const bare = plain.test(body.fontFamily.split(',')[0].trim());
+    const shopFont = bare ? [bs, hs].map(x => x && x.fontFamily).find(f => f && !plain.test(f.split(',')[0].trim())) : null;
     const clear = c => !c || c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
     const look = {
-      font: body.fontFamily, heading: hs ? hs.fontFamily : body.fontFamily, text: body.color,
+      font: shopFont || body.fontFamily, heading: hs ? hs.fontFamily : shopFont || body.fontFamily, text: body.color,
       btnRadius: bs ? bs.borderRadius : '0px', btnCase: bs ? bs.textTransform : 'none', btnSpacing: bs ? bs.letterSpacing : 'normal',
       btnSize: bs ? bs.fontSize : '13px', btnWeight: bs ? bs.fontWeight : '400',
     };
