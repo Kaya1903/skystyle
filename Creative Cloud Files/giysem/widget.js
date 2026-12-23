@@ -71,10 +71,12 @@
   const SKIP = /\b(socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens?|wanten|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|pyjamas?|pajamas?|bra|bralettes?|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit|stickers?|nails?|nail polish|tanning|sunscreen|lotion|shampoo|conditioner|serum|deodorant|mascara|lipstick|soap|diffuser|body (cream|wash|oil|butter|scrub|milk|mist))\b/i;
   // Shelves with no clothes on them, whatever a title there sounds like ("top coat", "Es Cap").
   const OTHER_SHELF = /\b(beauty|cosmetics?|make-?up|skin ?care|hair ?care|body ?care|nail \w+|home|living|interior|kitchen|garden|electronics?|stationery|food|toys?|verzorging|wonen)\b/i;
+  // Shops without product types mark their hair and skin care in the tags.
+  const CARE_TAG = /^(hair|skin|body) ?(care|products?)$|^(haar|huid)(producten|verzorging)$|^(shampoo|cosmetics|make-?up)$/i;
   const KINDS = [
     // [pattern, slot, kind]  first match wins, so specific words come first
     [/\b(dress|jurk|robe|kleid|vestido|abito)\b/i, 'bottom', 'dress'],
-    [/\b(jumpsuit|overall|playsuit|combinaison)\b/i, 'bottom', 'jumpsuit'],
+    [/\b(jumpsuit|overalls?|playsuit|combinaison)\b/i, 'bottom', 'jumpsuit'],
     [/\b(skirt|rok|jupe|rock|falda|gonna)\b/i, 'bottom', 'skirt'],
     [/\b(jeans|denim pants?|spijkerbroek)\b/i, 'bottom', 'jeans'],
     [/\b(leggings?)\b/i, 'bottom', 'leggings'],
@@ -180,18 +182,29 @@
     const type = String(p.product_type || p.type || '');
     const tags = (Array.isArray(p.tags) ? p.tags : String(p.tags || '').split(',')).map(t => String(t).trim());
     const head = `${title} ${type}`;
-    if (SKIP.test(title) || OTHER_SHELF.test(type) || (SKIP.test(type) && !KINDS.some(([re]) => re.test(title)))) return null;
+    // Flowers and spray paint are prints too, once the title names a garment.
+    const garment = KINDS.some(([re]) => re.test(title.replace(/\bbody\b/gi, ' ')));
+    if (tags.some(t => CARE_TAG.test(t)) || (p.options || []).some(o => ((o && o.values) || []).some(v => /^\d+ ?ml$/i.test(String(v).trim())))) return null;
+    if (SKIP.test(garment ? title.replace(/\b(flowers?|spray)\b/gi, ' ') : title) || OTHER_SHELF.test(type) || (SKIP.test(type) && !KINDS.some(([re]) => re.test(title)))) return null;
     // "Knit beanie", "sweater hat", "boot bag": the last word says what it is, and the
     // shop's own product type settles it when the two disagree.
     const plain = /\b(with|met|mit|avec|con|and|en|und|et|neck|neckline|collar|detail|details|hals|kraag|kragen|top)\b/i.test(title) ? title
       : title.replace(/\b(knit|knitwear|rib|sweater|boots?|coat|jacket|puffer|denim|jeans)\b(?=.*\b(beanie|muts|hats?|scarf|sjaal|shawl|bags?|tas|tote|sacoche|backpack|rugzak|pouch|clutch|purse)\b)/gi, ' ');
-    let hit = KINDS.find(([re]) => re.test(plain)) || KINDS.find(([re]) => re.test(type));
+    // "Padded Jacket Navy Blazer": here navy blazer is the colour.
+    const named = /\b(jacket|jack|jas|coat|bodywarmer)\b.*\bnavy blazer$/i.test(plain.trim()) ? plain.replace(/\bblazer\b/gi, ' ') : plain;
+    let hit = KINDS.find(([re]) => re.test(named)) || KINDS.find(([re]) => re.test(type));
     // Shops name their types in the plural ("Coats", "Dresses"), and the title may be only
     // a name ("Ezra"). A type of two things ("Dresses & Skirts") doesn't say which it is.
     if (!hit) {
       const one = type.replace(/sses\b/gi, 'ss').replace(/(\w[^s\W])s\b/gi, '$1');
       const kinds = KINDS.filter(([re]) => re.test(one));
       if (kinds.length === 1 || !/[&\/,+>]|\b(and|en|und|et)\b/i.test(type)) hit = kinds[0];
+      // "Coats & Jackets", or no type and only tags like "jas": outerwear for sure, and the
+      // text knows which. Without a word there it is a coat.
+      const sorts = type.trim() ? kinds : KINDS.filter(([re]) => re.test(tags.join(' ')));
+      if (!hit && sorts.length && sorts.every(k => k[1] === 'outer')) hit = KINDS.find(k => k[1] === 'outer' && k[0].test(strip(p.body_html || p.description).slice(0, 200))) || KINDS.find(k => k[2] === 'coat');
+      // Denim or a workwear twill is a jacket, whatever the text calls it.
+      if (hit && hit[2] === 'coat' && !KINDS.some(([re]) => re.test(title)) && /\b(denim|jeans|twill|canvas)\b/i.test(title)) hit = KINDS.find(k => k[2] === 'jacket');
     }
     if (hit && hit[1] !== 'accessory' && !/[&\/,+>]|\b(and|en|und|et)\b/i.test(type)) hit = KINDS.filter(k => k[1] === 'accessory' && k[0].test(type) && !KINDS.some(o => o[1] !== 'accessory' && o[0].test(type)))[0] || hit;
     // A bandana print on a pair of shorts: the shop's own type says which it is.
@@ -219,7 +232,7 @@
     if (kind === 'longsleeve' && /\bshort sleeves?|korte mouw/i.test(all)) kind = 'tee';
 
     let warmth = BASE_WARMTH[kind] || 3;
-    if (/\b(wool|wol|cashmere|merino|alpaca|mohair|teddy|shearling|sherpa|fleece|lined|gevoerd|padded|quilted|down|dons|thermal|chunky|thick|boiled)\b/i.test(all)) warmth += 1;
+    if (/\b(wool|wol|cashmere|merino|alpaca|mohair|teddy|shearling|sherpa|fleece|lined|gevoerd|padded|quilted|down|dons|thermal|chunky|thick|boiled)\b/i.test(all) || (slot === 'outer' && /\b(fur|bont)\b/i.test(head))) warmth += 1;
     if (/\b(linen|linnen|lin|seersucker|mesh|sheer|crochet|gauze|voile)\b/i.test(all) || (kind !== 'scarf' && /\bsilk|zijde|satin\b/i.test(head))) warmth -= 1;
     if (kind === 'scarf' && /\b(silk|zijde|satin|cotton|katoen|bandana)\b/i.test(head)) warmth = 1;
     const openHeel = slot === 'shoes' && /\b(mules?|clogs?|slingbacks?|open[- ]?(heel|back|toe)|peep ?toe)\b/i.test(head);
@@ -308,7 +321,7 @@
   // up to 50 pieces a slot, every kind in turn, a different part on every page. That
   // way a shop of 3,000 is as quick as one of 300 and all of its stock gets shown.
   const SHELF = 50;
-  function shelves(all, self, date) {
+  function shelves(all, self, date, turn, chilly) {
     const mix = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; };
     const out = [self];
     for (const slot of ORDER) {
@@ -317,6 +330,10 @@
       // favourite bag: each product page gets its own half of them.
       if (slot === 'accessory' && pool.length >= 4) {
         const mixed = pool.map(i => [mix(`${date}|${self.id}|${i.id}`), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+        // A bag always wins from a beanie or scarf, so in the cold every other look goes
+        // without bags, when the shop has enough to keep warm with.
+        const warm = chilly ? mixed.filter(i => ['beanie', 'scarf'].includes(i.kind) && i.warmth >= 3) : [];
+        if (warm.length >= 4 && (mix(`${date}|${self.id}`) + turn) % 2) { out.push(...warm.slice(0, Math.max(3, Math.ceil(warm.length / 2)))); continue; }
         out.push(...mixed.slice(0, Math.min(SHELF, Math.max(3, Math.ceil(pool.length / 2)))));
         continue;
       }
@@ -519,7 +536,7 @@
       const looks = [], made = [], used = new Map(), seen = new Set();
       let knit = 0;
       const ask = (pool, count, role) => {
-        const catalog = shelves(pool, self, date);
+        const catalog = shelves(pool, self, date, looks.length, chilly);
         // The engine cuts ids at 80 characters and some product addresses are longer.
         const short = new Map(), full = new Map();
         catalog.forEach((i, k) => { const s = i.id.length > 80 ? `~${k}` : i.id; short.set(i.id, s); full.set(s, i.id); });

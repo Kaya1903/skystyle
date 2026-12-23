@@ -100,6 +100,9 @@ function partsOf(src) {
   return new Function(`const strip = html => String(html || '').replace(/<[^>]*>/g, ' ');\nconst ORDER = ['top', 'mid', 'outer', 'bottom', 'shoes', 'accessory'];\n${src.slice(a, b)}\nreturn { label, pickLooks, startLooks: typeof startLooks === 'function' ? startLooks : null, tasteOf: typeof tasteOf === 'function' ? tasteOf : null, tasteNote: typeof tasteNote === 'function' ? tasteNote : null, IS: typeof IS === 'object' ? IS : null, sizeInfo: typeof sizeInfo === 'function' ? sizeInfo : null, inMySize: typeof inMySize === 'function' ? inMySize : null, knitSpot: typeof knitSpot === 'function' ? knitSpot : null, trimLook };`)();
 }
 const WORDS = [
+  // A shelf of two kinds of outerwear, a colour called navy blazer, flowers as a print.
+  ['CIELO Sky Captain Blue', 'Coats & Jackets', 'outer', 'coat'], ['Light Padded Jacket Navy Blazer', '', 'outer', 'jacket'], ['Navy Blazer', '', 'outer', 'blazerw'], ['Four Flowers T-shirt White', '', 'top', 'tee'], ['Spray Outline Long Sleeve Green', '', 'top', 'longsleeve'],
+  ['Heat Protection Spray', '', null], ['Hair and body spray', '', null], ['Dried Flowers Pink', '', null], ['Canvas Overalls Black', '', 'bottom', 'jumpsuit'],
   ['Milly pufferjas', 'Jackets & Coats', 'outer', 'pufferw'], ['Nora winterjas zwart', '', 'outer', 'coat'], ['Lot spijkerjasje blauw', '', 'outer', 'jacket'],
   ['Gaia Bralette White', 'Tops', null], ['Avanti Bandeau Top Navy', 'Tops', 'top', 'tank'],
   ['River Bandana Short | Purple', 'Shorts', 'bottom', 'shorts'], ['Bandana Paisley Red', 'Accessories', 'accessory', 'scarf'], ['Wool Scarf Grey', 'Knitwear', 'accessory', 'scarf'],
@@ -186,6 +189,41 @@ function rules(src, { quick = false } = {}) {
     else if (most > all * 0.65) bad.push(`${all} ilk kombinin ${most} tanesinde aynı aksesuar`);
   }
   res.push(['Az aksesuarlı mağazada her sayfada aynı çanta çıkmaz', bad]);
+
+  // No product types: the shop's tags say what a piece is, and what is hair care.
+  bad = [];
+  for (const [title, tags, body, options, want] of [
+    ['EYE Deep Black', 'coat,jack,jacket,jas,jassen,parka,dept-dames', 'Een lange puffer jas gemaakt voor echt natte dagen.', [{ name: 'Size', values: ['XS'] }], 'outer/pufferw'],
+    ['BAYU Black Coffee', 'coat,jacket,jas,dept-dames', 'Een nette jas voor de stad.', [{ name: 'Size', values: ['S', 'M'] }], 'outer/coat'],
+    ['Pinstripe Denim Coverall', 'coat,jacket,jas,dept-dames', 'Een jas met krijtstreep.', [{ name: 'Size', values: ['S', 'M'] }], 'outer/jacket'],
+    ['KESHET Deep Black', 'cat-accessoires,Clothes,dept-unisex', 'Waterdichte wanten, voor onder je jas.', [{ name: 'Size', values: ['M/L'] }], 'yok'],
+    ['Acorn Vase Pink', 'cadeau,wonen', 'Een vaas.', [], 'yok'],
+    ['Mia', 'jurk,rok,dept-dames', '', [], 'yok'],
+    ['Body Volume Texture', 'cat-styling,dept-unisex,Hairproducts', 'Schuim voor fijn haar.', [], 'yok'],
+    ['BODY.BUILDER (Mini)', 'cat-styling', 'Mousse voor volume.', [{ name: 'Size', values: ['100ml'] }], 'yok'],
+    ['Contour Body Black', 'dept-dames,top', 'Een body van ribstof.', [{ name: 'Size', values: ['S', 'M'] }], 'top/longsleeve'],
+  ]) {
+    const i = label({ title, product_type: '', handle: title, tags: tags.split(','), body_html: body, options, variants: [] }), got = i ? `${i.slot}/${i.kind}` : 'yok';
+    if (got !== want) bad.push(`${title}: ${got}, olması gereken ${want}`);
+  }
+  { const i = label({ title: 'Fur Jacket Pine', product_type: '', handle: 'f', tags: ['dames'], options: [], variants: [] }); if (!i || i.warmth < 4) bad.push('peluş ceket ince sayılıyor'); }
+  res.push(['Ürün türü yazmayan mağaza etiketten okunur, saç ürünü kombine girmez', bad]);
+
+  // Many bags of one model next to hats and scarves: in the cold not every look ends with the bag.
+  bad = [];
+  {
+    const mk = (t, ty) => label({ title: t, product_type: ty, handle: t, tags: ['women'], options: [], variants: [] }, 'women');
+    const L = STORES.womens.items.filter(i => !['dis', 'aks'].includes(i.category)).map(i => mk(i.name, '')).filter(i => i && i.slot !== 'accessory' && i.slot !== 'outer')
+      .concat(['Black wool coat', 'Camel wool coat', 'Navy wool coat'].map(t => mk(t, 'Coats')), ['Black', 'Blue', 'Moss', 'Chrome', 'Sonic', 'Purple', 'Orange', 'Yellow', 'Navy', 'Grey'].map(c => mk('Bottle sacoche ' + c, '')), ['Black', 'Pink', 'Grey', 'Ivory', 'Blue', 'Green', 'Navy', 'Red'].map(c => mk('Merino wool beanie ' + c, '')));
+    const pages = L.filter(i => ['top', 'bottom'].includes(i.slot) && i.kind !== 'dress' && i.warmth >= 3).slice(0, 16), n = { bag: 0, beanie: 0 };
+    const count = (w, k) => { const c = { bag: 0, beanie: 0 }; for (const self of pages) for (const f of k ? pickLooks(engine, [self].concat(L.filter(i => i !== self)), self, w, null, '2026-12-22').looks : startLooks(engine, [self].concat(L.filter(i => i !== self)), self, w, null, '2026-12-22').looks.slice(0, 1)) for (const id of f) { const x = L.find(i => i.id === id); if (x && x.slot === 'accessory') c[x.kind]++; } return c; };
+    const c = count({ feelsLike: 2, wind: 12, rain: 30, sky: 'cloudy' }), t = c.bag + c.beanie;
+    if (t < pages.length / 2) bad.push(`test boş: ${t} aksesuar`);
+    else if (c.bag > t * 0.8 || c.beanie > t * 0.8) bad.push(`soğukta ${c.bag} çanta, ${c.beanie} bere`);
+    const h = count({ feelsLike: 24, wind: 8, rain: 5, sky: 'clear', uv: 5 });
+    if (h.beanie) bad.push(`sıcakta ${h.beanie} bere`);
+  }
+  res.push(['Soğukta her kombin çantayla bitmez, bere ve atkı da çıkar', bad]);
 
   // Short sleeves stay a thin top, however thick the cloth is said to be.
   bad = [];
@@ -993,7 +1031,13 @@ add('Ürün adında kod', { edit: P => P.forEach(p => { p.title += ' <img src=x 
 add('Renk ve beden tek seçenekte', { edit: P => P.forEach(p => { if (p.options.length > 1) { p.options = [{ name: 'Title', values: p.variants.map(v => v.title) }]; p.variants.forEach(v => { v.option1 = v.title; v.option2 = null; }); } }) }, async S => { const e = look(S); S.r.querySelector('.all').click(); await settle(S); const t = [...S.r.querySelectorAll('.need .sz')].map(x => x.textContent); if (!t.length || t.some(x => x.includes('/'))) e.push('beden düğmeleri sade değil: ' + t.join(', ')); return e; });
 for (const lang of ['nl', 'de', 'fr', 'es', 'it', 'pl', 'tr']) add(`Dil: ${lang}`, { lang, width: 360 }, async S => { const e = await full(S); if (S.r.querySelector('h3').textContent === 'Complete the look') e.push('çeviri yok'); return e; });
 add('Sepet: ürün zaten sepette', { inCart: (P, s) => [s.variants[0].id] }, full);
-add('Sepet: son parça zaten sepette', { edit: P => P.forEach(p => p.variants.forEach(v => { v.stock = 1; })), inCart: P => P.map(p => p.variants[0].id).filter((_, i) => i % 2) }, full);
+// The look's first piece is the one in the cart: a shop that refuses it leaves the later ones out.
+add('Sepet: son parça zaten sepette', { edit: P => P.forEach(p => p.variants.forEach(v => { v.stock = 1; })) }, async S => {
+  const e = look(S), first = S.products.find(p => p.handle === S.r.querySelector('li').dataset.h);
+  S.cart.set(first.variants[0].id, 1);
+  await addAll(S);
+  return e.concat(wantAll(S), S.cart.get(first.variants[0].id) === 1 ? [] : ['parça iki kez eklendi']);
+});
 add('Sepet: bir parça tam o an tükendi', {}, async S => {
   const li = [...S.r.querySelectorAll('li')].pop();
   S.products.find(p => p.handle === li.dataset.h).variants.forEach(v => { v.stock = 0; });
@@ -1090,7 +1134,7 @@ const PLANTS = [
   ['sepet simgesi güncellenmiyor', "      cartChanged = true;\n      // Themes listen", "      cartChanged = true; if (1) { say(T.added, true); return; }\n      // Themes listen", 'gizli sayaç'],
   ['açık terlik kışın', "const openHeel = slot === 'shoes'", "const openHeel = false", 'rules'],
   ['mevsim dışı ürünün sayfası boş', "for (const w of tries) {", "for (const w of [weather]) {", 'sandalet'],
-  ['bere kazak sanılıyor', "KINDS.find(([re]) => re.test(plain))", "KINDS.find(([re]) => re.test(title))", 'rules'],
+  ['bere kazak sanılıyor', "KINDS.find(([re]) => re.test(named))", "KINDS.find(([re]) => re.test(title))", 'rules'],
   ['kolsuz ceket kışın', /    if \(slot === 'outer' && \(kind === 'vest'[^\n]*\n/, "\n", 'rules'],
   ['toplam fiyat yanlış', "const total = [self.id, ...ids]", "const total = [...ids]", 'sade sayfa'],
   ['büyük mağazada ürün kayboluyor', "const out = [self];", "const out = [];", 'ürün en sonda'],
@@ -1135,6 +1179,9 @@ const PLANTS = [
   ['fiyat mağazadan farklı yazılıyor', "const own = cfg.moneyFormat ? null : pageMoney(product);", "const own = null;", '^Fiyat'],
   ['başka bir fiyatı örnek alma', "if (!prices.has(", "if (false && !prices.has(", '55'],
   ['kısa kollu ceket mont yerine', "if (slot === 'outer' && /\\b(short|", "if (false && /\\b(short|", 'rules'],
+  ['her soğuk kombinde çanta', "if (warm.length >= 4 &&", "if (false &&", 'rules'],
+  ['saç ürünü bluz sanılır', "if (tags.some(t => CARE_TAG.test(t)) ||", "if (false &&", 'rules'],
+  ['türü yazmayan mont tanınmaz', "if (!hit && sorts.length && sorts.every(k => k[1] === 'outer'))", "if (false)", 'rules'],
   ['her sayfada aynı aksesuar', "if (slot === 'accessory' && pool.length >= 4)", "if (false)", 'rules'],
   ['fotoğrafsız ürünü gösterme', "if (!(p.images || []).length) continue;", "", 'fotoğrafı olmayan'],
   ['gradyanlı düğmenin rengi alınmıyor', "|| painted(bs)", "", 'gradyanla'],
