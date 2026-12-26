@@ -49,7 +49,21 @@
   .use div { height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
   .use div i { display: block; height: 100%; background: var(--bar); }
   .use div i.full { background: var(--warn); }
+  .pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px 14px; margin-top: 16px; }
+  .pic { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .pic > a, .pic > .none { display: grid; place-items: center; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: #f1efea; color: var(--soft); font-size: 13.5px; }
+  .pic > a:focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; }
+  .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pic.off img { opacity: .35; filter: grayscale(1); }
+  .pic ul { list-style: none; margin: 0; padding: 0; font-size: 13.5px; line-height: 1.4; flex: 1; }
+  .pic ul li { display: block; border: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn { font: inherit; font-size: 13.5px; cursor: pointer; color: var(--ink); background: var(--card); border: 1px solid #c9c4ba; border-radius: 8px; padding: 8px 14px; min-height: 40px; }
+  .btn:hover { border-color: var(--ink); }
+  .btn:focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  #morePics { margin-top: 16px; }
   @media (max-width: 680px) {
+    .pics { grid-template-columns: 1fr 1fr; }
     .nums { grid-template-columns: 1fr 1fr; }
     .nums > div:nth-child(3) { border-left: 0; }
     .nums > div:nth-child(n+3) { border-top: 1px solid var(--line); }
@@ -72,6 +86,7 @@
       <section class="card"><h2 id="t-plan"></h2><p class="soft" id="plan"></p><div id="uses"></div></section>
     </div>
     <p class="soft" id="foot"></p>
+    <section class="card"><h2 id="t-pics"></h2><p class="soft" id="picsSub"></p><div class="pics" id="pics"></div><p class="soft" id="picsSay" role="status" hidden></p><button type="button" class="btn" id="morePics" hidden></button></section>
   </div>
 </main>
 <script type="module">
@@ -89,6 +104,8 @@ const COPY = {
     more: x => `Shoppers also asked for another idea ${x.u} times, opened a model photo ${x.m} times and clicked through to a product ${x.c} times.`,
     foot: 'The value leaves out the product the shopper was already looking at. It counts what went into the cart, which is not the same as what was paid for. We store totals only, nothing about individual shoppers.',
     about: 'On busy days we count one in ten shoppers and scale up, so those numbers are close estimates.',
+    pics: 'Your model photos', picsSub: 'Shoppers can open these from a look. Remove one you don’t like: shoppers can’t open it any more, and no new photo is made for that look. You can always put it back.', picsHour: 'Someone who opened it just before may still see it for up to an hour.',
+    picsNone: 'No model photos yet. They appear here once a shopper opens one.', picsFail: 'The photos couldn’t be loaded. Please try again in a moment.', remove: 'Remove', restore: 'Put back', removed: 'Removed', busy: 'One moment', actFail: 'That didn’t work, please try again.', showMore: n => `Show ${n} more`, big: 'Open large',
   },
   nl: {
     sub: 'Wat klanten doen met de looks op je productpagina’s', days: n => `${n} dagen`, loading: 'Je cijfers worden geladen',
@@ -101,6 +118,8 @@ const COPY = {
     more: x => `Klanten vroegen ook ${x.u} keer om een ander idee, openden ${x.m} keer een modelfoto en klikten ${x.c} keer door naar een product.`,
     foot: 'Het product dat de klant al bekeek telt niet mee in het bedrag. We tellen wat in de winkelmand ging, dat is niet hetzelfde als wat is afgerekend. We bewaren alleen totalen, niets over individuele klanten.',
     about: 'Op drukke dagen tellen we één op de tien klanten en rekenen we dat om, die cijfers zijn dus een goede schatting.',
+    pics: 'Je modelfoto’s', picsSub: 'Klanten kunnen deze foto’s openen vanuit een look. Vind je er een niet mooi, verwijder hem dan: klanten kunnen hem niet meer openen en er komt geen nieuwe foto voor die look. Je kunt hem altijd terugzetten.', picsHour: 'Wie de foto net had geopend, kan hem nog maximaal een uur zien.',
+    picsNone: 'Nog geen modelfoto’s. Ze verschijnen hier zodra een klant er een opent.', picsFail: 'De foto’s konden niet worden geladen. Probeer het zo nog eens.', remove: 'Verwijderen', restore: 'Terugzetten', removed: 'Verwijderd', busy: 'Een moment', actFail: 'Dat lukte niet, probeer het nog eens.', showMore: n => `Toon er nog ${n}`, big: 'Groot openen',
   },
   tr: {
     sub: 'Müşterilerin ürün sayfalarındaki kombinlerle ne yaptığı', days: n => `${n} gün`, loading: 'Rakamların yükleniyor',
@@ -113,6 +132,8 @@ const COPY = {
     more: x => `Müşteriler ayrıca ${x.u} kez başka bir fikir istedi, ${x.m} kez model fotoğrafı açtı ve ${x.c} kez ürüne tıkladı.`,
     foot: 'Tutara, müşterinin zaten baktığı ürün dahil değil. Sepete ekleneni sayar, bu ödenen tutarla aynı şey değildir. Sadece toplamları saklarız, tek tek müşteriler hakkında hiçbir şey tutmayız.',
     about: 'Yoğun günlerde on müşteriden birini sayıp çarparız, o günlerin rakamları yakın bir tahmindir.',
+    pics: 'Model fotoğrafların', picsSub: 'Müşteriler bu fotoğrafları kombinden açabiliyor. Beğenmediğini kaldır: müşteriler artık açamaz, o kombin için yeni fotoğraf da üretilmez. İstediğin zaman geri koyabilirsin.', picsHour: 'Fotoğrafı az önce açmış biri en fazla bir saat daha görebilir.',
+    picsNone: 'Henüz model fotoğrafı yok. Bir müşteri ilkini açınca burada çıkar.', picsFail: 'Fotoğraflar yüklenemedi. Birazdan tekrar dene.', remove: 'Kaldır', restore: 'Geri koy', removed: 'Kaldırıldı', busy: 'Bir saniye', actFail: 'Olmadı, tekrar dene.', showMore: n => `${n} tane daha göster`, big: 'Büyük aç',
   },
 };
 const lang = [new URLSearchParams(location.search).get('lang'), ...(navigator.languages || [])].map(l => String(l || '').slice(0, 2)).find(l => COPY[l]) || 'en';
@@ -157,6 +178,66 @@ $('chart').addEventListener('focusin', point);
 $('chart').addEventListener('click', point);
 $('seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { span = Number(b.dataset.d); draw(); } });
 
+// The model photos made for this shop: the newest first, a removed one keeps its place.
+const PAGE = 8;
+let owner = null, pics = [], shown = PAGE;
+const ask = more => fetch('/api/shop-photos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...owner, ...more }) });
+const picsSay = t => { $('picsSay').hidden = !t; $('picsSay').textContent = t || ''; };
+function picCard(p) {
+  const names = p.items.map(nice), src = `/api/worn/s/${esc(p.id)}`;
+  const day = new Date(p.at).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
+  // A removed photo can't be opened any more, so only the one removed just now still shows.
+  const photo = p.off && !p.here ? `<div class="none">${esc(T.removed)}</div>`
+    : p.off ? `<a><img src="${src}" alt=""></a>` : `<a href="${src}" target="_blank" rel="noopener" title="${esc(T.big)}"><img src="${src}" loading="lazy" alt="${esc(names.join(', '))}"></a>`;
+  return `${photo}<div class="soft">${esc(p.off ? `${T.removed} · ${day}` : day)}</div><ul>${names.map(n => `<li title="${esc(n)}">${esc(n)}</li>`).join('')}</ul><button type="button" class="btn" data-id="${esc(p.id)}">${esc(p.off ? T.restore : T.remove)}</button>`;
+}
+function drawPics() {
+  $('t-pics').textContent = T.pics;
+  $('picsSub').textContent = `${T.picsSub} ${T.picsHour}`;
+  $('pics').innerHTML = pics.slice(0, shown).map(p => `<div class="pic${p.off ? ' off' : ''}">${picCard(p)}</div>`).join('');
+  const left = pics.length - shown;
+  $('morePics').hidden = left <= 0;
+  $('morePics').textContent = T.showMore(Math.min(PAGE, Math.max(0, left)));
+}
+async function loadPics() {
+  const who = owner;
+  pics = []; shown = PAGE;
+  drawPics(); picsSay('');
+  try {
+    const r = await ask();
+    if (!r.ok) throw new Error(r.status);
+    const got = (await r.json()).photos;
+    if (who !== owner) return; // another shop's link was opened meanwhile
+    pics = got;
+    drawPics();
+    if (!pics.length) picsSay(T.picsNone);
+  } catch { if (who === owner) picsSay(T.picsFail); }
+}
+$('pics').addEventListener('error', e => { // a photo that doesn't load leaves an empty place, no broken icon
+  const im = e.target;
+  if (im.tagName !== 'IMG') return;
+  // A connection that dropped for a moment: one more try.
+  if (!im.closest('.off') && !im.dataset.again) { im.dataset.again = '1'; setTimeout(() => { im.src += '?again'; }, 1000); return; }
+  const box = document.createElement('div');
+  box.className = 'none';
+  box.textContent = im.closest('.off') ? T.removed : '';
+  if (im.parentElement) im.parentElement.replaceWith(box);
+}, true);
+$('morePics').addEventListener('click', () => { shown += PAGE; drawPics(); });
+$('pics').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-id]'), p = b && pics.find(x => x.id === b.dataset.id);
+  if (!p) return;
+  b.disabled = true; b.textContent = T.busy; picsSay('');
+  let ok = false;
+  try { ok = (await ask(p.off ? { restore: p.id } : { remove: p.id })).ok; } catch { /* said below */ }
+  if (ok) { p.off = !p.off; p.here = true; } else picsSay(T.actFail);
+  // Only this card is drawn again, so the page doesn't jump.
+  const card = b.closest('.pic');
+  card.className = `pic${p.off ? ' off' : ''}`;
+  if (ok) { const im = card.querySelector('img'), keep = im && im.complete && im.naturalWidth ? im : null; card.innerHTML = picCard(p); if (keep) card.querySelector('img')?.replaceWith(keep); card.querySelector('.btn').focus(); }
+  else { b.disabled = false; b.textContent = p.off ? T.restore : T.remove; }
+});
+
 async function load() {
   const [, shop, key] = /^#([a-z0-9-]{2,40})\.([0-9a-f]{48})$/.exec(location.hash) || [];
   $('panel').hidden = true; $('seg').hidden = true;
@@ -171,6 +252,8 @@ async function load() {
     document.title = `${data.name} · SkyStyle`;
     say(''); $('panel').hidden = false; $('seg').hidden = false;
     draw();
+    owner = { shop, key };
+    loadPics();
   } catch { say(T.fail); }
 }
 window.addEventListener('hashchange', load);

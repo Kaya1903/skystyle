@@ -1569,6 +1569,7 @@
       } catch { /* no note: the looks still show */ }
     }
     let noModel = false; // the shop's photos for this month are used up: no button, the looks go on
+    const gone = new Set(); // looks whose photo the shop took away in its panel: no button there
     function showWorn(make) {
       const key = looks[n].join('|');
       const box = $('.worn'), btn = $('.model');
@@ -1584,7 +1585,7 @@
         };
         return;
       }
-      box.hidden = true; box.innerHTML = ''; btn.hidden = noModel; btn.disabled = false; btn.textContent = T.model;
+      box.hidden = true; box.innerHTML = ''; btn.hidden = noModel || gone.has(key); btn.disabled = false; btn.textContent = T.model;
       if (make) makeWorn(key);
     }
     async function makeWorn(key) {
@@ -1603,6 +1604,7 @@
         const r = await fetch(api('worn'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop: cfg.shop, fit: self.fit, pieces }) });
         const j = await r.json().catch(() => ({}));
         if (r.status === 402) { noModel = true; return; }
+        if (r.status === 410) { gone.add(key); return; }
         if (!r.ok || !j.image) throw new Error(j.error || r.status);
         wornUrls[key] = j.image;
         store.set(`skystyle:worn:${location.host}`, wornUrls);

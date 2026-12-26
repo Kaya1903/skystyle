@@ -1311,6 +1311,23 @@ add('Model fotoğrafı: aylık hak bitince düğme kalkar, kombin kalır', { wor
   if (shotOf(S).btn) e.push('sonraki kombinde düğme geri geldi');
   return e;
 });
+// The shop took this look's photo away in its panel: no button for this look, the others keep theirs.
+add('Model fotoğrafı: mağazanın kaldırdığı kombinde düğme çıkmaz, ötekilerde kalır', { worn: S => (S.worn === 1 ? [200, { image: GONE }] : S.worn === 2 ? [410, { error: 'x', removed: true }] : [200, { image: PIX }]) }, async S => {
+  const e = [], btn = () => S.r.querySelector('.model');
+  btn().click(); await wait(400); // a link kept from before the photo was removed
+  btn().click(); await wait(300);
+  if (shotOf(S).btn) e.push('kaldırılan kombinde düğme duruyor');
+  if (S.r.querySelector('.msg').textContent) e.push('müşteriye hata yazısı çıkıyor: ' + S.r.querySelector('.msg').textContent);
+  const first = [...S.r.querySelectorAll('li')].map(li => li.dataset.h).join();
+  await nextLook(S);
+  if (!shotOf(S).btn) return e.concat('öteki kombinde düğme yok');
+  btn().click(); await wait(300);
+  if (!shotOf(S).ok) e.push('öteki kombinin fotoğrafı açılmadı');
+  for (let i = 0; i < 6 && [...S.r.querySelectorAll('li')].map(li => li.dataset.h).join() !== first; i++) await nextLook(S);
+  if ([...S.r.querySelectorAll('li')].map(li => li.dataset.h).join() !== first) return e.concat('test boş: ilk kombine dönülemedi');
+  if (shotOf(S).btn) e.push('kombine dönünce düğme geri geldi');
+  return e;
+});
 add('Model fotoğrafı: geçici hatada düğme geri gelir', { worn: () => [502, { error: 'x' }] }, async S => {
   S.r.querySelector('.model').click(); await wait(300);
   const e = [];
@@ -1463,6 +1480,7 @@ const PLANTS = [
   ['ince ceket kışın', "&& (i.light || [", "&& ([", 'rules'],
   ['tükenmiş rengin fotoğrafı', "if (spot >= 0) { imgs = [all[spot]]; at = spot; }", "", 'kalan renginin'],
   ['silinmiş model fotoğrafı kırık kalıyor', "box.firstChild.onerror = () => {", "box.firstChild.onload = () => {", 'sunucuda silinmişse'],
+  ['kaldırılan fotoğrafı yeniden soruyor', "if (r.status === 410) { gone.add(key); return; }", "", 'mağazanın kaldırdığı'],
   ['hak bitince düğme duruyor', "if (r.status === 402) { noModel = true; return; }", "", 'aylık hak bitince'],
   ['ilk formu seçme (Impact temasındaki hata)', "const list = mine.length ? mine : seen;", "const list = seen;", 'dolu kart'],
   ['okunmayan düğme (Pipeline)', "contrast(accent, accentText) < 1.8", "false", 'görünmeyen'],

@@ -16,6 +16,8 @@
 //   POST /api/widget-event    { shop, cur, events: [{ t, ... }] } -> 204
 //                               (anonymous counts from the store widget, only from the shop's own site)
 //   POST /api/shop-stats      { shop, key } -> the shop owner's numbers for panel.html
+//   POST /api/shop-photos     { shop, key, remove?: hash, restore?: hash } -> { photos } the model
+//                               photos made for that shop, for panel.html
 //   POST /api/admin-panel     { key, id } -> { link } a new private panel link for a shop
 // Errors and signals are kept for 90 days in the KV namespace bound as DATA
 // (or ERRORS, its earlier name); without one they only show in the live log.
@@ -449,14 +451,17 @@ async function widgetEvent(request, env, ip) {
 
 // The shop owner's panel (panel.html): their own numbers, opened with a private link.
 // Only a hash of the link's key is stored; making a new link turns the old one off.
-async function shopStats(request, env, ip) {
-  if (overLimit('panel', ip, PANEL_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
-  if (!env.DATA) return json(503, { error: 'storage not set up' });
-  const b = await request.json().catch(() => ({}));
+async function panelShop(env, b) { // the shop's id, or null when the link's key is wrong
   const id = shopIdOf(b.shop);
   const cfg = id ? await env.DATA.get(`shop/${id}`, 'json').catch(() => null) : null;
   const given = /^[0-9a-f]{48}$/.test(String(b.key || '')) ? await sha256(b.key) : '';
-  if (!cfg || !cfg.panel || !given || !sameSecret(given, cfg.panel)) return json(401, { error: 'wrong link' });
+  return cfg && cfg.panel && given && sameSecret(given, cfg.panel) ? id : null;
+}
+async function shopStats(request, env, ip) {
+  if (overLimit('panel', ip, PANEL_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
+  if (!env.DATA) return json(503, { error: 'storage not set up' });
+  const id = await panelShop(env, await request.json().catch(() => ({})));
+  if (!id) return json(401, { error: 'wrong link' });
   const now = new Date();
   const months = [0, 1, 2, 3].map(n => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, 1)).toISOString().slice(0, 7));
   const recs = await Promise.all(months.map(m => env.DATA.get(`wstats/${id}/${m}`, 'json').catch(() => null)));
@@ -475,6 +480,40 @@ async function shopStats(request, env, ip) {
   });
 }
 const PANEL_HOURLY_LIMIT = 60;
+
+// The model photos made for a shop, in its panel. Each has a small record of its own,
+// wornx/<shop>/<hash>, with the time and the products (handles) in the key's summary.
+//   Removing a photo only marks its record as off: storeWornImage then doesn't show it and
+//   storeWorn doesn't make that look again. The photo itself stays where it is (KV needs up
+//   to a minute to be the same everywhere, and moving it back and forth could lose it).
+const PHOTOS_HOURLY_LIMIT = 400;
+const PHOTOS_SHOWN = 300;
+const photoRecord = (at, handles, off) => {
+  // KV takes 1024 bytes of summary; six very long product addresses would be more.
+  const items = [];
+  for (const h of handles) if (JSON.stringify([...items, h]).length <= 850) items.push(h);
+  // It goes when its photo goes; "removed" is remembered for the full time from now.
+  const left = Math.round(WORN_KEEP_SECONDS - (Date.now() - Date.parse(at)) / 1000);
+  return { expirationTtl: off || !(left < WORN_KEEP_SECONDS) ? WORN_KEEP_SECONDS : Math.max(3600, left), metadata: { at, items, ...(off ? { off: 1 } : {}) } };
+};
+async function shopPhotos(request, env, ip) {
+  if (overLimit('photos', ip, PHOTOS_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
+  if (!env.DATA) return json(503, { error: 'storage not set up' });
+  const b = await request.json().catch(() => ({}));
+  const id = await panelShop(env, b);
+  if (!id) return json(401, { error: 'wrong link' });
+  const hash = b.remove || b.restore;
+  if (hash !== undefined) {
+    if (!/^[0-9a-f]{40}$/.test(String(hash))) return json(400, { error: 'unknown photo' });
+    const name = `wornx/${id}/${hash}`, rec = await env.DATA.getWithMetadata(name);
+    if (!rec.value) return json(404, { error: 'unknown photo' }); // not there, or another shop's
+    const { at, items } = rec.metadata || {};
+    await env.DATA.put(name, '1', photoRecord(at, items || [], !!b.remove));
+    return json(200, { ok: true });
+  }
+  const all = (await listAll(env.DATA, `wornx/${id}/`)).sort((x, y) => String(y.at || '').localeCompare(String(x.at || '')));
+  return json(200, { total: all.length, photos: all.slice(0, PHOTOS_SHOWN).map(x => ({ id: x.key.split('/').pop(), at: x.at, items: x.items || [], off: !!x.off })) });
+}
 
 // The owner makes a shop's private panel link (STATS_KEY): the key is shown once.
 async function adminPanelLink(request, env, ip) {
@@ -675,7 +714,14 @@ async function storeWorn(request, env, ip, body) {
   const hash = (await sha256(JSON.stringify({ recipe: 2, shop: shop.id, who, sorted }))).slice(0, 40);
   const kv = env.DATA;
   const done = () => json(200, { image: new URL(`/api/worn/s/${hash}`, request.url).href });
-  if (kv && await hasKey(kv, `worns/${hash}`)) return done();
+  const record = `wornx/${shop.id}/${hash}`, handles = pieces.map(x => x.handle);
+  const known = kv ? await kv.getWithMetadata(record).catch(() => null) : null;
+  if (known && known.metadata && known.metadata.off) return json(410, { error: 'the shop removed this photo', removed: true });
+  if (kv && await hasKey(kv, `worns/${hash}`)) {
+    // Photos from before the panel showed them get their record here.
+    if (known && !known.value) await kv.put(record, '1', photoRecord(new Date().toISOString(), handles)).catch(() => {});
+    return done();
+  }
   if (!env.OPENAI_API_KEY) return json(503, { error: 'no image service set on the server' });
   if (!kv) return json(503, { error: 'the DATA KV namespace is not set' });
   if ((await usageOf(env, shop.id)).photos >= shop.photos) return quotaReply('photo');
@@ -695,6 +741,7 @@ async function storeWorn(request, env, ip, body) {
     return json(502, { error: 'could not make the worn look', detail: String(e && e.message || e).slice(0, 300) });
   }
   await kv.put(`worns/${hash}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type, shop: shop.id } });
+  await kv.put(record, '1', photoRecord(new Date().toISOString(), handles)).catch(() => {});
   await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
   await addUsage(env, shop.id, { photos: 1 });
   return done();
@@ -702,9 +749,12 @@ async function storeWorn(request, env, ip, body) {
 const stripVendor = (title, vendor) => (vendor && title.toLowerCase().startsWith(vendor.toLowerCase() + ' ') ? title.slice(vendor.length + 1) : title).trim();
 async function storeWornImage(env, hash) {
   if (!/^[0-9a-f]{40}$/.test(hash) || !env.DATA) return new Response('not found', { status: 404 });
+  // Kept for an hour only in the shopper's browser: a photo the shop removes has to go soon.
   const hit = await env.DATA.getWithMetadata(`worns/${hash}`, 'arrayBuffer');
   if (!hit.value) return new Response('not found', { status: 404 });
-  return new Response(hit.value, { headers: { 'Content-Type': (hit.metadata && hit.metadata.type) || 'image/jpeg', 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' } });
+  const shop = hit.metadata && hit.metadata.shop, record = shop ? await env.DATA.getWithMetadata(`wornx/${shop}/${hash}`).catch(() => null) : null;
+  if (record && record.metadata && record.metadata.off) return new Response('not found', { status: 404 });
+  return new Response(hit.value, { headers: { 'Content-Type': (hit.metadata && hit.metadata.type) || 'image/jpeg', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
 }
 
 async function wornImage(env, key) {
@@ -813,7 +863,7 @@ const AI_HOURLY_LIMIT = 120;
 const ERROR_HOURLY_LIMIT = 20;
 const HOUR = 3600 * 1000;
 const SIGNAL_HOURLY_LIMIT = 200;
-const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map(), lead: new Map(), widget: new Map(), panel: new Map() };
+const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map(), lead: new Map(), widget: new Map(), panel: new Map(), photos: new Map() };
 const KEEP_SECONDS = 90 * 24 * 3600;
 async function keep(env, prefix, entry, metadata) {
   const kv = env.DATA || env.ERRORS;
@@ -972,6 +1022,7 @@ async function handlePost({ request, env, params }) {
   if (route === 'admin-shop') return adminShop(request, env, ip);
   if (route === 'widget-event') return widgetEvent(request, env, ip);
   if (route === 'shop-stats') return shopStats(request, env, ip);
+  if (route === 'shop-photos') return shopPhotos(request, env, ip);
   if (route === 'admin-panel') return adminPanelLink(request, env, ip);
   if (!['analyze-photo', 'style-tip', 'adjust-outfit', 'stylist', 'judge'].includes(route)) return json(404, { error: 'not found' });
   const body = await request.json().catch(() => ({}));
