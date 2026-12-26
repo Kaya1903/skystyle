@@ -67,18 +67,48 @@ export function wornPrompt(ids) {
 // A look from a real store (the widget): the names come from the store's own product
 // pages, read by the server; the browser only says which slot and kind each piece is,
 // and those must be from the fixed lists below.
+// Tested on three real looks (24 December 2026): with each photo's piece named, and
+// everything else in it ruled out, bags kept their shape, counted details their number,
+// and the jewellery of the people in the shops' photos no longer came along.
+const KIND_WORD = {
+  tee: 'T-shirt', longsleeve: 'long sleeve top', tank: 'tank top', pufferw: 'puffer jacket', blazerw: 'blazer', trench: 'raincoat or trench coat', vest: 'sleeveless jacket',
+  wrapcoat: 'wrap coat', chelsea: 'chelsea boots', flat: 'flat shoes', heel: 'heeled shoes', slide: 'slides', boot: 'boots', loafer: 'loafers', sneaker: 'sneakers', sandal: 'sandals', catglasses: 'sunglasses', minishorts: 'shorts', crossbody: 'bag', tote: 'tote bag', strawhat: 'straw hat', bucket: 'bucket hat',
+};
+const SLOT_WORD = { top: 'top', mid: 'layer over the top', outer: 'jacket or coat', bottom: 'bottom', shoes: 'shoes', accessory: 'accessory' };
+const NO_LEGS = ['dress', 'skirt', 'shorts', 'minishorts', 'jumpsuit'];
+function storeRecipe(who, pieces) {
+  const [she, her] = who === 'woman' ? ['She', 'her'] : ['He', 'his'];
+  const wear = it => {
+    if (it.slot === 'mid') return ', worn over the top';
+    if (it.slot === 'outer') return ', worn open, so what is under it stays visible';
+    if (it.slot === 'bottom') return NO_LEGS.includes(it.kind) ? '' : `, ${BOTTOM_CUT[it.silhouette] || BOTTOM_CUT.regular}`;
+    if (it.slot === 'shoes') return ', a pair, one on each foot';
+    if (['bag', 'tote', 'crossbody'].includes(it.kind)) return `, hanging from ${her} shoulder in front of the arm, its whole front visible, in its real size and proportions`;
+    if (it.slot === 'accessory' && WORN_ON[it.kind]) return `, ${WORN_ON[it.kind].replace('{p}', her)}`;
+    return '';
+  };
+  const list = pieces.map((it, i) => `Image ${i + 1}: the ${KIND_WORD[it.kind] || it.kind || SLOT_WORD[it.slot]} "${it.name}"${wear(it)}.`);
+  const barefoot = !pieces.some(it => it.slot === 'shoes');
+  return `Make one full-length fashion catalog photo of a young ${who} wearing exactly the pieces listed here, all together. Each reference image is there for ONE piece only:\n${list.join('\n')}\n\n`
+    + 'Copy each listed piece exactly: color, material, pattern, cut, length and proportions. Keep countable details the same number as in its image (buttons, studs, pockets, stones, stripes) and keep logos and lettering where they are, with the same letters. '
+    + 'Shades stay as photographed; only when a piece\'s name says a clearly different color than its photo shows for that part (the name says green, the photo shows blue), follow the name.\n'
+    + `Everything else in a reference image must be left out: the person in it, their face and hair, the other clothes, belts, jewellery, phones, drinks and the background. The ${who} in the new photo is a different person who does not look like anyone in the references.\n`
+    + `Add nothing that is not on the list: no jewellery, belt, hat or extra layer that isn't listed.${barefoot ? ' No shoes are on the list: use plain flat black shoes that stay in the background.' : ''}\n`
+    + `${she} stands straight facing the camera with relaxed arms, filling the tall frame from the top of the head to the shoes, with a little space above and below. Plain light grey studio background, soft even light, sharp focus, natural skin, realistic face and hands.`;
+}
 export const STORE_SLOTS = ORDER;
 const KIND_RE = /^[a-z]{2,14}$/;
 const SIL = Object.keys(BOTTOM_CUT);
 export function storeWornPrompt(who, pieces) {
   if (!['woman', 'man'].includes(who) || !Array.isArray(pieces) || pieces.length < 2 || pieces.length > 6) return null;
-  const clean = pieces.map(x => ({
-    name: String(x.name || '').replace(/[^\p{L}\p{N} '&.,()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80),
+  const clean = pieces.map((x, from) => ({
+    from, name: String(x.name || '').replace(/[^\p{L}\p{N} '&.,()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80),
     slot: ORDER.includes(x.slot) ? x.slot : null,
     kind: KIND_RE.test(String(x.kind || '')) ? x.kind : '',
     silhouette: SIL.includes(x.silhouette) ? x.silhouette : undefined,
   }));
   if (clean.some(x => !x.name || !x.slot)) return null;
   clean.sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
-  return lookPrompt(who, clean);
+  // order: which of the given pieces is image 1, 2, ... in the recipe.
+  return { refPrompt: storeRecipe(who, clean), order: clean.map(x => x.from) };
 }

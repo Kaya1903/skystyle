@@ -177,9 +177,31 @@
   const COLOR_OPT = /^(colou?r|kleur|farbe|couleur|colore|kolor|renk)$/i;
   const SIZE_OPT = /^(size|maat|gr[oö][sß]e|taille|talla|taglia|rozmiar|beden)$/i;
 
+  // The colour of a piece that is shown and sold: the first one in stock. When that one has no
+  // photo of its own and the first photo is another colour's, it is the colour in the photo.
+  const fileOf = u => String(u || '').split('?')[0].split('/').pop();
+  const photoOf = v => (v.featured_image && v.featured_image.src) || '';
+  function soldColor(p) {
+    const i = (p.options || []).findIndex(o => COLOR_OPT.test(typeof o === 'string' ? o : o.name));
+    if (i < 0) return null;
+    const of = v => v[`option${i + 1}`], inStock = (p.variants || []).filter(v => v.available);
+    const first = inStock.length ? of(inStock[0]) : null;
+    if (first == null || inStock.some(v => of(v) === first && photoOf(v))) return first;
+    const top = (p.images || [])[0], lead = fileOf(typeof top === 'string' ? top : top && top.src);
+    const inLead = v => photoOf(v) && fileOf(photoOf(v)) === lead;
+    if (!lead || !p.variants.some(inLead)) return first;
+    const seen = inStock.find(inLead) || inStock.find(photoOf);
+    return seen ? of(seen) : first;
+  }
+
   // The shop sells it over the counter only: the cart would refuse it.
   const SHOP_ONLY = /^in[-_ ]?store[-_ ]?only$|^only[-_ ]?in[-_ ]?store$|^alleen in (de )?winkel$/i;
 
+  const WARM_CLOTH = /\b(wool|wol|cashmere|merino|alpaca|mohair|teddy|shearling|sherpa|fleece|lined|gevoerd|padded|quilted|down|dons|thermal|chunky|thick|boiled)\b/i;
+  const SPRING_TAG = /^(pre[- ]?|high[- ]?)?(spring|summer|voorjaar|lente|zomer|ss)([-\/ ]?(summer|zomer))?[- ']*(20)?(\d\d)?$/i;
+  const COLD_TAG = /(^|[^\p{L}])(pre[- ]?)?(fall|autumn|winter|herfst|najaar|aw|fw)(?!\p{L})/iu;
+  const NOT_CLOTH = /\b(combine|pair|wear|style|styling ?tip|layer|combineer|draag|stylingtip|over|under|onder|lining|voering)\b/i;
+  const LIGHT_CLOTH = /\b(?:licht\s+|(?:light(?:weight)?|lichte|lichtgewicht|luchtige?)\s+(?:(?!(?:gr[ae]y|blue|brown|pink|green|beige|khaki|taupe|wash|grijze?|blauwe?|bruine?|roze|groene?|stretch\w*|elasti\w+|sheen|shiny|glan\w+)\b)[\w-]+\s+){0,2})[\w-]*(fabric|cloth|cotton|twill|nylon|polyester|viscose|lyocell|tencel|blend|poplin|stof|katoen|linnen)/i;
   function label(p, shopFit) {
     // Dutch writes it as one word: "herenjas", "damesbroek".
     const title = String(p.title || '').replace(/\b(heren|dames)(?=[a-z]{3})/gi, '$1 ').replace(/\bT shirt/gi, 'T-shirt');
@@ -244,7 +266,7 @@
     if (kind === 'longsleeve' && /\bshort sleeves?|korte mouw/i.test(all)) kind = 'tee';
 
     let warmth = BASE_WARMTH[kind] || 3;
-    if (/\b(wool|wol|cashmere|merino|alpaca|mohair|teddy|shearling|sherpa|fleece|lined|gevoerd|padded|quilted|down|dons|thermal|chunky|thick|boiled)\b/i.test(all) || (slot === 'outer' && /\b(fur|bont)\b/i.test(head))) warmth += 1;
+    if (WARM_CLOTH.test(all) || (slot === 'outer' && /\b(fur|bont)\b/i.test(head))) warmth += 1;
     if (/\b(linen|linnen|lin|seersucker|mesh|sheer|crochet|gauze|voile)\b/i.test(all) || (kind !== 'scarf' && /\bsilk|zijde|satin\b/i.test(head))) warmth -= 1;
     if (kind === 'scarf' && /\b(silk|zijde|satin|cotton|katoen|bandana)\b/i.test(head)) warmth = 1;
     const openHeel = slot === 'shoes' && /\b(mules?|clogs?|slingbacks?|open[- ]?(heel|back|toe)|peep ?toe)\b/i.test(head);
@@ -256,6 +278,12 @@
     const own = body.replace(/\b(over|under|with|met|and|or|and over)( een| a| an| your| je)? ([\w-]+ ){0,3}(tee|t-?shirt|top|shirt|jacket|jas|jasje|spijkerjas(je)?)\b/gi, ' ');
     if (slot === 'outer' && /\b(short|puffed short|short puffed|short puff|half) sleeves?\b|\bkorte mouw(en)?\b|\bmanches courtes\b|\bkurz[aä]rm/i.test(own)) { kind = 'vest'; warmth = Math.min(warmth, 2); }
     if (kind === 'jacket' && /\b(denim|jeans) jacket\b|\bspijkerjas(je)?\b/i.test(own)) kind = 'cropjacket';
+    // A "coat" or "jas" of a light cloth, or from the shop's spring collection, is a spring
+    // jacket. A light lining, a light colour ("light grey twill") and tips about what to
+    // wear with it don't count.
+    const light = ['coat', 'jacket'].includes(kind) && !WARM_CLOTH.test(all) && !/\b(fill(ed|ing)|gevuld|vulling|gewatteerde?|insulated|fur|bont\w*)\b/i.test(all)
+      && ((tags.some(t => SPRING_TAG.test(t)) && !tags.some(t => COLD_TAG.test(t))) || body.split(/[.!?•\n]/).some(t => !NOT_CLOTH.test(t) && LIGHT_CLOTH.test(t)));
+    if (light) warmth = Math.min(warmth, 3);
     warmth = Math.max(1, Math.min(5, warmth));
     // Bare arms again: a thick cotton or merino tee is still no jumper.
     if (['tee', 'polo', 'shortshirt'].includes(kind)) warmth = Math.min(warmth, 2);
@@ -277,7 +305,7 @@
       : /\b(slim|skinny|fitted)\b/i.test(head) ? 'slim'
       : /\bcropped\b/i.test(head) ? 'cropped' : undefined;
 
-    const colorText = optionValue(p, COLOR_OPT);
+    const colorText = soldColor(p) || optionValue(p, COLOR_OPT);
     let colors = colorsIn(colorText);
     if (!colors.length) colors = colorsIn(title);
     if (!colors.length) colors = colorsIn(tags.join(' '));
@@ -286,7 +314,7 @@
     if (pattern === 'stripes' && colors.length < 2) colors = colors.concat(colorsIn(body).filter(c => !colors.includes(c))).slice(0, 2);
 
     return {
-      id: String(p.handle), name: title, slot, kind, fit, warmth, openHeel, formality, pattern, silhouette,
+      id: String(p.handle), name: title, slot, kind, fit, warmth, openHeel, light: light || undefined, formality, pattern, silhouette,
       color: colors[0], color2: pattern !== 'solid' ? colors[1] : undefined,
       rainproof: /\b(waterproof|water-?repellent|waterdicht|waterafstotend|imperm[eé]able|rain ?proof)\b/i.test(all) && (slot === 'outer' || slot === 'shoes'),
       windproof: /\b(windproof|wind-?resistant|winddicht)\b/i.test(all) && slot === 'outer',
@@ -338,7 +366,7 @@
   }
 
   // A blazer, denim jacket or windbreaker is no winter coat, not even a wool blazer.
-  const isLight = i => i.slot === 'outer' && (['blazer', 'blazerw', 'cropjacket', 'windbreaker'].includes(i.kind) || (['jacket', 'coat'].includes(i.kind) && /\bspijker\w+|\bjeansja\w+|\bveste? en jean|\bdenim ?(jas|jasje|jack|jacke)\b/i.test(i.name || '')) || (i.kind === 'jacket' && /\b(denim|jeans?)\b/i.test(i.name || '')));
+  const isLight = i => i.slot === 'outer' && (i.light || ['blazer', 'blazerw', 'cropjacket', 'windbreaker'].includes(i.kind) || (['jacket', 'coat'].includes(i.kind) && /\bspijker\w+|\bjeansja\w+|\bveste? en jean|\bdenim ?(jas|jasje|jack|jacke)\b/i.test(i.name || '')) || (i.kind === 'jacket' && /\b(denim|jeans?)\b/i.test(i.name || '')));
 
   // The engine compares everything with everything, so it gets a part of each shelf:
   // up to 50 pieces a slot, every kind in turn, a different part on every page. That
@@ -660,7 +688,7 @@
     name = name.replace(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,}\b/g, '').replace(/\s{2,}/g, ' ').trim();
     const colorIdx = (p.options || []).findIndex(o => COLOR_OPT.test(typeof o === 'string' ? o : o.name));
     const sizeIdx = (p.options || []).findIndex(o => SIZE_OPT.test(typeof o === 'string' ? o : o.name));
-    const firstColor = colorIdx >= 0 ? ((p.variants || []).find(v => v.available) || {})[`option${colorIdx + 1}`] : null;
+    const firstColor = soldColor(p);
     const variants = (p.variants || []).filter(v => v.available && (colorIdx < 0 || v[`option${colorIdx + 1}`] === firstColor))
       .map(v => ({ id: v.id, size: sizeIdx >= 0 ? v[`option${sizeIdx + 1}`] : [1, 2, 3].filter(k => k !== colorIdx + 1).map(k => v[`option${k}`]).filter(Boolean).join(' / ') || v.title, price: Number(v.price) }));
     // Some shops put colour and size in one option ("chocolate / 37"): show only what differs.
@@ -670,13 +698,20 @@
     const sized = (p.variants || []).map(v => (sizeIdx >= 0 ? v[`option${sizeIdx + 1}`] : v.title));
     const info = sizeInfo(sized);
     variants.forEach(v => { v.fit = info.fits[p.variants.findIndex(x => x.id === v.id)] || []; });
-    const imgs = (p.images || []).slice(0, 6).map(i => (typeof i === 'string' ? i : i && i.src)).filter(Boolean);
+    const all = (p.images || []).map(i => (typeof i === 'string' ? i : i && i.src)).filter(Boolean);
+    let imgs = all.slice(0, 6), at;
+    // In several colours: only the photo of the colour that can be bought, not another one's.
+    if (colorIdx >= 0 && new Set((p.variants || []).map(v => v[`option${colorIdx + 1}`])).size > 1) {
+      const own = ((p.variants || []).find(v => v.available && v[`option${colorIdx + 1}`] === firstColor && photoOf(v)) || {}).featured_image;
+      const spot = own ? all.findIndex(u => fileOf(u) === fileOf(own.src)) : -1;
+      if (spot >= 0) { imgs = [all[spot]]; at = spot; }
+    }
     const src = imgs[0];
     const cents = typeof (p.variants || [])[0]?.price === 'number' && !String(p.variants[0].price).includes('.');
     const prices = variants.map(v => v.price).filter(Number.isFinite);
     let price = prices.length ? Math.min(...prices) : 0;
     if (cents) { price /= 100; variants.forEach(v => { v.price /= 100; }); }
-    return { handle: p.handle, vendor, name: name || p.title, price, img: src || '', imgs, variants, sys: info.sys, url: `${shopRoot()}products/${p.handle}` };
+    return { handle: p.handle, vendor, name: name || p.title, price, img: src || '', imgs, at, variants, sys: info.sys, url: `${shopRoot()}products/${p.handle}` };
   }
 
   // Prices the way the store writes them: the theme's money format when it has
@@ -1165,7 +1200,8 @@
     let cards = {}, catalog = [], itemOf = new Map();
     function useCatalog(cat) {
       cards = { ...cat.cards, [self.id]: ownCard };
-      for (const [h, pk] of Object.entries(pks)) if (cards[h] && cards[h].pk === undefined) cards[h].pk = pk;
+      // A kept photo of a colour that sold out since doesn't count.
+      for (const [h, pk] of Object.entries(pks)) if (cards[h] && cards[h].pk === undefined && (cards[h].at == null || !pk || cards[h].imgs.includes(pk.src))) cards[h].pk = pk;
       catalog = [self].concat(cat.items.filter(i => i.id !== self.id && !exclude.has(i.id) && cards[i.id])).map(i => ({ ...i, fit: i.fit || self.fit }));
       itemOf = new Map(catalog.map(i => [i.id, i]));
     }
@@ -1532,6 +1568,7 @@
         else if (n === 0 && pick !== 0 && !pin.length && !kept.length) { looks.unshift(looks.splice(pick, 1)[0]); draw(); upgradePhotos(); } else if (looks[n] === looks[pick]) draw();
       } catch { /* no note: the looks still show */ }
     }
+    let noModel = false; // the shop's photos for this month are used up: no button, the looks go on
     function showWorn(make) {
       const key = looks[n].join('|');
       const box = $('.worn'), btn = $('.model');
@@ -1539,9 +1576,15 @@
       if (url) {
         box.hidden = false; btn.hidden = true;
         box.innerHTML = `<img src="${esc(url)}" alt="${esc(T.model)}"><p>${esc(T.modelNote)}</p>`;
+        // The server no longer has this photo: forget the link, so it can be asked for again.
+        box.firstChild.onerror = () => {
+          delete wornUrls[key];
+          store.set(`skystyle:worn:${location.host}`, wornUrls);
+          if (looks[n].join('|') === key) showWorn(false);
+        };
         return;
       }
-      box.hidden = true; box.innerHTML = ''; btn.hidden = false; btn.disabled = false; btn.textContent = T.model;
+      box.hidden = true; box.innerHTML = ''; btn.hidden = noModel; btn.disabled = false; btn.textContent = T.model;
       if (make) makeWorn(key);
     }
     async function makeWorn(key) {
@@ -1554,11 +1597,12 @@
         const pieces = key.split('|').map(id => {
           const i = catalog.find(x => x.id === id) || {};
           const c = cards[id] || {};
-          const idx = c.pk && c.imgs ? Math.max(0, c.imgs.indexOf(c.pk.src)) : 0;
+          const idx = c.at != null ? c.at : c.pk && c.imgs ? Math.max(0, c.imgs.indexOf(c.pk.src)) : 0;
           return { handle: id, image: idx, slot: i.slot, kind: i.kind, silhouette: i.silhouette };
         });
         const r = await fetch(api('worn'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop: cfg.shop, fit: self.fit, pieces }) });
         const j = await r.json().catch(() => ({}));
+        if (r.status === 402) { noModel = true; return; }
         if (!r.ok || !j.image) throw new Error(j.error || r.status);
         wornUrls[key] = j.image;
         store.set(`skystyle:worn:${location.host}`, wornUrls);

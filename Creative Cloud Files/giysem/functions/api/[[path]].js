@@ -639,7 +639,10 @@ function shopHost(request, shop) {
   return host && domains.some(d => host === d || host === `www.${d}`) ? host : null;
 }
 async function storeProduct(host, handle) {
-  const r = await fetch(`https://${host}/products/${encodeURIComponent(handle)}.js`, { headers: { Accept: 'application/json', 'User-Agent': 'SkyStyle widget (model photo)' } });
+  const ask = () => fetch(`https://${host}/products/${encodeURIComponent(handle)}.js`, { headers: { Accept: 'application/json', 'User-Agent': 'SkyStyle widget (model photo)' } });
+  let r = await ask();
+  // The shop is busy: one more try, a little later.
+  if (r.status === 429 || r.status >= 500) { await new Promise(done => setTimeout(done, 2000)); r = await ask(); }
   if (!r.ok) throw new Error(`product ${handle}: ${r.status}`);
   return r.json();
 }
@@ -666,10 +669,10 @@ async function storeWorn(request, env, ip, body) {
   const who = body.fit === 'men' ? 'man' : 'woman';
   const raw = Array.isArray(body.pieces) ? body.pieces.slice(0, 7) : [];
   if (raw.length < 2 || raw.length > 6 || raw.some(x => !x || !HANDLE_RE.test(String(x.handle || '')))) return json(400, { error: 'pieces: 2 to 6 products' });
-  const pieces = raw.map(x => ({ handle: String(x.handle).toLowerCase(), image: Math.max(0, Math.min(5, Math.round(Number(x.image) || 0))), slot: String(x.slot || ''), kind: String(x.kind || ''), silhouette: x.silhouette ? String(x.silhouette) : undefined }));
+  const pieces = raw.map(x => ({ handle: String(x.handle).toLowerCase(), image: Math.max(0, Math.min(249, Math.round(Number(x.image) || 0))), slot: String(x.slot || ''), kind: String(x.kind || ''), silhouette: x.silhouette ? String(x.silhouette) : undefined }));
   if (new Set(pieces.map(x => x.handle)).size !== pieces.length) return json(400, { error: 'the same product twice' });
   const sorted = [...pieces].sort((a, b) => a.handle.localeCompare(b.handle));
-  const hash = (await sha256(JSON.stringify({ shop: shop.id, who, sorted }))).slice(0, 40);
+  const hash = (await sha256(JSON.stringify({ recipe: 2, shop: shop.id, who, sorted }))).slice(0, 40);
   const kv = env.DATA;
   const done = () => json(200, { image: new URL(`/api/worn/s/${hash}`, request.url).href });
   if (kv && await hasKey(kv, `worns/${hash}`)) return done();
@@ -686,7 +689,7 @@ async function storeWorn(request, env, ip, body) {
     if (products.some(p => !p || p.available === false)) return json(409, { error: 'a piece is sold out' });
     const look = storeWornPrompt(who, products.map((p, i) => ({ ...pieces[i], name: stripVendor(String(p.title || ''), String(p.vendor || '')) })));
     if (!look) return json(400, { error: 'unknown look' });
-    const photos = await Promise.all(products.map((p, i) => storePhoto(host, p, pieces[i].image)));
+    const photos = await Promise.all(look.order.map(i => storePhoto(host, products[i], pieces[i].image))); // image 1, 2, ... of the recipe
     photo = await wornOpenAI(env, look.refPrompt, photos);
   } catch (e) {
     return json(502, { error: 'could not make the worn look', detail: String(e && e.message || e).slice(0, 300) });
