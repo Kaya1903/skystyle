@@ -646,6 +646,9 @@ async function openShop(sc, src) {
   const find = id => { for (const p of products) for (const v of p.variants) if (v.id === Number(id)) return v; return null; };
   S.find = find;
   const J = (x, status = 200) => new W.Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json' } });
+  // The theme's own cart drawer changes the cart: a real request, which only the browser's log shows.
+  const real = W.fetch.bind(W);
+  S.drawer = async change => { change(S.cart); await real('/cart/change.js').catch(() => {}); };
   W.fetch = async (u, o = {}) => {
     const url = new URL(String(u.url || u), location.origin + '/');
     const path = url.pathname;
@@ -1315,6 +1318,40 @@ add('Model fotoğrafı: geçici hatada düğme geri gelir', { worn: () => [502, 
   if (!S.r.querySelector('.msg').textContent) e.push('hata söylenmedi');
   return e;
 });
+add('Sepet: aynı sayfada, yandan açılan sepetten çıkarılan parça yeniden eklenebilir', {}, async S => {
+  await addAll(S);
+  const e = [], all = () => S.r.querySelector('.all').textContent, li = S.r.querySelector('li'), h = li.dataset.h;
+  const ofPiece = () => [...S.cart.keys()].filter(id => S.products.find(p => p.handle === h).variants.some(v => v.id === id));
+  const done = () => [...S.r.querySelectorAll('li')].find(x => x.dataset.h === h).querySelector('.add').classList.contains('done');
+  if (!done() || all() !== S.viewText) return ['test boş: kombin eklenmedi'];
+  const size = S.cart.size;
+  await S.drawer(cart => ofPiece().forEach(id => cart.delete(id)));
+  await wait(1500);
+  if (done()) e.push('çıkarılan parça hâlâ ekli görünüyor');
+  if (all() === S.viewText) e.push('düğme hâlâ sepete git diyor');
+  if ([...S.r.querySelectorAll('li .add.done')].length !== S.r.querySelectorAll('li').length - 1) e.push('sepette duran parçaların işareti bozuldu');
+  if (!e.length) { await addAll(S); if (ofPiece().length !== 1 || S.cart.size !== size || [...S.cart.values()].some(n => n > 1)) e.push('yeniden ekleyince sepet yanlış'); }
+  return e;
+});
+add('Sepet: yandan açılan sepet bütün boşaltılırsa kombin baştan eklenir', {}, async S => {
+  await addAll(S);
+  const e = [], size = S.cart.size;
+  await S.drawer(cart => cart.clear());
+  await wait(1500);
+  if (S.r.querySelector('li .add.done')) e.push('boş sepette parça ekli görünüyor');
+  await addAll(S);
+  if (S.cart.size !== size) e.push(`${size} yerine ${S.cart.size} parça eklendi`);
+  return e;
+});
+// An app answers every reading of the cart with a change of its own.
+add('Sepet: durmadan değişen sepet, durmadan istek attırmaz', {}, async S => {
+  const n = () => S.reqs.filter(p => p === '/cart.js').length, was = S.W.fetch, before = n();
+  S.W.fetch = (u, o) => { const r = was(u, o); if (String(u).includes('/cart.js')) S.drawer(() => {}); return r; };
+  await S.drawer(() => {});
+  await wait(20000);
+  const got = n() - before;
+  return got > 32 ? [`${got} istek`] : got < 2 ? ['test boş: sepet okunmadı'] : [];
+});
 add('Sepet: geç gelen eski cevap ekleneni silmez', {}, async S => {
   const e = look(S);
   S.cartLate = 2500;
@@ -1482,6 +1519,8 @@ const PLANTS = [
   ['fiyat mağazadan farklı yazılıyor', "const own = cfg.moneyFormat ? null : pageMoney(product);", "const own = null;", '^Fiyat'],
   ['başka bir fiyatı örnek alma', "if (!prices.has(", "if (false && !prices.has(", '55'],
   ['kısa kollu ceket mont yerine', "if (slot === 'outer' && /\\b(short|", "if (false && /\\b(short|", 'rules'],
+  ['yandan açılan sepeti görmüyor', "if (list.getEntries().some(", "if (false && list.getEntries().some(", 'yandan açılan'],
+  ['sepeti sonsuza kadar soruyor', "cartReads++ < 30", "true", 'durmadan değişen'],
   ['sepeti unutuyor', "    syncCart(); // what is in the cart already", "    // what is in the cart already", 'Gezinti'],
   ['sabitlenen kombin yok sayılıyor', "first(first(plan0(), pin, cfg.pinsAnySize), kept, true)", "first(plan0(), kept, true)", 'sabitlediği kombin önce'],
   ['eski sepet cevabına inanıyor', "|| busy || turn !== turns ||", "|| busy ||", 'geç gelen eski'],

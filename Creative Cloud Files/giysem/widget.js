@@ -1742,6 +1742,18 @@
     // The back button may bring a page back exactly as it was left.
     window.addEventListener('pageshow', e => { if (e.persisted) syncCart(); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncCart(); });
+    // A shopper can take a piece out in the theme's own cart drawer, without leaving the page.
+    // Themes don't say so, but the browser lists the requests a page makes.
+    const CART_CALL = /\/cart\/(add|change|update|clear)(\.js)?(\?|$)/;
+    let cartTimer = 0, cartReads = 0; // an app that keeps changing the cart can't keep us asking
+    const cartSoon = () => { clearTimeout(cartTimer); cartTimer = setTimeout(() => { if (busy) cartSoon(); else if (cartReads++ < 30) syncCart(); }, 400); };
+    try {
+      const seen = new PerformanceObserver(list => {
+        if (!host.isConnected && (!live || live.host !== host)) { seen.disconnect(); return; } // the page went on to another product
+        if (list.getEntries().some(x => CART_CALL.test(x.name))) cartSoon();
+      });
+      seen.observe({ type: 'resource' });
+    } catch { /* an old browser: the cart is read again on the next page */ }
 
     const missing = () => others().filter(id => !chosen[id] && cards[id].variants.length > 1);
     const rowOf = id => [...root.querySelectorAll('li')].find(li => li.dataset.h === id);
