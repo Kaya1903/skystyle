@@ -48,7 +48,7 @@ const later = (f, ms = 0, ...a) => { const id = ++tick; due.set(id, () => f(...a
 const wait = ms => new Promise(r => later(r, ms));
 const code = await (await fetch('/widget.js', { cache: 'no-store' })).text();
 const engine = await import('/engine_shop.js?t=' + Date.now()); // what the shops get
-const appEngine = await import('/engine.js');
+const appEngine = await import('/engine.js').catch(() => wait(800).then(() => import('/engine.js?again')));
 const { STORES } = await import('/eval_data.js');
 const { colorName } = await import('/colors.js');
 const { storeWornPrompt } = await import('/worn.js?t=' + Date.now());
@@ -177,7 +177,62 @@ function photoRecipe() {
   if (/undefined|null|NaN/.test(a.refPrompt + b.refPrompt + c.refPrompt)) e.push('tarifte bozuk yazı');
   return [['Model fotoğrafı tarifi: her fotoğrafın ne olduğu yazıyor', e]];
 }
-function rules(src, { quick = false } = {}) {
+function swapRule(src, { quick = false } = {}) {
+  const { label, pickLooks, startLooks, IS } = partsOf(src);
+  const cat = makeShop({ copies: 4 }).map(p => { const l = label(p, 'women'); if (l) l.price = Number(p.variants[0].price); return l; }).filter(Boolean);
+  // One piece swapped for another, again and again: the rest stays, and the new one is as right
+  // for the weather and the rest of the look as the one it takes the place of.
+  const bad = [];
+  if (!('swap' in startLooks(engine, cat, cat[0], WEATHER['bulut, 12°'], null, '2026-12-22'))) bad.push('tek parça değiştirme yok');
+  else {
+    const c = { swaps: 0, none: 0, unsure: 0, kinds: {}, ms: [] };
+    const named = ['womens', 'mens'].map((who, k) => { const fit = ['women', 'men'][k]; return STORES[who].items.map(i => label({ title: i.name, product_type: '', handle: i.id, tags: [fit], options: [], variants: [] }, fit)).filter(Boolean).map((i, n) => ({ ...i, price: 40 + (n * 37) % 160 })); });
+    const DAYS = { ...WEATHER, 'yağmurlu 1°': { feelsLike: 1, wind: 12, rain: 80, sky: 'rain' } };
+    // Two long sleeved tops in the whole shop, thin themselves: after those only tees and tanks are left.
+    let tops = 0; const thinTop = i => i.warmth <= 1 || (i.warmth <= 2 && ['tee', 'tank', 'shortshirt', 'polo'].includes(i.kind)), bare = named[0].filter(i => i.slot !== 'mid' && (i.slot !== 'top' || thinTop(i) || tops++ < 2)).map(i => (i.slot === 'top' && !thinTop(i) ? { ...i, kind: 'longsleeve', warmth: 2 } : i));
+    for (const [shop, all] of [['sahte', cat], ['kadın', named[0]], ['erkek', named[1]], ['az üstlü', bare]]) for (const [day, asked] of Object.entries(DAYS)) for (const self of all.filter((_, i) => i % (quick ? 23 : 9) === 1)) {
+      const pool = [self].concat(all.filter(i => i !== self)), r = pickLooks(engine, pool, self, asked, null, '2026-12-22'), w = r.weather, of = l => l.map(id => all.find(i => i.id === id));
+      for (const l0 of r.looks) for (let at = 0; at < l0.length; at++) {
+        if (l0[at] === self.id) continue;
+        const skip = [l0[at]]; let l = l0;
+        for (let k = 0; k < 3; k++) {
+          const its = of(l), old = its[at], had = of(l0)[at], t = performance.now(), nl = r.swap(its, old, pool, skip, l.role, l0 === r.looks[0] ? null : of(r.looks[0]));
+          c.ms.push(performance.now() - t);
+          const can = r.options(its, old, pool).some(i => !skip.includes(i.id));
+          if (!!nl !== can) bad.push('düğmenin sözü tutmuyor: ' + old.name);
+          if (!nl) { if (!k) c.none++; break; }
+          c.swaps++; if (!nl.sure) c.unsure++;
+          const now = of(nl), x = now[at], where = `${shop}, ${day}, ${self.name}: ${old.name} yerine ${x && x.name} (${now.filter(i => i !== x).map(i => i && i.name).join(' + ')}): `, n = s => now.filter(i => i.slot === s).length;
+          c.kinds[x.slot] = (c.kinds[x.slot] || 0) + 1;
+          if (nl.length !== l.length || nl.some((id, j) => j !== at && id !== l[j])) bad.push(where + 'başka parça da değişti');
+          if (x.slot !== old.slot || skip.includes(x.id)) bad.push(where + 'aynı ya da başka türden parça');
+          if (new Set(nl).size !== nl.length) bad.push(where + 'aynı parça iki kez');
+          const gown = i => ['dress', 'jumpsuit'].includes(i.kind);
+          if (gown(x) !== gown(had)) bad.push(where + 'elbise ile pantolon karıştı');
+          if (now.some(gown) && x.slot === 'top' && x.kind !== 'sweater') bad.push(where + 'elbisenin yanında bluz');
+          if (n('top') + n('bottom') + n('shoes') !== of(l0).filter(i => ['top', 'bottom', 'shoes'].includes(i.slot)).length) bad.push(where + 'eksik parça');
+          if (w.feelsLike <= 6) {
+            if (x.slot === 'outer' && had.warmth >= 4 && (x.warmth < 4 || /blazer|denim|gilet|sleeveless/i.test(x.name))) bad.push(where + 'mont yerine ince ceket');
+            if (x.slot === 'shoes' && (x.warmth <= 1 || x.openHeel)) bad.push(where + 'soğukta yazlık ayakkabı');
+            if (x.slot === 'bottom' && x.kind === 'shorts' && had.kind !== 'shorts') bad.push(where + 'soğukta şort');
+            if (x.slot === 'top' && thinTop(x) && !thinTop(had) && !n('mid') && !now.some(gown)) bad.push(where + 'montun altında yalnız ince üst');
+          }
+          if (w.feelsLike >= 26 && (['beanie', 'scarf'].includes(x.kind) || (x.slot !== 'accessory' && x.warmth > Math.max(2, had.warmth)))) bad.push(where + 'sıcakta kalın parça');
+          if (nl.role === 'less' && !(now.reduce((a, i) => a + (i === self ? 0 : i.price), 0) < of(r.looks[0]).reduce((a, i) => a + (i === self ? 0 : i.price), 0) * 0.9)) bad.push(where + '"uygun fiyatlı" artık ucuz değil');
+          if (nl.role === 'smart' && !IS.smart(now)) bad.push(where + '"şık" artık şık değil');
+          if (nl.role === 'colour' && !now.some(i => i !== self && i.slot !== 'accessory' && !['Black', 'White', 'Grey', 'Navy', 'Beige', 'Brown', 'Denim'].includes(i.color))) bad.push(where + '"renkli" kombinde renk yok');
+          skip.push(x.id); l = nl;
+        }
+      }
+    }
+    c.ms.sort((a, b) => a - b); c.mid = c.ms[c.ms.length >> 1]; delete c.ms; window.__swap = c;
+    if (c.swaps < (quick ? 100 : 500)) bad.push(`test boş: ${c.swaps} değişim`);
+    if (c.unsure > c.swaps * 0.05) bad.push(`motor ${c.swaps} değişimin ${c.unsure} tanesini uygun bulmadı`);
+    if (c.none > c.swaps * 0.12) bad.push(`${c.none} parçanın başka seçeneği yok`);
+  }
+  return ['Tek parça değişince kombin yine doğru', bad];
+}
+function rules(src, { quick = false, swap = true } = {}) {
   const res = [];
   const { label, pickLooks, startLooks, sizeInfo, knitSpot, trimLook, tasteOf, tasteNote, IS } = partsOf(src);
   const labelled = p => { const l = label(p, 'women'); if (l) l.price = Number(p.variants[0].price); return l; };
@@ -589,6 +644,7 @@ function rules(src, { quick = false } = {}) {
     if (named < looks * 0.6) bad.push(`karakterli kombin az: ${named}/${looks}`);
     res.push([`${name}: ${looks} kombin, ${named} karakterli`, bad]);
   }
+  if (swap) res.push(swapRule(src, { quick }));
   return res;
 }
 
@@ -1426,6 +1482,98 @@ add('Panel: sayaç doğru', {}, async S => {
   else { if (a[0].h.length !== n || !a[0].whole) e.push('parça sayısı yanlış'); if (Math.abs(a[0].value - value) > 0.02) e.push(`tutar ${a[0].value}, beklenen ${value}`); }
   return e;
 });
+// One piece of the look swapped for another.
+const rowIds = S => [...S.r.querySelectorAll('li')].map(li => li.dataset.h);
+const swapAt = async (S, k) => { const b = S.r.querySelectorAll('li')[k].querySelector('.swap'); if (!b) return false; b.click(); await wait(350); return true; };
+const oneMoved = (a, b, k) => a.length === b.length && a.every((h, j) => (h === b[j]) === (j !== k));
+for (const [name, sc] of [['geniş ekran', {}], ['360 telefon', { width: 360 }], ['büyük mağaza', { big: true }], ['nl telefon', { lang: 'nl', width: 360 }]]) add('Tek parça: yalnız o parça değişir, ' + name, { mem: MINE, ...sc }, async S => {
+  const e = look(S), rows = rowIds(S);
+  for (let k = 0; k < rows.length; k++) {
+    const a = rowIds(S), b = S.r.querySelectorAll('li')[k].querySelector('.swap');
+    if (!b) { e.push('düğme yok: ' + a[k]); continue; }
+    if (sc.width && b.getBoundingClientRect().height < 30) e.push(`düğme telefonda küçük: ${b.getBoundingClientRect().height}px`);
+    if (!await swapAt(S, k)) continue;
+    if (!oneMoved(a, rowIds(S), k)) e.push(`${k + 1}. sırada yalnız o parça değişmedi: ${a} > ${rowIds(S)}`);
+    e.push(...look(S));
+    const p = S.products.find(x => x.handle === rowIds(S)[k]);
+    const li = S.r.querySelectorAll('li')[k], sz = rowSize(S, li);
+    if (p.options.length > 1 && !['M', '36', '28', '38'].includes(sz)) e.push(`yeni parçada kayıtlı beden yok: ${p.handle} "${sz}"`);
+  }
+  await addAll(S); return e.concat(wantAll(S));
+});
+add('Tek parça: seçenekler bitince ilk parçaya döner', { mem: MINE }, async S => {
+  const e = look(S), k = rowIds(S).length - 1, seen = [rowIds(S)[k]];
+  for (let i = 0; i < 8; i++) { if (!await swapAt(S, k)) return e.concat('düğme yok'); const h = rowIds(S)[k]; if (h === seen[0]) { if (seen.length < 3) e.push(`yalnız ${seen.length} seçenek`); await swapAt(S, k); if (rowIds(S)[k] !== seen[1]) e.push('ikinci turda sıra değişti'); return e; } if (seen.includes(h)) e.push('aynı parça dönmeden tekrarladı: ' + h); seen.push(h); }
+  return e.concat('ilk parçaya hiç dönmedi: ' + seen);
+});
+add('Tek parça: sepetteki parça değişmez, çıkarılınca değişir', { mem: MINE }, async S => {
+  const e = look(S), id = rowIds(S)[1];
+  S.r.querySelectorAll('li')[1].querySelector('.add').click(); await settle(S);
+  if (!S.cart.size) return e.concat('test boş: sepete girmedi');
+  if (S.r.querySelectorAll('li')[1].querySelector('.swap')) e.push('sepetteki parçada değiştir düğmesi duruyor');
+  if (!await swapAt(S, 0)) e.push('diğer parçada düğme yok');
+  if (rowIds(S)[1] !== id) e.push('sepetteki parça değişti');
+  e.push(...truth(S, 'değiştirince'));
+  await S.drawer(c => c.clear()); await wait(900);
+  if (!S.r.querySelectorAll('li')[1].querySelector('.swap')) e.push('sepetten çıkınca düğme gelmedi');
+  await addAll(S); return e.concat(wantAll(S));
+});
+add('Tek parça: değişen kombin eklenip dönünce aynı kalır', { mem: MINE }, async S0 => {
+  const e = look(S0); if (!await swapAt(S0, 1)) return ['düğme yok']; await swapAt(S0, 2); await addAll(S0);
+  const was = rowIds(S0).join(), S = await openShop({ products: S0.products, self: S0.self.handle, mem: { ...S0.mem }, inCart: () => [...S0.cart.keys()] }, S0.src);
+  await wait(400); if (rowIds(S).join() !== was) e.push(`dönünce başka kombin: ${was} yerine ${rowIds(S)}`); S.f.remove(); return e;
+});
+add('Tek parça: bir parça sepetteyken değişen kombin de dönünce aynı kalır', { mem: MINE }, async S0 => {
+  const e = look(S0); S0.r.querySelectorAll('li')[1].querySelector('.add').click(); await settle(S0);
+  const old = rowIds(S0).join(); if (!S0.cart.size || !await swapAt(S0, 2)) return e.concat('test boş');
+  const was = rowIds(S0).join(), S = await openShop({ products: S0.products, self: S0.self.handle, mem: { ...S0.mem }, inCart: () => [...S0.cart.keys()] }, S0.src);
+  await wait(400); if (rowIds(S).join() !== was) e.push(`dönünce ${rowIds(S).join() === old ? 'değişiklik kaybolmuş' : 'başka kombin'}: ${was} yerine ${rowIds(S)}`); S.f.remove(); return e;
+});
+add('Tek parça: hemen ardından sepete eklemek eski parçayı eklemez', { mem: MINE }, async S => {
+  // The bag: it has one size, so nothing else would hold it back.
+  for (let i = 0; i < 3; i++) { const b = [...S.r.querySelectorAll('li')].at(-1).querySelector('.swap'); if (!b) return ['düğme yok']; b.click(); S.r.querySelector('.all').click(); await wait(350); await settle(S); }
+  const e = truth(S, 'art arda'); if (S.adds) e.push('daha görünmeyen parça sepete girdi'); await addAll(S); return e.concat(wantAll(S));
+});
+add('Tek parça: bedeni olmayan parça gelmez', { mem: MINE, edit: P => P.forEach((p, i) => { if (i % 2 && p.options.length > 1) p.variants.forEach(v => { if (['M', '36', '28', '38'].includes(v.option2)) v.available = false; }); }) }, async S => {
+  const e = look(S); let n = 0;
+  for (let k = 0; k < rowIds(S).length; k++) for (let i = 0; i < 6; i++) {
+    if (!await swapAt(S, k)) break; n++;
+    const p = S.products.find(x => x.handle === rowIds(S)[k]); if (p.options.length > 1 && !p.variants.some(v => v.available && ['M', '36', '28', '38'].includes(v.option2))) e.push('bedeni yok: ' + p.handle);
+  }
+  return n > 8 ? e : e.concat(`test boş: ${n} değişim`);
+});
+// So little in the shop that the only other pair already stands in the second look.
+add('Tek parça: çok küçük mağazada da basılan düğme bir şey yapar', { mem: MINE, temp: 12, get products() { const seen = {}; return makeShop({ copies: 2 }).filter(p => { const k = p.title.match(/Blazer|Merino Sweater|Straight Jeans|Chelsea|Shoulder Bag|Knit Beanie/); if (!k) return false; seen[k[0]] = (seen[k[0]] || 0) + 1; return seen[k[0]] <= (k[0] === 'Chelsea' ? 2 : 1); }); } }, async S => {
+  const e = look(S), b = [...S.r.querySelectorAll('li')].findIndex(li => /chelsea/.test(li.dataset.h));
+  if (b < 0 || S.r.querySelector('.again').hidden) return e.concat('test boş: ' + rowIds(S));
+  for (let i = 0; i < 3; i++) { const was = rowIds(S)[b]; if (!await swapAt(S, b)) return e.concat('düğme yok'); if (rowIds(S)[b] === was) e.push(`${i + 1}. basışta hiçbir şey olmadı`); }
+  return e;
+});
+add('Tek parça: mağazada tek ayakkabı varsa düğmesi çıkmaz', { mem: MINE, edit: P => { const shoe = P.filter(p => /boots|loafers|sneakers|flats|sandals|heels|mules/i.test(p.title)), keep = shoe.find(p => /chelsea/i.test(p.title)); for (const p of shoe) if (p !== keep) P.splice(P.indexOf(p), 1); } }, async S => {
+  const e = look(S), li = [...S.r.querySelectorAll('li')].find(x => /chelsea/.test(x.dataset.h));
+  if (!li) return e.concat('test boş: ayakkabı yok');
+  if (li.querySelector('.swap')) e.push('seçeneği olmayan ayakkabıda düğme var');
+  if (!S.r.querySelector('.swap')) e.push('hiçbir parçada düğme yok');
+  return e;
+});
+add('Tek parça: bekleyen beden seçimi ve model fotoğrafı yeni kombine uyar', { worn: () => [200, { image: PIX }] }, async S => {
+  const e = look(S); S.r.querySelector('.all').click(); await settle(S);
+  if (!S.r.querySelector('li.need')) return e.concat('test boş: beden sorulmadı');
+  if (!await swapAt(S, 0)) return e.concat('düğme yok');
+  if (S.r.querySelector('li.need')) e.push('değişince beden sorusu açık kaldı');
+  if (S.cart.size) e.push('sorulmadan sepete girdi');
+  S.r.querySelector('.model').click(); await wait(300);
+  if (((S.wornAsk || {}).pieces || []).map(p => p.handle).filter(h => h !== S.self.handle).join() !== rowIds(S).join()) e.push('model fotoğrafına başka parçalar gidiyor');
+  await swapAt(S, 1); if (S.r.querySelector('.worn img')) e.push('eski kombinin fotoğrafı duruyor');
+  await addAll(S); return e.concat(wantAll(S));
+});
+add('Tek parça: geç gelen stilist notu değişen kombine yazılmaz', { mem: MINE, before: W => { const f = W.fetch; W.fetch = async (u, o) => (/\/api\/stylist$/.test(String(u)) ? (await wait(1500), new W.Response(JSON.stringify({ pick: 0, note: 'The boots keep it calm.' }), { status: 200 })) : f(u, o)); } }, async S => {
+  const e = look(S); if (!await swapAt(S, 1)) return ['düğme yok'];
+  const was = rowIds(S).join(); await wait(1900);
+  if (!S.r.querySelector('.note').hidden) e.push('not başka kombin için yazılmıştı');
+  if (rowIds(S).join() !== was) e.push('not gelince kombin değişti');
+  return e;
+});
 // Shoppers who press anything, in any order, in a shop that sometimes fails.
 for (let seed = 1; seed <= 6; seed++) {
   const rf = rnd(seed * 99);
@@ -1433,11 +1581,11 @@ for (let seed = 1; seed <= 6; seed++) {
     const go = rnd(seed), e = look(S), path = [];
     for (let k = 0; k < 45 && !e.length; k++) {
       const all = S.r.querySelector('.all');
-      const list = [...S.r.querySelectorAll('.add:not(.done), .sizes:not([hidden]) .sz, .again')].concat(all.textContent === S.viewText ? [] : [all, all]);
+      const list = [...S.r.querySelectorAll('.add:not(.done), .sizes:not([hidden]) .sz, .again, .swap')].concat(all.textContent === S.viewText ? [] : [all, all]);
       const b = list[Math.floor(go() * list.length)];
       path.push(b.className + ':' + b.textContent.slice(0, 12));
       b.click();
-      if (go() < 0.35) await wait(20); else { await settle(S); if (path.at(-1).startsWith('again')) await wait(260); e.push(...truth(S, `adım ${k + 1}`)); }
+      if (go() < 0.35) await wait(20); else { await settle(S); if (/^(again|swap)/.test(path.at(-1))) await wait(260); e.push(...truth(S, `adım ${k + 1}`)); }
     }
     await wait(300); await settle(S);
     e.push(...truth(S, 'son'));
@@ -1472,6 +1620,22 @@ async function runShops(src, list, each) {
 // ---------------------------------------------------------------- the bench's own exam
 // Real mistakes we made (or could make), put back one at a time.
 const PLANTS = [
+  ['değişen parça: dönünce kayboluyor', "if (inCart.length) keepLook(inCart);", "", 'bir parça sepetteyken'],
+  ['değişen parça: küçük mağazada boş düğme', "for (const pool of pools) next = next || go(pool, [id]);", "", 'basılan düğme bir şey'],
+  ['değişen parça: sepettekinde düğme', "if (sw) sw.remove(); // what is in the cart stays as it is", "", 'sepetteki parça değişmez'],
+  ['değişen parça: dönerken takılıyor', "else for (let k = 1; k < shown.length && !next; k++) {", "else for (let k = 1; k < 0; k++) {", 'seçenekler bitince'],
+  ['değişen parça: aynısını tekrar veriyor', "go(pool, shown.concat(twins))", "go(pool, [id])", 'seçenekler bitince'],
+  ['değişen parça: bedeni sormuyor', "const mineOnly = together(catalog.filter(fits));", "const mineOnly = catalog.map(i => i);", 'Tek parça: bedeni'],
+  ['değişen parça: seçeneksizde düğme', "picked.options(its, old, pool).length", "true", 'tek ayakkabı'],
+  ['değişen parça: geç gelen not', "const list = looks, shown = [...looks];", "const list = looks, shown = looks;", 'geç gelen stilist'],
+  ['değişen parça: geçişte sepete ekleme', "li.classList.add('fade');\n        swapping = true;", "li.classList.add('fade');", 'hemen ardından'],
+  ['değişen parça: beden sorusu açık kalıyor', "const byKey = root.activeElement === sw;\n        waiting = false;", "const byKey = root.activeElement === sw;", 'bekleyen beden'],
+  ['değişen parça: montun yerine ince ceket', "((chilly && coat(old) && !coat(i)) || ", "((false) || ", 'rules'],
+  ['değişen parça: elbise yerine pantolon', " && isDress(i) === isDress(old)\n", "\n", 'rules'],
+  ['değişen parça: elbisenin yanında bluz', "!(i.slot === 'top' && gown && i.kind !== 'sweater')", "true", 'rules'],
+  ['değişen parça: montun altında ince üst', "!(chilly && isThin(i) && !knit && !gown)", "true", 'rules'],
+  ['değişen parça: sıcakta kalın', ": off(i) <= Math.max(1, off(old)))", ": true)", 'rules'],
+  ['değişen parça: adı artık tutmuyor', "look.role = role && is(its) ? role : null;", "look.role = role;", 'rules'],
   ['eski rengin saklanan fotoğrafı', "(cards[h].at == null || !pk || cards[h].imgs.includes(pk.src))", "true", 'hafızada kalmışken'],
   ['fotoğraftan başka renk', "return seen ? of(seen) : first;", "return first;", 'fotoğrafta görünen'],
   ['tükenmiş renge göre eşleşme', "soldColor(p) || optionValue(p, COLOR_OPT)", "optionValue(p, COLOR_OPT)", 'rules'],
@@ -1573,15 +1737,20 @@ const PLANTS = [
 const t0 = performance.now();
 let list = SC;
 if (Q.get('only')) list = SC.filter(x => new RegExp(Q.get('only'), 'i').test(x.name));
+// The whole run in pieces that can go side by side: ?half=rules, ?half=1 and ?half=2.
+const half = Q.get('half');
+if (half) list = half === 'rules' ? [] : list.filter((_, i) => i % 2 === Number(half) - 1);
+if (Q.has('swap')) { list = []; report('rules', ...swapRule(code)); }
 const exam = !!Q.get('plant');
-if (!exam && !Q.get('only')) rules(code).concat(photoRecipe()).forEach(([n, e]) => report('rules', n, e));
+if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe()).forEach(([n, e]) => report('rules', n, e));
 if (!exam) await runShops(code, list, (x, e) => report('shops', x.name, e));
 if (exam) {
   const PART = Q.get('part'); // ?plant=1&part=late runs one of them by name
+  const of = Q.get('of') && Q.get('of').split('-').map(Number); // &of=1-3 is the first third, to run beside the others
   document.getElementById('h3').hidden = false;
   // The exam only counts when the unbroken widget passes the very same quick rules.
   report('planted', 'bozulmamış widget hızlı kurallardan geçiyor', rules(code, { quick: true }).flatMap(([n, e]) => e.map(x => `${n}: ${x}`)));
-  for (const [name, a, b, hint] of PLANTS.filter(x => !PART || new RegExp(PART, 'i').test(x[0]))) {
+  for (const [name, a, b, hint] of PLANTS.filter((x, i) => (!PART || new RegExp(PART, 'i').test(x[0])) && (!of || i % of[1] === of[0] - 1))) {
     let broken = code.replace(a, () => b);
     // Two things stop a double press; the exam takes both away.
     if (name.startsWith('çift')) broken = broken.replace("$('.all').disabled = busy;", '');
@@ -1589,7 +1758,7 @@ if (exam) {
     if (broken === code) { report('planted', name, ['bu satır widget.js içinde bulunamadı, sınavı güncelle']); continue; }
     // First the check that should notice it, then, if it doesn't, all of them.
     let caught = null;
-    const tryRules = () => { const all = rules(broken, { quick: true }).filter(([, e]) => e.length), r = all.find(([n]) => !/^1\.200 ürünlü stok/.test(n)) || all[0]; if (r) /* a busy computer trips the speed rule: name another one first */ caught = r[0]; };
+    const tryRules = () => { const own = name.startsWith('değişen'), all = (own ? [swapRule(broken, { quick: true })] : rules(broken, { quick: true, swap: false })).filter(([, e]) => e.length), r = all.find(([n]) => !/^1\.200 ürünlü stok/.test(n)) || all[0]; if (r) /* a busy computer trips the speed rule: name another one first */ caught = r[0]; };
     const tryShops = list => runShops(broken, list, (x, e) => { if (e.length) { caught = caught || x.name; return false; } });
     if (hint === 'rules') tryRules(); else await tryShops(SC.filter(x => new RegExp(hint, 'i').test(x.name)));
     if (!caught) { if (hint !== 'rules') tryRules(); if (!caught) await tryShops(SC.filter(x => !/^Dil|^Panel/.test(x.name))); }

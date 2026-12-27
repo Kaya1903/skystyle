@@ -24,7 +24,8 @@ zaman kullanıcının onayıyla olur.
 Motorun dosyalarından biri değiştiyse önce `python3 build_engine.py` çalıştırılır (mağazalara giden
 küçük motor, `engine_shop.js`). Unutulursa kontrol "engine_shop.js eski" der.
 
-`?only=sepet` sahte mağazalardan yalnız adı uyanları çalıştırır.
+`?only=sepet` sahte mağazalardan yalnız adı uyanları çalıştırır. `?half=rules`, `?half=1` ve `?half=2`
+yan yana üç sekmede açılınca hepsi birlikte tam kontroldür, daha çabuk biter.
 
 `?plant=1` kontrolün kendi sınavıdır: widget bilerek, her seferinde tek hatayla bozulur
 ve hepsinin yakalanması beklenir (bir iki dakika). `check.html` değişince ya da widget'ta büyük bir

@@ -54,14 +54,14 @@
 
   // ---------- copy ----------
   const COPY = {
-    en: { title: 'Complete the look', another: 'Another idea', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for the weeks ahead', by: 'Looks by SkyStyle', error: 'Could not add it, please try again', model: 'See it on a model', modelWait: 'Dressing the model, about {s} seconds', modelNote: 'Made with AI from the shop’s own product photos. Small details can differ.', modelFail: 'Couldn’t make it right now, try again in a bit', stylist: 'Stylist’s note', setMine: 'Choose your size once', setWhy: 'No more picking a size for every piece', change: 'Change', ownOut: 'This piece is sold out in {m}. Pick another size above, or tap again to add it in {x}.', mine: 'My sizes', fitHint: 'Looks only use pieces in stock in your size. Saved on this device.', few: 'Not enough left in your sizes, so some pieces come in others.', gTop: 'Tops and jackets', gBottom: 'Trousers, skirts, dresses', gShoes: 'Shoes', done: 'Done', day: 'Everyday', smart: 'Dressed up', colour: 'With colour', less: 'Easy on the budget', wShoes: 'The shoes are water-resistant, ready for rainy days.', wCoat: 'The coat is water-resistant, ready for rainy days.', wWind: 'The coat keeps the wind out, good for breezy days.', wWarm: 'A thick coat that keeps you warm in the cold.', wLess: '{m} less than the first look.', wTaste: 'Picked with the colours you looked at.' },
-    nl: { title: 'Maak de look compleet', another: 'Ander idee', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor de komende weken', by: 'Looks door SkyStyle', error: 'Toevoegen lukte niet, probeer het opnieuw', model: 'Bekijk het op een model', modelWait: 'Het model wordt aangekleed, nog zo’n {s} seconden', modelNote: 'Met AI gemaakt van de eigen productfoto’s. Kleine details kunnen afwijken.', modelFail: 'Dat lukte nu niet, probeer het zo nog eens', stylist: 'Tip van de stylist', setMine: 'Kies één keer je maat', setWhy: 'Dan hoef je dat niet meer per item te doen', change: 'Wijzig', ownOut: 'Dit item is uitverkocht in {m}. Kies hierboven een andere maat, of tik nog eens om {x} toe te voegen.', mine: 'Mijn maten', fitHint: 'Looks met alleen items die er in jouw maat zijn. Bewaard op dit apparaat.', few: 'Er is te weinig in jouw maten, dus sommige items zijn er alleen in een andere maat.', gTop: 'Tops en jassen', gBottom: 'Broeken, rokken, jurken', gShoes: 'Schoenen', done: 'Klaar', day: 'Voor elke dag', smart: 'Netjes', colour: 'Met kleur', less: 'Budgetvriendelijk', wShoes: 'De schoenen kunnen tegen water, klaar voor regen.', wCoat: 'De jas kan tegen water, klaar voor regen.', wWind: 'De jas houdt de wind tegen, fijn als het waait.', wWarm: 'Een dikke jas die je warm houdt in de kou.', wLess: '{m} minder dan de eerste look.', wTaste: 'Gekozen met de kleuren die je bekeek.' },
-    de: { title: 'Komplettiere den Look', another: 'Andere Idee', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für die nächsten Wochen', by: 'Looks von SkyStyle', error: 'Hat nicht geklappt, bitte nochmal versuchen', model: 'Am Model ansehen', modelWait: 'Das Model wird angezogen, noch etwa {s} Sekunden', modelNote: 'Mit KI aus den eigenen Produktfotos des Shops erstellt. Kleine Details können abweichen.', modelFail: 'Hat gerade nicht geklappt, bitte gleich nochmal versuchen', stylist: 'Tipp der Stylistin', setMine: 'Wähle deine Größe einmal', setWhy: 'Dann musst du sie nicht bei jedem Teil wählen', change: 'Ändern', ownOut: 'Dieses Teil ist in {m} ausverkauft. Wähle oben eine andere Größe oder tippe nochmal, um {x} zu nehmen.', mine: 'Meine Größen', fitHint: 'Looks nur mit Teilen, die es in deiner Größe gibt. Auf diesem Gerät gespeichert.', few: 'In deinen Größen ist zu wenig da, einige Teile gibt es nur in anderen.', gTop: 'Oberteile und Jacken', gBottom: 'Hosen, Röcke, Kleider', gShoes: 'Schuhe', done: 'Fertig', day: 'Für jeden Tag', smart: 'Schick', colour: 'Mit Farbe', less: 'Preiswert', wShoes: 'Die Schuhe halten Wasser ab, bereit für Regentage.', wCoat: 'Die Jacke hält Wasser ab, bereit für Regentage.', wWind: 'Die Jacke hält den Wind ab, gut für windige Tage.', wWarm: 'Eine dicke Jacke, die in der Kälte warm hält.', wLess: '{m} weniger als der erste Look.', wTaste: 'Ausgewählt nach den Farben, die du dir angesehen hast.' },
-    fr: { title: 'Complétez le look', another: 'Une autre idée', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Pensé pour les semaines à venir', by: 'Looks par SkyStyle', error: 'Ajout impossible, réessayez', model: 'Voir sur un mannequin', modelWait: 'On habille le mannequin, encore environ {s} secondes', modelNote: 'Créé par IA à partir des photos produits de la boutique. De petits détails peuvent varier.', modelFail: 'Impossible pour le moment, réessayez dans un instant', stylist: 'Le conseil de la styliste', setMine: 'Choisissez votre taille une fois', setWhy: 'Plus besoin de la choisir pour chaque pièce', change: 'Modifier', ownOut: 'Cette pièce est épuisée en {m}. Choisissez une autre taille plus haut, ou appuyez encore pour prendre {x}.', mine: 'Mes tailles', fitHint: 'Des looks avec seulement des pièces en stock dans votre taille. Enregistré sur cet appareil.', few: 'Il reste trop peu de pièces dans vos tailles, certaines n’existent que dans une autre.', gTop: 'Hauts et vestes', gBottom: 'Pantalons, jupes, robes', gShoes: 'Chaussures', done: 'OK', day: 'Pour tous les jours', smart: 'Habillé', colour: 'En couleur', less: 'Petit budget', wShoes: 'Les chaussures résistent à l’eau, prêtes pour la pluie.', wCoat: 'Le manteau résiste à l’eau, prêt pour la pluie.', wWind: 'Le manteau coupe le vent, bien pour les jours venteux.', wWarm: 'Un manteau épais qui tient chaud quand il fait froid.', wLess: '{m} de moins que le premier look.', wTaste: 'Choisi selon les couleurs que vous avez regardées.' },
-    es: { title: 'Completa el look', another: 'Otra idea', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para las próximas semanas', by: 'Looks de SkyStyle', error: 'No se pudo añadir, inténtalo de nuevo', model: 'Verlo en una modelo', modelWait: 'Vistiendo a la modelo, unos {s} segundos', modelNote: 'Creado con IA a partir de las fotos de producto de la tienda. Pueden variar pequeños detalles.', modelFail: 'No se pudo ahora, inténtalo en un momento', stylist: 'Nota de la estilista', setMine: 'Elige tu talla una sola vez', setWhy: 'Ya no tendrás que elegirla en cada prenda', change: 'Cambiar', ownOut: 'Esta prenda está agotada en {m}. Elige otra talla arriba o toca otra vez para añadirla en {x}.', mine: 'Mis tallas', fitHint: 'Looks solo con prendas disponibles en tu talla. Guardado en este dispositivo.', few: 'Queda poco en tus tallas, así que algunas prendas están en otra.', gTop: 'Tops y chaquetas', gBottom: 'Pantalones, faldas, vestidos', gShoes: 'Zapatos', done: 'Listo', day: 'Para cada día', smart: 'Arreglado', colour: 'Con color', less: 'Buen precio', wShoes: 'Los zapatos resisten el agua, listos para la lluvia.', wCoat: 'El abrigo resiste el agua, listo para la lluvia.', wWind: 'El abrigo corta el viento, bien para días ventosos.', wWarm: 'Un abrigo grueso que mantiene el calor cuando hace frío.', wLess: '{m} menos que el primer look.', wTaste: 'Elegido según los colores que has mirado.' },
-    it: { title: 'Completa il look', another: 'Un’altra idea', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per le prossime settimane', by: 'Look di SkyStyle', error: 'Non è stato possibile aggiungerlo, riprova', model: 'Guardalo indossato', modelWait: 'Stiamo vestendo la modella, circa {s} secondi', modelNote: 'Creato con l’IA dalle foto prodotto del negozio. Piccoli dettagli possono variare.', modelFail: 'Non è stato possibile ora, riprova tra poco', stylist: 'Il consiglio della stylist', setMine: 'Scegli la tua taglia una volta', setWhy: 'Non dovrai più sceglierla per ogni capo', change: 'Modifica', ownOut: 'Questo capo è esaurito in {m}. Scegli un’altra taglia sopra o tocca di nuovo per aggiungerlo in {x}.', mine: 'Le mie taglie', fitHint: 'Look solo con capi disponibili nella tua taglia. Salvato su questo dispositivo.', few: 'È rimasto poco nelle tue taglie, quindi alcuni capi ci sono solo in un’altra.', gTop: 'Top e giacche', gBottom: 'Pantaloni, gonne, abiti', gShoes: 'Scarpe', done: 'Fatto', day: 'Per tutti i giorni', smart: 'Elegante', colour: 'Con colore', less: 'A buon prezzo', wShoes: 'Le scarpe resistono all’acqua, pronte per la pioggia.', wCoat: 'Il cappotto resiste all’acqua, pronto per la pioggia.', wWind: 'Il cappotto ripara dal vento, bene nei giorni ventosi.', wWarm: 'Un cappotto pesante che tiene caldo quando fa freddo.', wLess: '{m} in meno del primo look.', wTaste: 'Scelto in base ai colori che hai guardato.' },
-    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na najbliższe tygodnie', by: 'Stylizacje SkyStyle', error: 'Nie udało się dodać, spróbuj ponownie', model: 'Zobacz na modelce', modelWait: 'Ubieramy modelkę, jeszcze około {s} sekund', modelNote: 'Stworzone przez AI ze zdjęć produktów sklepu. Drobne szczegóły mogą się różnić.', modelFail: 'Teraz się nie udało, spróbuj za chwilę', stylist: 'Rada stylistki', setMine: 'Wybierz swój rozmiar raz', setWhy: 'Nie musisz go wybierać przy każdej rzeczy', change: 'Zmień', ownOut: 'Tej rzeczy nie ma w rozmiarze {m}. Wybierz inny rozmiar powyżej albo dotknij jeszcze raz, żeby dodać {x}.', mine: 'Moje rozmiary', fitHint: 'Stylizacje tylko z rzeczy dostępnych w twoim rozmiarze. Zapisane na tym urządzeniu.', few: 'W twoich rozmiarach zostało za mało, więc niektóre rzeczy są w innym.', gTop: 'Góry i kurtki', gBottom: 'Spodnie, spódnice, sukienki', gShoes: 'Buty', done: 'Gotowe', day: 'Na co dzień', smart: 'Elegancko', colour: 'Z kolorem', less: 'Na każdą kieszeń', wShoes: 'Buty są odporne na wodę, gotowe na deszcz.', wCoat: 'Kurtka jest odporna na wodę, gotowa na deszcz.', wWind: 'Kurtka chroni przed wiatrem, dobra na wietrzne dni.', wWarm: 'Grube okrycie, które grzeje w zimne dni.', wLess: '{m} mniej niż pierwsza stylizacja.', wTaste: 'Dobrane do kolorów, które oglądasz.' },
-    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Önümüzdeki haftaların havasına göre', by: 'Kombinler SkyStyle', error: 'Eklenemedi, tekrar dene', model: 'Modelin üzerinde gör', modelWait: 'Model giydiriliyor, yaklaşık {s} saniye', modelNote: 'Mağazanın kendi ürün fotoğraflarından yapay zekâyla üretildi. Küçük ayrıntılar farklı olabilir.', modelFail: 'Şu an olmadı, birazdan tekrar dene', stylist: 'Stilistin notu', setMine: 'Bedenini bir kez seç', setWhy: 'Her parçada ayrı ayrı seçme', change: 'Değiştir', ownOut: 'Bu parçanın {m} bedeni tükendi. Yukarıdan başka beden seç veya {x} eklemek için bir daha dokun.', mine: 'Bedenlerim', fitHint: 'Kombinleri senin bedenindeki parçalarla yapıyoruz. Bedenlerin bu cihazda kalır.', few: 'Bedeninde az parça kaldı, şimdilik diğer bedenleri de gösteriyoruz.', gTop: 'Üst ve ceket', gBottom: 'Pantolon, etek, elbise', gShoes: 'Ayakkabı', done: 'Tamam', day: 'Günlük', smart: 'Şık', colour: 'Renkli', less: 'Bütçe dostu', wShoes: 'Ayakkabı suya dayanıklı, yağmurlu günlere hazır.', wCoat: 'Dış giyim suya dayanıklı, yağmurlu günlere hazır.', wWind: 'Dış giyim rüzgarı keser, rüzgarlı günlerde rahat.', wWarm: 'Kalın dış giyim soğukta sıcak tutar.', wLess: 'İlk kombinden {m} daha uygun.', wTaste: 'Baktığın renklere göre seçtik.' },
+    en: { title: 'Complete the look', another: 'Another idea', swap: 'Swap', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for the weeks ahead', by: 'Looks by SkyStyle', error: 'Could not add it, please try again', model: 'See it on a model', modelWait: 'Dressing the model, about {s} seconds', modelNote: 'Made with AI from the shop’s own product photos. Small details can differ.', modelFail: 'Couldn’t make it right now, try again in a bit', stylist: 'Stylist’s note', setMine: 'Choose your size once', setWhy: 'No more picking a size for every piece', change: 'Change', ownOut: 'This piece is sold out in {m}. Pick another size above, or tap again to add it in {x}.', mine: 'My sizes', fitHint: 'Looks only use pieces in stock in your size. Saved on this device.', few: 'Not enough left in your sizes, so some pieces come in others.', gTop: 'Tops and jackets', gBottom: 'Trousers, skirts, dresses', gShoes: 'Shoes', done: 'Done', day: 'Everyday', smart: 'Dressed up', colour: 'With colour', less: 'Easy on the budget', wShoes: 'The shoes are water-resistant, ready for rainy days.', wCoat: 'The coat is water-resistant, ready for rainy days.', wWind: 'The coat keeps the wind out, good for breezy days.', wWarm: 'A thick coat that keeps you warm in the cold.', wLess: '{m} less than the first look.', wTaste: 'Picked with the colours you looked at.' },
+    nl: { title: 'Maak de look compleet', another: 'Ander idee', swap: 'Wissel', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor de komende weken', by: 'Looks door SkyStyle', error: 'Toevoegen lukte niet, probeer het opnieuw', model: 'Bekijk het op een model', modelWait: 'Het model wordt aangekleed, nog zo’n {s} seconden', modelNote: 'Met AI gemaakt van de eigen productfoto’s. Kleine details kunnen afwijken.', modelFail: 'Dat lukte nu niet, probeer het zo nog eens', stylist: 'Tip van de stylist', setMine: 'Kies één keer je maat', setWhy: 'Dan hoef je dat niet meer per item te doen', change: 'Wijzig', ownOut: 'Dit item is uitverkocht in {m}. Kies hierboven een andere maat, of tik nog eens om {x} toe te voegen.', mine: 'Mijn maten', fitHint: 'Looks met alleen items die er in jouw maat zijn. Bewaard op dit apparaat.', few: 'Er is te weinig in jouw maten, dus sommige items zijn er alleen in een andere maat.', gTop: 'Tops en jassen', gBottom: 'Broeken, rokken, jurken', gShoes: 'Schoenen', done: 'Klaar', day: 'Voor elke dag', smart: 'Netjes', colour: 'Met kleur', less: 'Budgetvriendelijk', wShoes: 'De schoenen kunnen tegen water, klaar voor regen.', wCoat: 'De jas kan tegen water, klaar voor regen.', wWind: 'De jas houdt de wind tegen, fijn als het waait.', wWarm: 'Een dikke jas die je warm houdt in de kou.', wLess: '{m} minder dan de eerste look.', wTaste: 'Gekozen met de kleuren die je bekeek.' },
+    de: { title: 'Komplettiere den Look', another: 'Andere Idee', swap: 'Tauschen', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für die nächsten Wochen', by: 'Looks von SkyStyle', error: 'Hat nicht geklappt, bitte nochmal versuchen', model: 'Am Model ansehen', modelWait: 'Das Model wird angezogen, noch etwa {s} Sekunden', modelNote: 'Mit KI aus den eigenen Produktfotos des Shops erstellt. Kleine Details können abweichen.', modelFail: 'Hat gerade nicht geklappt, bitte gleich nochmal versuchen', stylist: 'Tipp der Stylistin', setMine: 'Wähle deine Größe einmal', setWhy: 'Dann musst du sie nicht bei jedem Teil wählen', change: 'Ändern', ownOut: 'Dieses Teil ist in {m} ausverkauft. Wähle oben eine andere Größe oder tippe nochmal, um {x} zu nehmen.', mine: 'Meine Größen', fitHint: 'Looks nur mit Teilen, die es in deiner Größe gibt. Auf diesem Gerät gespeichert.', few: 'In deinen Größen ist zu wenig da, einige Teile gibt es nur in anderen.', gTop: 'Oberteile und Jacken', gBottom: 'Hosen, Röcke, Kleider', gShoes: 'Schuhe', done: 'Fertig', day: 'Für jeden Tag', smart: 'Schick', colour: 'Mit Farbe', less: 'Preiswert', wShoes: 'Die Schuhe halten Wasser ab, bereit für Regentage.', wCoat: 'Die Jacke hält Wasser ab, bereit für Regentage.', wWind: 'Die Jacke hält den Wind ab, gut für windige Tage.', wWarm: 'Eine dicke Jacke, die in der Kälte warm hält.', wLess: '{m} weniger als der erste Look.', wTaste: 'Ausgewählt nach den Farben, die du dir angesehen hast.' },
+    fr: { title: 'Complétez le look', another: 'Une autre idée', swap: 'Remplacer', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Pensé pour les semaines à venir', by: 'Looks par SkyStyle', error: 'Ajout impossible, réessayez', model: 'Voir sur un mannequin', modelWait: 'On habille le mannequin, encore environ {s} secondes', modelNote: 'Créé par IA à partir des photos produits de la boutique. De petits détails peuvent varier.', modelFail: 'Impossible pour le moment, réessayez dans un instant', stylist: 'Le conseil de la styliste', setMine: 'Choisissez votre taille une fois', setWhy: 'Plus besoin de la choisir pour chaque pièce', change: 'Modifier', ownOut: 'Cette pièce est épuisée en {m}. Choisissez une autre taille plus haut, ou appuyez encore pour prendre {x}.', mine: 'Mes tailles', fitHint: 'Des looks avec seulement des pièces en stock dans votre taille. Enregistré sur cet appareil.', few: 'Il reste trop peu de pièces dans vos tailles, certaines n’existent que dans une autre.', gTop: 'Hauts et vestes', gBottom: 'Pantalons, jupes, robes', gShoes: 'Chaussures', done: 'OK', day: 'Pour tous les jours', smart: 'Habillé', colour: 'En couleur', less: 'Petit budget', wShoes: 'Les chaussures résistent à l’eau, prêtes pour la pluie.', wCoat: 'Le manteau résiste à l’eau, prêt pour la pluie.', wWind: 'Le manteau coupe le vent, bien pour les jours venteux.', wWarm: 'Un manteau épais qui tient chaud quand il fait froid.', wLess: '{m} de moins que le premier look.', wTaste: 'Choisi selon les couleurs que vous avez regardées.' },
+    es: { title: 'Completa el look', another: 'Otra idea', swap: 'Otra opción', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para las próximas semanas', by: 'Looks de SkyStyle', error: 'No se pudo añadir, inténtalo de nuevo', model: 'Verlo en una modelo', modelWait: 'Vistiendo a la modelo, unos {s} segundos', modelNote: 'Creado con IA a partir de las fotos de producto de la tienda. Pueden variar pequeños detalles.', modelFail: 'No se pudo ahora, inténtalo en un momento', stylist: 'Nota de la estilista', setMine: 'Elige tu talla una sola vez', setWhy: 'Ya no tendrás que elegirla en cada prenda', change: 'Cambiar', ownOut: 'Esta prenda está agotada en {m}. Elige otra talla arriba o toca otra vez para añadirla en {x}.', mine: 'Mis tallas', fitHint: 'Looks solo con prendas disponibles en tu talla. Guardado en este dispositivo.', few: 'Queda poco en tus tallas, así que algunas prendas están en otra.', gTop: 'Tops y chaquetas', gBottom: 'Pantalones, faldas, vestidos', gShoes: 'Zapatos', done: 'Listo', day: 'Para cada día', smart: 'Arreglado', colour: 'Con color', less: 'Buen precio', wShoes: 'Los zapatos resisten el agua, listos para la lluvia.', wCoat: 'El abrigo resiste el agua, listo para la lluvia.', wWind: 'El abrigo corta el viento, bien para días ventosos.', wWarm: 'Un abrigo grueso que mantiene el calor cuando hace frío.', wLess: '{m} menos que el primer look.', wTaste: 'Elegido según los colores que has mirado.' },
+    it: { title: 'Completa il look', another: 'Un’altra idea', swap: 'Sostituisci', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per le prossime settimane', by: 'Look di SkyStyle', error: 'Non è stato possibile aggiungerlo, riprova', model: 'Guardalo indossato', modelWait: 'Stiamo vestendo la modella, circa {s} secondi', modelNote: 'Creato con l’IA dalle foto prodotto del negozio. Piccoli dettagli possono variare.', modelFail: 'Non è stato possibile ora, riprova tra poco', stylist: 'Il consiglio della stylist', setMine: 'Scegli la tua taglia una volta', setWhy: 'Non dovrai più sceglierla per ogni capo', change: 'Modifica', ownOut: 'Questo capo è esaurito in {m}. Scegli un’altra taglia sopra o tocca di nuovo per aggiungerlo in {x}.', mine: 'Le mie taglie', fitHint: 'Look solo con capi disponibili nella tua taglia. Salvato su questo dispositivo.', few: 'È rimasto poco nelle tue taglie, quindi alcuni capi ci sono solo in un’altra.', gTop: 'Top e giacche', gBottom: 'Pantaloni, gonne, abiti', gShoes: 'Scarpe', done: 'Fatto', day: 'Per tutti i giorni', smart: 'Elegante', colour: 'Con colore', less: 'A buon prezzo', wShoes: 'Le scarpe resistono all’acqua, pronte per la pioggia.', wCoat: 'Il cappotto resiste all’acqua, pronto per la pioggia.', wWind: 'Il cappotto ripara dal vento, bene nei giorni ventosi.', wWarm: 'Un cappotto pesante che tiene caldo quando fa freddo.', wLess: '{m} in meno del primo look.', wTaste: 'Scelto in base ai colori che hai guardato.' },
+    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', swap: 'Zamień', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na najbliższe tygodnie', by: 'Stylizacje SkyStyle', error: 'Nie udało się dodać, spróbuj ponownie', model: 'Zobacz na modelce', modelWait: 'Ubieramy modelkę, jeszcze około {s} sekund', modelNote: 'Stworzone przez AI ze zdjęć produktów sklepu. Drobne szczegóły mogą się różnić.', modelFail: 'Teraz się nie udało, spróbuj za chwilę', stylist: 'Rada stylistki', setMine: 'Wybierz swój rozmiar raz', setWhy: 'Nie musisz go wybierać przy każdej rzeczy', change: 'Zmień', ownOut: 'Tej rzeczy nie ma w rozmiarze {m}. Wybierz inny rozmiar powyżej albo dotknij jeszcze raz, żeby dodać {x}.', mine: 'Moje rozmiary', fitHint: 'Stylizacje tylko z rzeczy dostępnych w twoim rozmiarze. Zapisane na tym urządzeniu.', few: 'W twoich rozmiarach zostało za mało, więc niektóre rzeczy są w innym.', gTop: 'Góry i kurtki', gBottom: 'Spodnie, spódnice, sukienki', gShoes: 'Buty', done: 'Gotowe', day: 'Na co dzień', smart: 'Elegancko', colour: 'Z kolorem', less: 'Na każdą kieszeń', wShoes: 'Buty są odporne na wodę, gotowe na deszcz.', wCoat: 'Kurtka jest odporna na wodę, gotowa na deszcz.', wWind: 'Kurtka chroni przed wiatrem, dobra na wietrzne dni.', wWarm: 'Grube okrycie, które grzeje w zimne dni.', wLess: '{m} mniej niż pierwsza stylizacja.', wTaste: 'Dobrane do kolorów, które oglądasz.' },
+    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', swap: 'Başkası', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Önümüzdeki haftaların havasına göre', by: 'Kombinler SkyStyle', error: 'Eklenemedi, tekrar dene', model: 'Modelin üzerinde gör', modelWait: 'Model giydiriliyor, yaklaşık {s} saniye', modelNote: 'Mağazanın kendi ürün fotoğraflarından yapay zekâyla üretildi. Küçük ayrıntılar farklı olabilir.', modelFail: 'Şu an olmadı, birazdan tekrar dene', stylist: 'Stilistin notu', setMine: 'Bedenini bir kez seç', setWhy: 'Her parçada ayrı ayrı seçme', change: 'Değiştir', ownOut: 'Bu parçanın {m} bedeni tükendi. Yukarıdan başka beden seç veya {x} eklemek için bir daha dokun.', mine: 'Bedenlerim', fitHint: 'Kombinleri senin bedenindeki parçalarla yapıyoruz. Bedenlerin bu cihazda kalır.', few: 'Bedeninde az parça kaldı, şimdilik diğer bedenleri de gösteriyoruz.', gTop: 'Üst ve ceket', gBottom: 'Pantolon, etek, elbise', gShoes: 'Ayakkabı', done: 'Tamam', day: 'Günlük', smart: 'Şık', colour: 'Renkli', less: 'Bütçe dostu', wShoes: 'Ayakkabı suya dayanıklı, yağmurlu günlere hazır.', wCoat: 'Dış giyim suya dayanıklı, yağmurlu günlere hazır.', wWind: 'Dış giyim rüzgarı keser, rüzgarlı günlerde rahat.', wWarm: 'Kalın dış giyim soğukta sıcak tutar.', wLess: 'İlk kombinden {m} daha uygun.', wTaste: 'Baktığın renklere göre seçtik.' },
   };
   const lang = String(cfg.lang || document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
   const T = COPY[lang] || COPY.en;
@@ -618,19 +618,20 @@
       const byId = new Map(stock.map(i => [i.id, i]));
       const looks = [], made = [], used = new Map(), seen = new Set();
       let knit = 0;
-      const ask = (pool, count, role) => {
-        const catalog = shelves(pool, self, date, looks.length, chilly);
+      const wear = (catalog, include, count) => {
         // The engine cuts ids at 80 characters and some product addresses are longer.
         const short = new Map(), full = new Map();
         catalog.forEach((i, k) => { const s = i.id.length > 80 ? `~${k}` : i.id; short.set(i.id, s); full.set(s, i.id); });
         const res = engine.buildOutfits({
           // The engine keeps caps and sunglasses for sunny days, but people buy them all year:
           // on its own page a cap then counts as a hat, and sunglasses as any small extra.
-          catalog: catalog.map(i => ({ ...i, ...(i.id !== self.id ? {} : chilly && i.kind === 'cap' ? { kind: 'beanie' } : w.sky !== 'clear' && i.kind === 'sunglasses' ? { kind: 'belt' } : {}), id: short.get(i.id), warmth: chilly && isThin(i) ? 1 : i.warmth })), weather: w, include: [short.get(self.id)], rotate: true, count, date,
+          catalog: catalog.map(i => ({ ...i, ...(i.id !== self.id ? {} : chilly && i.kind === 'cap' ? { kind: 'beanie' } : w.sky !== 'clear' && i.kind === 'sunglasses' ? { kind: 'belt' } : {}), id: short.get(i.id), warmth: chilly && isThin(i) ? 1 : i.warmth })), weather: w, include: include.map(id => short.get(id)), rotate: true, count, date,
           customer: { fit: self.fit, style: 'casual', occasion: occasion || null },
         });
-        for (const o of res.outfits) {
-          const items = o.items.map(x => ({ ...x, id: full.get(x.id) }));
+        return res.outfits.map(o => o.items.map(x => ({ ...x, id: full.get(x.id) })));
+      };
+      const ask = (pool, count, role) => {
+        for (const items of wear(shelves(pool, self, date, looks.length, chilly), [self.id], count)) {
           // One of the four keeps its cardigan or knitted vest: elsewhere those give way to the coat.
           const spot = looks.length && !knit && self.slot !== 'mid' ? knitSpot(items, self.id, w) : null;
           const its = dressAlone(trimLook(items, self.id, bareTop(items.map(x => byId.get(x.id)).filter(Boolean), w) ? (self.slot === 'accessory' ? 'none' : 'accessory') : spot).map(x => byId.get(x.id)).filter(Boolean), self, chilly).sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
@@ -650,9 +651,41 @@
       if (taste && ask(tasteStock(taste, stock, self, w).concat(self), 1)) looks[0].taste = made[0].some(i => i.id !== self.id && i.slot !== 'accessory' && taste.colors.includes(i.color));
       else if (!ask(stock, 1)) continue;
       const roles = [looks[0].role === 'smart' ? 'day' : 'smart', 'colour', 'less'];
+      // ---- one piece for another, the rest of the look stays ----
+      const off = i => Math.abs(i.warmth - wanted(w)), coat = i => i.warmth >= 4 && !isLight(i);
+      const sort = i => (BAGS.includes(i.kind) ? 'bag' : ['beanie', 'scarf'].includes(i.kind) ? 'warm' : i.kind);
+      // What could take the place of `old`: the same kind of place in the look, no worse for the
+      // weather than what hangs there now, and nothing the rest of the look can't be worn with.
+      const options = (items, old, pool) => {
+        const knit = items.some(i => i.slot === 'mid'), gown = items.some(isDress);
+        return pool.filter(i => i.slot === old.slot && !items.some(x => x.id === i.id) && forThem(i) && !out(i) && isDress(i) === isDress(old)
+          && (i.slot === 'accessory' ? sort(i) === sort(old) || (chilly && ['bag', 'warm'].includes(sort(i)) && ['bag', 'warm'].includes(sort(old))) : off(i) <= Math.max(1, off(old)))
+          && !(i.slot === 'top' && gown && i.kind !== 'sweater') && !(chilly && isThin(i) && !knit && !gown)
+          && !(i.slot === 'outer' && ((chilly && coat(old) && !coat(i)) || (knit && ROOMY.includes(old.kind) && !ROOMY.includes(i.kind)))));
+      };
+      // The look with another piece in the place of `old`, or null. `skip` was shown there already,
+      // `role` is what the look is called, `first` the look a cheaper one is compared with.
+      const swap = (items, old, pool, skip, role, first) => {
+        const rest = items.filter(i => i !== old), mix = i => items.map(x => (x === old ? i : x));
+        const is = its => (role === 'less' ? !first || costs(its, self.id) <= costs(first, self.id) * 0.85 : !!IS[role] && IS[role](its, self, []));
+        let left = options(items, old, pool).filter(i => !skip.includes(i.id));
+        if (!left.length) return null;
+        left = some(left, i => sort(i) === sort(old) || i.slot !== 'accessory');
+        if (role) left = some(left, i => is(mix(i)) && (role !== 'colour' || isColour(i) === isColour(old)));
+        if (old.rainproof && w.rain >= 40) left = some(left, i => i.rainproof);
+        left = some(left, i => !used.has(i.id)); // something no other look here shows
+        const got = wear(shelves(rest.concat(left), self, date, 1, chilly), rest.map(i => i.id), 1)[0] || [];
+        const ids = new Set(got.map(x => x.id)), its = mix(left.find(i => ids.has(i.id)) || left[0]);
+        const look = its.map(i => i.id);
+        look.role = role && is(its) ? role : null;
+        look.taste = !!taste && its.some(i => i.id !== self.id && i.slot !== 'accessory' && taste.colors.includes(i.color));
+        look.sure = its.some(i => ids.has(i.id) && !rest.includes(i)); // the engine itself chose it
+        seen.add(look.join('|'));
+        return look;
+      };
       let plain = 0;
       return {
-        looks, weather: w, inSeason: w === weather,
+        looks, weather: w, inSeason: w === weather, options, swap,
         // Pieces that came in later (the rest of a big shop) join from here on.
         join(items) { for (const i of items) if (!byId.has(i.id) && forThem(i) && !out(i)) { byId.set(i.id, i); stock.push(i); } },
         more() {
@@ -668,7 +701,7 @@
         },
       };
     }
-    return { looks: [], weather, inSeason: true, join() {}, more: () => false };
+    return { looks: [], weather, inSeason: true, join() {}, more: () => false, options: () => [], swap: () => null };
   }
   function pickLooks(...args) {
     const p = startLooks(...args);
@@ -1107,8 +1140,13 @@
     .fitdone { all: unset; cursor: pointer; font-size: 13px; padding: 8px 14px; border: 1px solid currentColor; border-radius: ${th.btnRadius}; }
     .psz { all: unset; font-size: 12px; opacity: .8; }
     button.psz { cursor: pointer; text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 4px; }
+    .swap { all: unset; cursor: pointer; font-size: 12px; opacity: .8; white-space: nowrap; text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 4px; }
+    .swap:hover, .swap:focus-visible { opacity: 1; text-decoration-color: currentColor; }
+    .opts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; transition: opacity .25s ease; }
     ul.fade { opacity: 0; }
+    li { transition: opacity .2s ease; }
+    li.fade { opacity: 0; }
     li { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; padding: 8px 0; }
     .pic { width: 64px; height: 80px; background: color-mix(in srgb, currentColor 5%, transparent); overflow: hidden; display: block; }
     .pic img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; display: block; }
@@ -1134,7 +1172,7 @@
       letter-spacing: ${th.btnSpacing}; font-size: ${th.btnSize}; font-weight: ${th.btnWeight}; }
     .all:hover, .all:focus-visible { filter: brightness(.95); }
     .all:disabled { opacity: .6; cursor: default; }
-    @media (max-width: 749px), (pointer: coarse) { .add { padding: 11px 13px; } .sz { padding: 11px 12px; } .fs { padding: 11px 12px; } .fitdone { padding: 11px 16px; } button.psz { padding-top: 6px; padding-bottom: 6px; } .again { padding-top: 8px; padding-bottom: 8px; } }
+    @media (max-width: 749px), (pointer: coarse) { .add { padding: 11px 13px; } .sz { padding: 11px 12px; } .fs { padding: 11px 12px; } .fitdone { padding: 11px 16px; } button.psz, .swap { padding-top: 8px; padding-bottom: 8px; } .again { padding-top: 8px; padding-bottom: 8px; } }
     .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483000; display: flex; align-items: center; gap: 16px; width: max-content; box-sizing: border-box; max-width: calc(100vw - 32px);
       padding: 14px 16px 14px 20px; background: #1c1b19; color: #fff; font-size: 14px; line-height: 1.35; border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.28); }
     .toast a { color: #1c1b19; background: #fff; text-decoration: none; padding: 9px 14px; border-radius: 4px; white-space: nowrap; font-weight: 600; font-size: 13px; }
@@ -1362,6 +1400,41 @@
       }
       store.set(`skystyle:pk:${location.host}`, Object.fromEntries(Object.entries(cards).filter(([, c]) => c.pk !== undefined).map(([h, c]) => [h, c.pk])));
     }
+    // ---------- one piece for another ----------
+    // What was shown in a place of a look: after six pieces, or when there are no more, they come
+    // round again in the same order. The look keeps the name it was made with.
+    const been = new WeakMap(), SWAPS = 6;
+    const itemsOf = look => look.map(id => itemOf.get(id));
+    const stockFor = () => { const mineOnly = together(catalog.filter(fits)); return few ? [mineOnly, catalog] : [mineOnly]; };
+    let swapStock = null; // read once for each time the list is drawn
+    function canSwap(id) {
+      const its = itemsOf(looks[n]), old = itemOf.get(id);
+      return its.every(Boolean) && swapStock.some(pool => picked.options(its, old, pool).length);
+    }
+    function swapPiece(id) {
+      const look = looks[n], at = look.indexOf(id), its = itemsOf(look), old = itemOf.get(id), had = been.get(look) || { role: look.role, taste: look.taste };
+      const shown = had.at === at ? had.shown : [id], pools = stockFor(), first = look === looks[0] ? null : itemsOf(looks[0]).filter(Boolean);
+      const go = (pool, skip) => picked.swap(its, old, pool, skip, had.role, first);
+      // A piece that would make this the same look as one of the others is left out.
+      const twins = looks.filter(l => l !== look && l.length === look.length && l.every((x, k) => k === at || x === look[k])).map(l => l[at]);
+      let next = null;
+      if (shown.length < SWAPS) for (const pool of pools) next = next || go(pool, shown.concat(twins));
+      if (next) shown.push(next[at]);
+      else for (let k = 1; k < shown.length && !next; k++) {
+        const back = shown[(shown.indexOf(id) + k) % shown.length];
+        for (const pool of pools) next = next || go(pool.filter(i => i.id === back), twins);
+      }
+      // In a very small shop that twin is all there is: better that than a button that does nothing.
+      for (const pool of pools) next = next || go(pool, [id]);
+      if (!next) return false;
+      next.taste = had.taste && next.taste;
+      been.set(next, { role: had.role, taste: had.taste, at, shown });
+      looks[n] = next;
+      // Its size may have sold out since it was here before.
+      const c = chosen[next[at]];
+      if (c && c !== 'added' && !cards[next[at]].variants.some(v => v.id === c)) { delete chosen[next[at]]; delete picks[next[at]]; auto.delete(next[at]); }
+      return true;
+    }
     let afterDraw = () => {}; // set once the cart part below is ready
     function others() { return looks[n].filter(id => id !== self.id); }
     function draw() {
@@ -1376,6 +1449,7 @@
       const role = looks[n].role === 'less' && n && cost(looks[n]) >= cost(looks[0]) ? null : looks[n].role;
       $('.role').hidden = !role && !why;
       $('.role').innerHTML = (role ? `<b>${esc(T[role])}</b>` : '') + (why ? `<span>${esc(why)}</span>` : '');
+      swapStock = stockFor();
       $('ul').innerHTML = ids.map(id => {
         const c = cards[id];
         const one = c.variants.length === 1;
@@ -1384,7 +1458,7 @@
         const szText = sz ? `${esc(T.size)} ${esc(sz.size)}` : '';
         return `<li data-h="${esc(id)}">
           <a class="pic${c.pk ? ' pk' : ''}" href="${esc(c.url)}"><img src="${esc(sized(c.pk ? c.pk.src : c.img, 160))}" alt="" loading="lazy"></a>
-          <div class="txt"><p class="ven">${esc(c.vendor)}</p><a class="nm" href="${esc(c.url)}">${esc(c.name)}</a><p class="pr">${esc(money(c.price))}</p>${!sz ? '' : one || chosen[id] === 'added' ? `<span class="psz">${szText}</span>` : `<button class="psz" type="button">${szText}</button>`}</div>
+          <div class="txt"><p class="ven">${esc(c.vendor)}</p><a class="nm" href="${esc(c.url)}">${esc(c.name)}</a><p class="pr">${esc(money(c.price))}</p><div class="opts">${!sz ? '' : one || chosen[id] === 'added' ? `<span class="psz">${szText}</span>` : `<button class="psz" type="button">${szText}</button>`}${chosen[id] !== 'added' && canSwap(id) ? `<button class="swap" type="button" aria-label="${esc(T.swap)}: ${esc(c.name)}">${esc(T.swap)} ↻</button>` : ''}</div></div>
           <button class="add${chosen[id] === 'added' ? ' done' : ''}" type="button" data-add="${esc(id)}">${chosen[id] === 'added' ? '✓' : esc(T.add)}</button>
           ${one ? '' : `<div class="sizes" data-l="${esc(T.size)}" hidden>${c.variants.map(v => `<button class="sz${chosen[id] === v.id ? ' on' : ''}" type="button" data-v="${v.id}">${esc(v.size)}</button>`).join('')}</div>`}
         </li>`;
@@ -1551,7 +1625,7 @@
     }
     async function askStylist() {
       try {
-        const shown = looks;
+        const list = looks, shown = [...looks]; // a look can still get another piece while we wait
         const outs = shown.map(ids => ({ items: ids.map(id => { const i = catalog.find(x => x.id === id); return { slot: i.slot, id, name: cards[id] ? cards[id].name : i.name, kind: i.kind, color: i.color ? String(i.color).toLowerCase() : null }; }) }));
         const body = { shop: cfg.shop, lang, store: true, occasion: cfg.occasion || null, recent: [],
           weather: (({ feelsLike, wind, rain, uv, sky }) => ({ feelsLike, wind, rain, uv, sky }))(picked.weather),
@@ -1564,8 +1638,8 @@
         if (!shown[pick] || !j.note) return;
         notes[shown[pick].join('|')] = String(j.note).slice(0, 300);
         // The stylist's pick goes first, unless the shopper has already moved on.
-        if (looks !== shown) draw(); // the shopper set their sizes meanwhile
-        else if (n === 0 && pick !== 0 && !pin.length && !kept.length) { looks.unshift(looks.splice(pick, 1)[0]); draw(); upgradePhotos(); } else if (looks[n] === looks[pick]) draw();
+        if (looks !== list) draw(); // the shopper set their sizes meanwhile
+        else if (n === 0 && pick !== 0 && !pin.length && !kept.length && looks[0] === shown[0] && looks[pick] === shown[pick]) { looks.unshift(looks.splice(pick, 1)[0]); draw(); upgradePhotos(); } else if (looks[n] === shown[pick]) draw();
       } catch { /* no note: the looks still show */ }
     }
     let noModel = false; // the shop's photos for this month are used up: no button, the looks go on
@@ -1793,6 +1867,8 @@
           b.textContent = '✓';
           const s = li.querySelector('.sizes');
           if (s) s.hidden = true;
+          const sw = li.querySelector('.swap');
+          if (sw) sw.remove(); // what is in the cart stays as it is
         }
       } catch (err) {
         // Refused because it is already in the cart: then it counts as added.
@@ -1941,6 +2017,30 @@
         const s = li.querySelector('.sizes');
         s.hidden = !s.hidden;
         li.dataset.change = s.hidden ? '' : '1';
+        return;
+      }
+      const sw = e.target.closest('.swap');
+      if (sw) {
+        const li = sw.closest('li'), k = [...li.parentNode.children].indexOf(li);
+        if (busy || chosen[li.dataset.h] === 'added' || !swapPiece(li.dataset.h)) return;
+        // With a piece of it in the cart already, this is the look to find again after the cart.
+        const inCart = others().filter(id => chosen[id] === 'added');
+        if (inCart.length) keepLook(inCart);
+        const byKey = root.activeElement === sw;
+        waiting = false;
+        $('.msg').textContent = '';
+        li.classList.add('fade');
+        swapping = true;
+        setTimeout(() => {
+          swapping = false;
+          // The other rows keep the photo they have: nothing blinks but the piece that changes.
+          const pics = new Map([...root.querySelectorAll('li')].map(x => [x.dataset.h, x.querySelector('.pic')]));
+          draw();
+          root.querySelectorAll('li').forEach(x => { const had = pics.get(x.dataset.h); if (had) x.querySelector('.pic').replaceWith(had); });
+          upgradePhotos();
+          const b = root.querySelectorAll('li')[k] && root.querySelectorAll('li')[k].querySelector('.swap');
+          if (byKey && b) b.focus({ preventScroll: true });
+        }, 200);
         return;
       }
       const add = e.target.closest('[data-add]');
