@@ -1291,6 +1291,38 @@
         try { S.loadFeatures([{ name: 'consent-tracking-api', version: '1.0' }], err => { if (!err) saveTaste(); }); } catch { /* then nothing is kept */ }
       }
     }
+    // For the shop's real sales: which pieces a look put in the cart. The shop's order code
+    // (pixel.js) compares it with a finished order. It stays in this browser, is kept only
+    // while the shop's own cookie choice allows analytics, and goes after 30 days.
+    const addedKey = 'skystyle:added'; // no host in it: the order code reads it at the checkout
+    const counted = () => { // true, false, or null while nobody has said
+      try { const c = window.Shopify && window.Shopify.customerPrivacy; return c && typeof c.analyticsProcessingAllowed === 'function' ? !!c.analyticsProcessingAllowed() : null; } catch { return null; }
+    };
+    let toNote = [];
+    function saveAdded() {
+      const ok = counted();
+      if (ok === false) { try { localStorage.removeItem(addedKey); } catch { /* blocked: nothing is kept anyway */ } }
+      if (!ok || !toNote.length) return;
+      const now = Date.now(), had = store.get(addedKey) || {};
+      const items = Object.fromEntries(Object.entries(had.shop === cfg.shop && had.items || {}).filter(([, x]) => x && x.n > 0 && Array.isArray(x.v) && now - x.t < 30 * 864e5));
+      for (const [id, v] of toNote) {
+        const x = Object.hasOwn(items, id) ? items[id] : { n: 0, v: [] };
+        delete items[id]; // the newest go last, and the oldest leave first
+        // Added again after it was taken out of the cart: still one piece.
+        items[id] = { n: x.v.includes(v) ? x.n : x.n + 1, v: [...new Set([...x.v, v])].slice(-5), t: now };
+      }
+      toNote = [];
+      store.set(addedKey, { shop: cfg.shop, items: Object.fromEntries(Object.entries(items).slice(-60)) });
+    }
+    function startAdded() {
+      if (!cfg.shop) return;
+      document.addEventListener('visitorConsentCollected', saveAdded);
+      saveAdded();
+      const S = window.Shopify;
+      if (counted() === null && S && typeof S.loadFeatures === 'function') {
+        try { S.loadFeatures([{ name: 'consent-tracking-api', version: '1.0' }], err => { if (!err) saveAdded(); }); } catch { /* then nothing is kept */ }
+      }
+    }
     const make = stock => startLooks(engine, stock, self, weather, cfg.occasion, day, taste);
     let few = false;
     const together = items => oneBody(items, self, cards, mine, who);
@@ -1616,8 +1648,9 @@
       const body = JSON.stringify({ shop: cfg.shop, cur, events: queue.splice(0, 20) });
       try { fetch(api('widget-event'), { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => {}); } catch { /* counting never gets in the way */ }
     }
-    function countAdd(ids, whole) {
+    function countAdd(ids, variantOf, whole) {
       if (!ids.length) return;
+      if (cfg.shop) { toNote.push(...ids.map(id => [id, Number(variantOf(id))])); saveAdded(); }
       keepLook(ids.filter(id => id !== self.id));
       remember(whole ? [self.id, ...ids] : ids, 3);
       count({ t: 'add', h: ids, value: Math.round(ids.reduce((s, id) => s + cards[id].price, 0) * 100) / 100, whole: !!whole, first: !addedOnce });
@@ -1858,7 +1891,7 @@
       drawAll();
       try {
         await addToCart([variant]);
-        countAdd([id]);
+        countAdd([id], () => variant);
         chosen[id] = 'added';
         const li = rowOf(id);
         if (li) {
@@ -1957,7 +1990,7 @@
       try {
         if (variants.length) {
           await addToCart(variants);
-          countAdd(fresh, true);
+          countAdd(fresh, pick, true);
         } else say(T.added, true);
         ids.forEach(id => { chosen[id] = 'added'; });
         ownAdded = true;
@@ -1966,7 +1999,7 @@
         // sell. The cart itself says which, so the block shows what is really in it.
         const now = await cartIds();
         const got = ids.filter(id => now.has(pick(id)));
-        countAdd(got.filter(id => fresh.includes(id)));
+        countAdd(got.filter(id => fresh.includes(id)), pick);
         got.forEach(id => { chosen[id] = 'added'; });
         if (!ownId || now.has(ownId)) ownAdded = true;
         if (variants.some(v => now.has(v))) { cartChanged = true; refreshCart(); }
@@ -2085,6 +2118,7 @@
     const fresh = source.old && rest ? rest.then(cat => cat && freshen(cat)).catch(() => {}) : null;
     window.dispatchEvent(new CustomEvent('skystyle:shown', { detail: { product: self.id, looks: looks.length, ms } }));
     startTaste();
+    startAdded();
     if (cfg.shop) { await fresh; askStylist(); } // it is asked once, about looks that will stay
   }
 

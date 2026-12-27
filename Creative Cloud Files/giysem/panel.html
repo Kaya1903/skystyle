@@ -30,6 +30,10 @@
   .nums > div + div { border-left: 1px solid var(--line); }
   .nums b { display: block; font-size: 28px; line-height: 1.15; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .nums span { font-size: 13.5px; }
+  .nums.three { grid-template-columns: repeat(3, 1fr); margin: 0 -18px 14px; border-bottom: 1px solid var(--line); }
+  .nums.three > div { padding-top: 4px; }
+  h3 { font-size: 13.5px; font-weight: 600; margin: 0 0 8px; }
+  #soldBox { margin-bottom: 14px; }
   .chart { display: flex; align-items: flex-end; gap: 2px; height: 150px; border-bottom: 1px solid var(--line); }
   .day { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
   .day:hover, .day:focus-visible { background: #f1efea; outline: none; }
@@ -65,6 +69,9 @@
   @media (max-width: 680px) {
     .pics { grid-template-columns: 1fr 1fr; }
     .nums { grid-template-columns: 1fr 1fr; }
+    .nums.three { grid-template-columns: 1fr; }
+    .nums.three > div { padding-top: 12px; padding-bottom: 12px; }
+    .nums.three > div + div { border-left: 0; border-top: 1px solid var(--line); }
     .nums > div:nth-child(3) { border-left: 0; }
     .nums > div:nth-child(n+3) { border-top: 1px solid var(--line); }
     .two { grid-template-columns: 1fr; }
@@ -80,6 +87,7 @@
   <p class="card" id="msg" role="status" hidden></p>
   <div id="panel" hidden style="display:grid;gap:16px">
     <section class="card nums" id="nums"></section>
+    <section class="card" id="sales"><h2 id="t-sales"></h2><div class="nums three" id="saleNums"></div><div id="soldBox"><h3 id="t-sold"></h3><ol id="sold"></ol></div><p class="soft" id="saleNote"></p></section>
     <section class="card"><h2 id="t-chart"></h2><div class="key" id="key"></div><div class="chart" id="chart"></div><div class="axis" id="axis"></div><p class="read soft" id="read"></p></section>
     <div class="two">
       <section class="card"><h2 id="t-top"></h2><ol id="top"></ol></section>
@@ -102,7 +110,10 @@ const COPY = {
     day: (d, x) => `${d}: ${x.v} looks seen, ${x.s} with an add, ${x.a} pieces`,
     top: 'Added most this month', topNone: 'Nothing added yet this month.', plan: 'Your plan this month', photos: 'New model photos', ai: 'Stylist notes', of: (a, b) => `${a} of ${b}`,
     more: x => `Shoppers also asked for another idea ${x.u} times, opened a model photo ${x.m} times and clicked through to a product ${x.c} times.`,
-    foot: 'The value leaves out the product the shopper was already looking at. It counts what went into the cart, which is not the same as what was paid for. We store totals only, nothing about individual shoppers.',
+    foot: 'The value leaves out the product the shopper was already looking at. We store totals only, and for an order just the day, the pieces and the amount. Nothing about who bought it.',
+    sales: 'Bought after a look', orders: 'orders with a piece from a look', pieces: 'pieces bought', paid: 'paid for those pieces', sold: 'Bought most this month',
+    salesWait: 'No orders yet. They show up here once the order code is in your Shopify settings and someone buys a piece from a look.', salesNone: 'No orders with a piece from a look in this period.',
+    salesNote: 'We only count shoppers who allow analytics cookies, so the real number can be higher. Shipping is not in the amount, and returns are not taken off.',
     about: 'On busy days we count one in ten shoppers and scale up, so those numbers are close estimates.',
     pics: 'Your model photos', picsSub: 'Shoppers can open these from a look. Remove one you don’t like: shoppers can’t open it any more, and no new photo is made for that look. You can always put it back.', picsHour: 'Someone who opened it just before may still see it for up to an hour.',
     picsNone: 'No model photos yet. They appear here once a shopper opens one.', picsFail: 'The photos couldn’t be loaded. Please try again in a moment.', remove: 'Remove', restore: 'Put back', removed: 'Removed', busy: 'One moment', actFail: 'That didn’t work, please try again.', showMore: n => `Show ${n} more`, big: 'Open large',
@@ -116,7 +127,10 @@ const COPY = {
     day: (d, x) => `${d}: ${x.v} looks bekeken, ${x.s} met een toevoeging, ${x.a} items`,
     top: 'Deze maand het vaakst toegevoegd', topNone: 'Deze maand is nog niets toegevoegd.', plan: 'Je pakket deze maand', photos: 'Nieuwe modelfoto’s', ai: 'Stylistnotities', of: (a, b) => `${a} van ${b}`,
     more: x => `Klanten vroegen ook ${x.u} keer om een ander idee, openden ${x.m} keer een modelfoto en klikten ${x.c} keer door naar een product.`,
-    foot: 'Het product dat de klant al bekeek telt niet mee in het bedrag. We tellen wat in de winkelmand ging, dat is niet hetzelfde als wat is afgerekend. We bewaren alleen totalen, niets over individuele klanten.',
+    foot: 'Het product dat de klant al bekeek telt niet mee in het bedrag. We bewaren alleen totalen, en van een bestelling alleen de dag, de items en het bedrag. Niets over wie het kocht.',
+    sales: 'Gekocht na een look', orders: 'bestellingen met een item uit een look', pieces: 'items gekocht', paid: 'betaald voor die items', sold: 'Deze maand het vaakst gekocht',
+    salesWait: 'Nog geen bestellingen. Ze verschijnen hier zodra de bestelcode in je Shopify-instellingen staat en iemand een item uit een look koopt.', salesNone: 'Geen bestellingen met een item uit een look in deze periode.',
+    salesNote: 'We tellen alleen klanten die analytische cookies toestaan, het echte aantal kan dus hoger zijn. Verzendkosten zitten niet in het bedrag en retouren gaan er niet af.',
     about: 'Op drukke dagen tellen we één op de tien klanten en rekenen we dat om, die cijfers zijn dus een goede schatting.',
     pics: 'Je modelfoto’s', picsSub: 'Klanten kunnen deze foto’s openen vanuit een look. Vind je er een niet mooi, verwijder hem dan: klanten kunnen hem niet meer openen en er komt geen nieuwe foto voor die look. Je kunt hem altijd terugzetten.', picsHour: 'Wie de foto net had geopend, kan hem nog maximaal een uur zien.',
     picsNone: 'Nog geen modelfoto’s. Ze verschijnen hier zodra een klant er een opent.', picsFail: 'De foto’s konden niet worden geladen. Probeer het zo nog eens.', remove: 'Verwijderen', restore: 'Terugzetten', removed: 'Verwijderd', busy: 'Een moment', actFail: 'Dat lukte niet, probeer het nog eens.', showMore: n => `Toon er nog ${n}`, big: 'Groot openen',
@@ -130,7 +144,10 @@ const COPY = {
     day: (d, x) => `${d}: ${x.v} kombin görüldü, ${x.s} tanesinde ekleme var, ${x.a} parça`,
     top: 'Bu ay en çok eklenenler', topNone: 'Bu ay henüz bir şey eklenmedi.', plan: 'Bu ayki paketin', photos: 'Yeni model fotoğrafı', ai: 'Stilist notu', of: (a, b) => `${a} / ${b}`,
     more: x => `Müşteriler ayrıca ${x.u} kez başka bir fikir istedi, ${x.m} kez model fotoğrafı açtı ve ${x.c} kez ürüne tıkladı.`,
-    foot: 'Tutara, müşterinin zaten baktığı ürün dahil değil. Sepete ekleneni sayar, bu ödenen tutarla aynı şey değildir. Sadece toplamları saklarız, tek tek müşteriler hakkında hiçbir şey tutmayız.',
+    foot: 'Tutara, müşterinin zaten baktığı ürün dahil değil. Sadece toplamları saklarız, siparişte de yalnız günü, parçaları ve tutarı. Kimin aldığına dair hiçbir şey tutmayız.',
+    sales: 'Kombinden satın alınanlar', orders: 'siparişte kombinden parça var', pieces: 'parça satıldı', paid: 'bu parçalara ödendi', sold: 'Bu ay en çok satılanlar',
+    salesWait: 'Henüz sipariş yok. Sipariş kodu Shopify ayarlarına eklendikten sonra biri kombinden bir parça alınca burada çıkar.', salesNone: 'Bu dönemde kombinden parça içeren sipariş yok.',
+    salesNote: 'Yalnız analiz çerezine izin veren müşterileri sayarız, gerçek sayı daha yüksek olabilir. Tutara kargo dahil değil, iadeler de düşülmez.',
     about: 'Yoğun günlerde on müşteriden birini sayıp çarparız, o günlerin rakamları yakın bir tahmindir.',
     pics: 'Model fotoğrafların', picsSub: 'Müşteriler bu fotoğrafları kombinden açabiliyor. Beğenmediğini kaldır: müşteriler artık açamaz, o kombin için yeni fotoğraf da üretilmez. İstediğin zaman geri koyabilirsin.', picsHour: 'Fotoğrafı az önce açmış biri en fazla bir saat daha görebilir.',
     picsNone: 'Henüz model fotoğrafı yok. Bir müşteri ilkini açınca burada çıkar.', picsFail: 'Fotoğraflar yüklenemedi. Birazdan tekrar dene.', remove: 'Kaldır', restore: 'Geri koy', removed: 'Kaldırıldı', busy: 'Bir saniye', actFail: 'Olmadı, tekrar dene.', showMore: n => `${n} tane daha göster`, big: 'Büyük aç',
@@ -145,6 +162,22 @@ let data = null, span = 30;
 const say = t => { $('msg').hidden = !t; $('msg').textContent = t || ''; };
 const nice = h => { const s = h.replace(/[-_]+/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
 
+const ranked = (rows, num) => rows.map(([h, n]) => `<li>${data.site ? `<a href="https://${esc(data.site)}/products/${encodeURIComponent(h)}" target="_blank" rel="noopener noreferrer">${esc(nice(h))}</a>` : `<span>${esc(nice(h))}</span>`}<b>${num(n)}</b></li>`).join('');
+// Finished orders: only what was really paid for, each currency on its own.
+function drawSales(list, num) {
+  const all = data.orders || { any: false, days: {}, products: {} }, t = { o: 0, p: 0, r: {} };
+  for (const { d } of list) { const x = all.days[d]; if (!x) continue; t.o += x.o; t.p += x.p; for (const [c, v] of Object.entries(x.r)) t.r[c] = (t.r[c] || 0) + v; }
+  const paid = Object.entries(t.r).sort((x, y) => y[1] - x[1]).map(([c, v]) => new Intl.NumberFormat(lang, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v / 100)).join(' + ');
+  const sold = all.products[data.today.slice(0, 7)] || [];
+  $('t-sales').textContent = T.sales;
+  $('saleNums').hidden = !t.o;
+  $('saleNums').innerHTML = [[num(t.o), T.orders], [num(t.p), T.pieces], [paid, T.paid]].map(([b, s]) => `<div><b>${esc(b)}</b><span class="soft">${esc(s)}</span></div>`).join('');
+  $('soldBox').hidden = !sold.length;
+  $('t-sold').textContent = T.sold;
+  $('sold').innerHTML = ranked(sold, num);
+  $('saleNote').textContent = !all.any ? T.salesWait : `${t.o ? '' : `${T.salesNone} `}${T.salesNote}`;
+}
+
 function draw() {
   document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.d) === span));
   const zero = { v: 0, u: 0, s: 0, a: 0, l: 0, m: 0, c: 0, r: 0 };
@@ -156,6 +189,7 @@ function draw() {
   const date = d => new Date(d + 'T12:00:00Z').toLocaleDateString(lang, { day: 'numeric', month: 'short' });
   const rate = sum.v ? (sum.s / sum.v).toLocaleString(lang, { style: 'percent', maximumFractionDigits: 1 }) : '0';
   $('nums').innerHTML = [[num(sum.v), T.seen], [rate, T.rate], [num(sum.a), T.added], [money, T.value]].map(([b, s]) => `<div><b>${esc(b)}</b><span class="soft">${esc(s)}</span></div>`).join('');
+  drawSales(list, num);
   $('t-chart').textContent = T.chart;
   $('key').innerHTML = `<span><i style="background:var(--bar)"></i>${esc(T.kAdd)}</span><span><i style="background:var(--bar-soft)"></i>${esc(T.kSeen)}</span>`;
   const max = Math.max(1, ...list.map(x => Math.max(x.v, x.s)));
@@ -165,7 +199,7 @@ function draw() {
   $('read').textContent = sum.v ? T.hover : T.empty;
   $('t-top').textContent = T.top;
   const top = data.products[data.today.slice(0, 7)] || [];
-  $('top').innerHTML = top.length ? top.map(([h, n]) => `<li>${data.site ? `<a href="https://${esc(data.site)}/products/${encodeURIComponent(h)}" target="_blank" rel="noopener noreferrer">${esc(nice(h))}</a>` : `<span>${esc(nice(h))}</span>`}<b>${num(n)}</b></li>`).join('') : `<li class="soft">${esc(T.topNone)}</li>`;
+  $('top').innerHTML = top.length ? ranked(top, num) : `<li class="soft">${esc(T.topNone)}</li>`;
   const p = data.plan;
   $('t-plan').textContent = T.plan;
   $('plan').textContent = p.name;

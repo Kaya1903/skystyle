@@ -1482,6 +1482,87 @@ add('Panel: sayaç doğru', {}, async S => {
   else { if (a[0].h.length !== n || !a[0].whole) e.push('parça sayısı yanlış'); if (Math.abs(a[0].value - value) > 0.02) e.push(`tutar ${a[0].value}, beklenen ${value}`); }
   return e;
 });
+// ---- real sales: the widget notes what it added, pixel.js compares that with a finished order
+const ADDED_KEY = 'skystyle:added';
+const analytics = (yes, late) => W => { W.__yes = yes; const api = { preferencesProcessingAllowed: () => false, analyticsProcessingAllowed: () => W.__yes }; W.Shopify = late ? { loadFeatures: (list, cb) => { W.Shopify.customerPrivacy = api; W.setTimeout(() => cb(), 30); } } : { customerPrivacy: api }; };
+const pixelCode = fetch('pixel.js').then(r => (r.ok ? r.text() : ''));
+// A finished checkout the way Shopify tells a pixel about it, with everything a pixel could see.
+const lineOf = (S, id, quantity = 1, more = {}) => { const p = S.products.find(x => x.variants.some(v => v.id === id)), v = S.find(id), amount = Number(v.price); return { id: '9', title: p.title, quantity, discountAllocations: [], finalLinePrice: { amount: amount * quantity, currencyCode: 'EUR' }, variant: { id: String(id), price: { amount, currencyCode: 'EUR' }, product: { id: '7', url: `/en/products/${p.handle}?variant=${id}` } }, ...more }; };
+async function pay(S, lines) {
+  const sent = [], subs = {};
+  const browser = { localStorage: { getItem: async k => (k in S.mem ? S.mem[k] : null), setItem: async (k, v) => { S.mem[k] = String(v); }, removeItem: async k => { delete S.mem[k]; } } };
+  new Function('analytics', 'browser', 'fetch', await pixelCode)({ subscribe: (n, f) => { subs[n] = f; } }, browser, async (u, o) => { sent.push({ url: String(u), o, body: JSON.parse(o.body) }); return new Response(null, { status: 204 }); });
+  if (subs.checkout_completed) await subs.checkout_completed({ name: 'checkout_completed', clientId: 'CLIENT-1', data: { checkout: { currencyCode: 'EUR', email: 'jane@example.test', phone: '0612345678', token: 'TOKEN-1', order: { id: 'ORDER-1', customer: { id: 'CUST-1' } }, shippingAddress: { firstName: 'Jane', address1: 'Street 1' }, lineItems: lines } } });
+  return sent;
+}
+const cartLines = S => [...S.cart.keys()].map(id => lineOf(S, id));
+const rowsValue = S => [...S.r.querySelectorAll('li')].reduce((a, li) => a + Number(S.products.find(p => p.handle === li.dataset.h).variants[0].price), 0);
+const oneOrder = (sent, n, value) => {
+  if (sent.length !== 1) return [`sipariş ${sent.length} kez yollandı`];
+  const b = sent[0].body, x = b.events[0], got = x.items.reduce((a, i) => a + i[1], 0), e = [];
+  if (b.shop !== 'test' || x.t !== 'order' || x.cur !== 'EUR' || !/\/api\/widget-event$/.test(sent[0].url) || !sent[0].o.keepalive) e.push('yanlış istek: ' + JSON.stringify(sent[0]));
+  if (got !== n) e.push(`${got} parça sayıldı, beklenen ${n}`);
+  if (Math.abs(x.value - value) > 0.02) e.push(`tutar ${x.value}, beklenen ${value}`);
+  return e;
+};
+add('Sipariş: kombinden alınanlar sayılır, kişisel bilgi gitmez', { before: analytics(true) }, async S => {
+  await addAll(S);
+  const n = S.r.querySelectorAll('li').length, sent = await pay(S, cartLines(S)), e = oneOrder(sent, n, rowsValue(S));
+  if (sent[0] && sent[0].body.events[0].items.some(i => i[0] === S.self.handle)) e.push('sayfanın kendi ürünü bizim satışımız sayıldı');
+  if (/jane|street|0612|CLIENT|TOKEN|ORDER-|CUST/i.test(JSON.stringify(sent))) e.push('kişisel bilgi yollandı');
+  if ((await pay(S, cartLines(S))).length) e.push('aynı parçalar ikinci siparişte yine sayıldı');
+  return e;
+});
+add('Sipariş: tek eklenen parça', { before: analytics(true) }, async S => {
+  const li = S.r.querySelector('li'); li.querySelector('.add').click(); await settle(S);
+  const z = S.r.querySelector('li .sizes:not([hidden]) .sz'); if (z) { z.click(); await settle(S); }
+  const id = [...S.cart.keys()][0];
+  return oneOrder(await pay(S, [lineOf(S, id), lineOf(S, S.self.variants[0].id)]), 1, Number(S.find(id).price));
+});
+add('Sipariş: sepetten çıkarılıp yeniden eklenen bir kez sayılır', { before: analytics(true) }, async S => {
+  await addAll(S);
+  const lines = cartLines(S), n = S.r.querySelectorAll('li').length, again = await openShop({ mem: S.mem, before: analytics(true) }, S.src);
+  await wait(200); await addAll(again); // the cart is empty again, the note is still there
+  const e = again.cart.size ? [] : ['yeniden eklenmedi'];
+  e.push(...oneOrder(await pay(again, lines), n, rowsValue(S)));
+  if ((await pay(again, lines)).length) e.push('sonraki siparişte bizim satışımız sayıldı');
+  again.f.remove();
+  return e;
+});
+add('Sipariş: bizden olmayan alışveriş sayılmaz', { before: analytics(true) }, async S => {
+  await addAll(S);
+  const other = S.products.find(p => !p.variants.some(v => S.cart.has(v.id)));
+  return (await pay(S, [lineOf(S, other.variants[0].id), lineOf(S, S.self.variants[0].id), { id: '1', quantity: 1, variant: null }])).length ? ['bizim olmayan sipariş sayıldı'] : [];
+});
+add('Sipariş: sepette beden, adet ve indirim değişirse', { before: analytics(true) }, async S => {
+  await addAll(S);
+  const p = S.products.find(x => x !== S.self && x.variants.length > 1 && x.variants.some(v => S.cart.has(v.id))), had = p.variants.find(v => S.cart.has(v.id)), now = p.variants.find(v => v !== had), price = Number(now.price), e = [];
+  const rest = { ...S.mem };
+  // Two bought where the look added one: one is ours, at the price that was paid.
+  e.push(...oneOrder(await pay(S, [lineOf(S, now.id, 2, { finalLinePrice: { amount: price * 1.5, currencyCode: 'EUR' } })]), 1, price * 0.75));
+  // A code over the whole order may only stand in the line's share of it.
+  Object.assign(S.mem, rest);
+  e.push(...oneOrder(await pay(S, [lineOf(S, now.id, 1, { discountAllocations: [{ amount: { amount: price * 0.2, currencyCode: 'EUR' } }] })]), 1, price * 0.8).map(x => 'indirim kodu: ' + x));
+  return e;
+});
+add('Sipariş: ürün adresi okunamazsa', { before: analytics(true) }, async S => { await addAll(S); const n = S.r.querySelectorAll('li').length, l = cartLines(S); l.forEach(x => { x.variant.product.url = null; x.variant.id = 'gid://shopify/ProductVariant/' + x.variant.id; }); return oneOrder(await pay(S, l), n, rowsValue(S)); });
+add('Sipariş: bir ay önce eklenen sayılmaz', { before: analytics(true) }, async S => {
+  await addAll(S);
+  if (!S.mem[ADDED_KEY]) return ['eklenenler not edilmedi'];
+  S.mem[ADDED_KEY] = S.mem[ADDED_KEY].replace(/"t":\d+/g, `"t":${Date.now() - 31 * 864e5}`);
+  return (await pay(S, cartLines(S))).length ? ['eski not sayıldı'] : [];
+});
+for (const [name, before] of [['izin yoksa', analytics(false)], ['izin bilinmiyorsa', undefined]]) add(`Sipariş: ${name} hiçbir şey not edilmez`, { before }, async S => { const e = await full(S); if (S.mem[ADDED_KEY]) e.push('izinsiz kayıt'); if ((await pay(S, cartLines(S))).length) e.push('izinsiz sayım'); return e; });
+add('Sipariş: izin sonradan gelir, sonra geri alınır', { before: analytics(false, true) }, async S => {
+  await addAll(S); await wait(100);
+  const e = [], say = async yes => { S.W.__yes = yes; S.D.dispatchEvent(new S.W.CustomEvent('visitorConsentCollected')); await wait(50); };
+  if (S.mem[ADDED_KEY]) e.push('izinsiz kayıt');
+  await say(true); if (!S.mem[ADDED_KEY]) e.push('izin gelince not edilmedi');
+  await say(false); if (S.mem[ADDED_KEY]) e.push('izin geri alınınca silinmedi');
+  return e;
+});
+add('Sipariş: bozuk not sepeti bozmaz', { before: analytics(true), mem: { [ADDED_KEY]: JSON.stringify({ shop: 'test', items: Object.fromEntries(makeShop().map(p => [p.handle, { t: Date.now() }])) }) } }, async S => { await addAll(S); const e = wantAll(S); if (S.r.querySelectorAll('.add.done').length !== S.r.querySelectorAll('li').length) e.push('eklenen parçalar işaretlenmedi: ' + S.r.querySelector('.msg').textContent); return e.concat(oneOrder(await pay(S, cartLines(S)), S.r.querySelectorAll('li').length, rowsValue(S))); });
+add('Sipariş: kayıtlı olmayan mağazada not tutulmaz', { before: analytics(true), cfg: { shop: '' } }, async S => { await addAll(S); return S.mem[ADDED_KEY] ? ['mağaza kaydı yokken not tuttu'] : []; });
 // One piece of the look swapped for another.
 const rowIds = S => [...S.r.querySelectorAll('li')].map(li => li.dataset.h);
 const swapAt = async (S, k) => { const b = S.r.querySelectorAll('li')[k].querySelector('.swap'); if (!b) return false; b.click(); await wait(350); return true; };
@@ -1731,6 +1812,11 @@ const PLANTS = [
   ['beden düğmesi açıklamasız', "<small>${esc(T.setWhy)}</small>", "", 'ne işe'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
   ['soğukta ince üstün hırkasını atma', "const bareTop = (items, w) => w.feelsLike <= 8", "const bareTop = (items, w) => false", 'rules'],
+  ['sipariş notu izinsiz tutuluyor', "if (!ok || !toNote.length) return;", "if (!toNote.length) return;", '^Sipariş'],
+  ['sipariş notu izin geri alınınca kalıyor', "localStorage.removeItem(addedKey);", "", '^Sipariş'],
+  ['sipariş notu hiç tutulmuyor', "toNote.push(...ids.map(id => [id, Number(variantOf(id))])); saveAdded();", "", '^Sipariş'],
+  ['sipariş notu izni beklemiyor', "document.addEventListener('visitorConsentCollected', saveAdded);", "", '^Sipariş'],
+  ['yeniden eklenen iki kez not ediliyor', "x.v.includes(v) ? x.n : x.n + 1", "x.n + 1", '^Sipariş'],
   ['ilk kombin bütün stoku bekler', "return { first: read(products), rest: finish().catch(() => null) };", "return { first: await finish(), rest: null };", 'geri kalanını'],
 ];
 

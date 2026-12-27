@@ -81,10 +81,28 @@ pieces and what value went into the cart, the most added products and this month
 
 * The link is shown once. Making a new one turns the old one off.
 * Counts need the `shop` id on the tag and only come from the shop's own site.
-* Totals only: no cookie, no visitor id, no IP address is stored.
+* Totals only: no cookie, no visitor id, no IP address is stored. For an order only the day, the pieces and the amount.
 * A look counts as seen when half of its list has been on screen for a second. The value is
-  what went into the cart (without the product on the page), not paid orders.
+  what went into the cart (without the product on the page). Paid orders have their own part, see below.
 * Past 200 records a day a shop's counts are sampled one in ten and scaled up.
+
+## Counting real orders
+
+The theme's scripts don't run at the Shopify checkout, so orders need one more piece of code, once:
+
+1. In Shopify admin open **Settings > Customer events > Add custom pixel** and name it SkyStyle.
+2. Under customer privacy choose **Required** and tick **Analytics**.
+3. Replace the code with all of [pixel.js](pixel.js) (also at `https://skystyle.pages.dev/pixel.js`),
+   save, and press **Connect**.
+
+While a shopper allows analytics, the widget notes in their own browser which pieces a look put in the
+cart (30 days at most). When an order is finished the code compares the two and sends the pieces that
+came from a look, what was paid for them and the currency. No name, e-mail, address, order number or visitor id.
+
+* The tag needs the `shop` id, and the shop its site address on the stats page.
+* A size changed in the cart still counts. A piece bought twice counts as often as a look added it.
+* Discounts are taken off, shipping isn't in the amount. Returns and cancelled orders are not taken off.
+* Shoppers who don't allow analytics are not counted, so the real number can be higher.
 
 ## Events for analytics
 

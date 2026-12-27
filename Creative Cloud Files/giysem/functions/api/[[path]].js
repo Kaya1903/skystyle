@@ -14,7 +14,8 @@
 //   POST /api/stats           { key } -> { signals, errors, examples } for the private /stats page
 //                               (the key is the STATS_KEY secret set in Cloudflare)
 //   POST /api/widget-event    { shop, cur, events: [{ t, ... }] } -> 204
-//                               (anonymous counts from the store widget, only from the shop's own site)
+//                               (anonymous counts from the store widget, only from the shop's own site,
+//                               and finished orders from the shop's order code, pixel.js)
 //   POST /api/shop-stats      { shop, key } -> the shop owner's numbers for panel.html
 //   POST /api/shop-photos     { shop, key, remove?: hash, restore?: hash } -> { photos } the model
 //                               photos made for that shop, for panel.html
@@ -412,14 +413,17 @@ async function widgetEvent(request, env, ip) {
   const ok = () => new Response(null, { status: 204 });
   if (!env.DATA || overLimit('widget', ip, WSTATS_HOURLY_LIMIT)) return ok();
   const raw = await request.text();
-  if (raw.length > 4000) return ok();
+  if (raw.length > 8000) return ok(); // an order can hold many pieces
   let b;
   try { b = JSON.parse(raw || '{}'); } catch { return ok(); }
   const id = shopIdOf(b && b.shop);
   const events = b && Array.isArray(b.events) ? b.events.slice(0, 20) : [];
   if (!id || !events.length) return ok();
   const shop = await shopInfo(env, id);
-  if (!shop || !shopHost(request, shop)) return ok();
+  if (!shop) return ok();
+  const order = events.find(e => e && e.t === 'order');
+  if (order) { await saveOrder(request, env, ip, shop, order); return ok(); }
+  if (!shopHost(request, shop)) return ok();
   const now = new Date().toISOString();
   const key = `wstats/${id}/${now.slice(0, 7)}`;
   const rec = (await env.DATA.get(key, 'json').catch(() => null)) || {};
@@ -449,6 +453,49 @@ async function widgetEvent(request, env, ip) {
   return ok();
 }
 
+// Finished orders with a piece from a look, sent by the shop's order code (pixel.js).
+// Every order counts, so they are never sampled: each has a small record of its own,
+// wsale/<shop>/<YYYY-MM-DD>/<random>, with its totals in the key's summary (pieces n,
+// paid r in cents, currency, items). No time of day, order number or anything about the buyer.
+//   Shopify runs that code in a closed frame, so its requests say "Origin: null". Like the
+//   other counts these can be made up by someone who tries; the limits keep that small.
+const ORDER_HOURLY_LIMIT = 20;
+const ORDERS_A_DAY = 300;
+async function saveOrder(request, env, ip, shop, e) {
+  if (!(shop.domains || []).length || (request.headers.get('Origin') !== 'null' && !shopHost(request, shop))) return;
+  if (overLimit('order', ip, ORDER_HOURLY_LIMIT)) return;
+  const items = [];
+  let n = 0;
+  for (const x of (Array.isArray(e.items) ? e.items : []).slice(0, 30)) {
+    const h = String(x && x[0]), q = Math.round(Number(x && x[1]));
+    if (!HANDLE_RE.test(h) || !(q >= 1 && q <= 20)) continue;
+    n += q;
+    if (JSON.stringify([...items, [h, q]]).length <= 850) items.push([h, q]); // KV takes 1024 bytes
+  }
+  const r = Math.round(Number(e.value) * 100), cur = String(e.cur || '');
+  if (!n || !(r >= 0 && r <= 1e10) || !/^[A-Z]{3}$/.test(cur)) return;
+  const prefix = `wsale/${shop.id}/${new Date().toISOString().slice(0, 10)}/`;
+  const today = await env.DATA.list({ prefix, limit: ORDERS_A_DAY }).catch(() => null);
+  if (!today || today.keys.length >= ORDERS_A_DAY) return;
+  await env.DATA.put(prefix + crypto.randomUUID(), '1', { expirationTtl: WSTATS_KEEP_SECONDS, metadata: { n, r, cur, items } }).catch(() => {});
+}
+// The orders of these months: { any, days: { date: { o orders, p pieces, r: { cur: cents } } }, products }
+async function ordersOf(env, id, months) {
+  const days = {}, products = {};
+  const lists = await Promise.all(months.map(m => listAll(env.DATA, `wsale/${id}/${m}`).catch(() => [])));
+  lists.forEach((list, i) => {
+    const sold = {};
+    for (const x of list) {
+      const d = days[x.key.split('/')[2]] ||= { o: 0, p: 0, r: {} };
+      d.o += 1; d.p += x.n || 0;
+      if (x.cur) d.r[x.cur] = (d.r[x.cur] || 0) + (x.r || 0);
+      for (const [h, q] of x.items || []) sold[h] = (Object.hasOwn(sold, h) ? sold[h] : 0) + q;
+    }
+    products[months[i]] = Object.entries(sold).sort((x, y) => y[1] - x[1]).slice(0, 10);
+  });
+  return { any: lists.some(l => l.length), days, products };
+}
+
 // The shop owner's panel (panel.html): their own numbers, opened with a private link.
 // Only a hash of the link's key is stored; making a new link turns the old one off.
 async function panelShop(env, b) { // the shop's id, or null when the link's key is wrong
@@ -476,7 +523,7 @@ async function shopStats(request, env, ip) {
   const use = await usageOf(env, id);
   return json(200, {
     name: shop.name, site: (shop.domains || [])[0] || null, today: now.toISOString().slice(0, 10), currency: (recs.find(r => r && r.cur) || {}).cur || 'EUR',
-    days, products, plan: { name: (PLANS[shop.plan] || PLANS.demo).name, photos: shop.photos, ai: shop.ai, usedPhotos: use.photos, usedAi: use.ai },
+    days, products, orders: await ordersOf(env, id, months), plan: { name: (PLANS[shop.plan] || PLANS.demo).name, photos: shop.photos, ai: shop.ai, usedPhotos: use.photos, usedAi: use.ai },
   });
 }
 const PANEL_HOURLY_LIMIT = 60;
@@ -863,7 +910,7 @@ const AI_HOURLY_LIMIT = 120;
 const ERROR_HOURLY_LIMIT = 20;
 const HOUR = 3600 * 1000;
 const SIGNAL_HOURLY_LIMIT = 200;
-const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map(), lead: new Map(), widget: new Map(), panel: new Map(), photos: new Map() };
+const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map(), lead: new Map(), widget: new Map(), panel: new Map(), photos: new Map(), order: new Map() };
 const KEEP_SECONDS = 90 * 24 * 3600;
 async function keep(env, prefix, entry, metadata) {
   const kv = env.DATA || env.ERRORS;
