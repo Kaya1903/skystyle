@@ -1154,7 +1154,7 @@
     .pic.pk img { object-fit: contain; padding: 4px; }
     .txt { min-width: 0; }
     .ven { font-size: 11px; text-transform: lowercase; opacity: .6; margin: 0 0 2px; }
-    .nm { font-size: 14px; line-height: 1.3; margin: 0; color: inherit; text-decoration: none; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nm { font-size: 14px; line-height: 1.3; margin: 0; color: inherit; text-decoration: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
     .nm:hover { text-decoration: underline; }
     .pr { font-size: 13px; opacity: .8; margin: 3px 0 0; }
     .add { all: unset; cursor: pointer; font-size: 12px; padding: 7px 12px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: ${th.btnRadius}; }

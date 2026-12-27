@@ -91,7 +91,8 @@ pieces and what value went into the cart, the most added products and this month
 The theme's scripts don't run at the Shopify checkout, so orders need one more piece of code, once:
 
 1. In Shopify admin open **Settings > Customer events > Add custom pixel** and name it SkyStyle.
-2. Under customer privacy choose **Required** and tick **Analytics**.
+2. Under customer privacy choose **Required** with only **Analytics** ticked (Shopify ticks Marketing too: untick it),
+   and under data sale **Data collected does not qualify as data sale**.
 3. Replace the code with all of [pixel.js](pixel.js) (also at `https://skystyle.pages.dev/pixel.js`),
    save, and press **Connect**.
 

@@ -1462,6 +1462,13 @@ add('Sepet: yavaş mağazada üst üste tıklama', { slow: 900 }, async S => {
   await settle(S); await wait(300); await settle(S);
   return wantAll(S).concat(presses < 3 ? ['ekleme sürerken basılamadı'] : []);
 });
+for (const width of [360, 1100]) add(`Uzun ürün adı kesilmez, ${width} piksel`, { width, edit: (ps, self) => { ps.forEach(p => { if (p !== self) p.title = 'Relaxed ' + p.title + ' in soft melange'; }); } }, async S => {
+  const e = look(S), names = [...S.r.querySelectorAll('.nm')];
+  if (!names.length) e.push('ad yok');
+  for (const n of names) if (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1) e.push('ad kesiliyor: ' + n.textContent);
+  return e;
+});
+add('Aşırı uzun ürün adı en çok iki satır', { width: 360, edit: (ps, self) => { ps.forEach(p => { if (p !== self) p.title += ' with a very long story about the piece'.repeat(4); }); } }, async S => look(S).concat([...S.r.querySelectorAll('.nm')].filter(n => n.offsetHeight > 40).map(n => `ad ${n.offsetHeight}px`)));
 add('Sepet: "başka bir fikir"den hemen sonra basmak', { mem: MINE }, async S => { for (let i = 0; i < 4; i++) { S.r.querySelector('.again').click(); await wait(300); } for (let i = 0; i < 3; i++) { S.r.querySelector('.again').click(); const seen = [...S.r.querySelectorAll('li')].map(l => l.dataset.h); S.r.querySelector('.all').click(); await wait(20); const e = []; await settle(S); for (const id of S.cart.keys()) { const p = S.products.find(q => q.variants.some(v => v.id === id)); if (p !== S.self && !seen.includes(p.handle)) e.push('görünmeyen parça sepete girdi: ' + p.handle); } if (e.length) return e; await wait(300); } return truth(S, 'son'); });
 add('Sepet: önce tek parça, sonra bütün kombin', {}, async S => {
   const li = S.r.querySelector('li'); li.querySelector('.add').click(); await settle(S);
@@ -1812,6 +1819,7 @@ const PLANTS = [
   ['beden düğmesi açıklamasız', "<small>${esc(T.setWhy)}</small>", "", 'ne işe'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
   ['soğukta ince üstün hırkasını atma', "const bareTop = (items, w) => w.feelsLike <= 8", "const bareTop = (items, w) => false", 'rules'],
+  ['uzun ürün adı tek satırda kesiliyor', "-webkit-line-clamp: 2;", "-webkit-line-clamp: 1;", 'uzun ürün'],
   ['sipariş notu izinsiz tutuluyor', "if (!ok || !toNote.length) return;", "if (!toNote.length) return;", '^Sipariş'],
   ['sipariş notu izin geri alınınca kalıyor', "localStorage.removeItem(addedKey);", "", '^Sipariş'],
   ['sipariş notu hiç tutulmuyor', "toNote.push(...ids.map(id => [id, Number(variantOf(id))])); saveAdded();", "", '^Sipariş'],

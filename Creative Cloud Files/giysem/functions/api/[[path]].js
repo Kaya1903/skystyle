@@ -399,7 +399,8 @@ const quotaReply = what => json(402, { error: `this store's monthly ${what} quot
 //   { cur, days: { 'DD': { v, u, s, a, l, m, c, r, w } }, products: { handle: n } }
 //   v looks seen, u "another idea", s looks where at least one piece was added, a pieces
 //   added, l whole looks added, m model photo opened, c product clicks, r value added
-//   (cents, without the product on the page), w records written that day.
+//   (cents, without the product on the page), w records written that day. r is in the
+//   shop's first currency (cur); a shopper paying in another one is kept apart, x: { cur: cents }.
 // KV allows a limited number of writes a day and the paid quotas live there too, so
 // past WSTATS_EXACT writes a day a shop's events are sampled 1 in 10 (each kept one
 // counts ten times), and past WSTATS_STOP nothing more is written until tomorrow.
@@ -433,6 +434,8 @@ async function widgetEvent(request, env, ip) {
   if (day.w >= WSTATS_STOP) return ok();
   const weight = day.w >= WSTATS_EXACT ? 10 : 1;
   if (weight > 1 && Math.random() >= 1 / weight) return ok();
+  const cur = /^[A-Z]{3}$/.test(String(b.cur || '')) ? b.cur : '';
+  if (cur && !rec.cur) rec.cur = cur;
   for (const e of events) {
     if (!e || typeof e !== 'object') continue;
     if (Object.hasOwn(WSTATS_TYPES, String(e.t))) { day[WSTATS_TYPES[e.t]] += weight; continue; }
@@ -442,11 +445,11 @@ async function widgetEvent(request, env, ip) {
     day.a += handles.length * weight;
     if (e.first === true) day.s += weight;
     if (e.whole === true) day.l += weight;
-    day.r += Math.round(Math.max(0, Math.min(20000, Number(e.value) || 0)) * 100) * weight;
+    const cents = Math.round(Math.max(0, Math.min(20000, Number(e.value) || 0)) * 100) * weight;
+    if (!cur || cur === rec.cur) day.r += cents; else day.x = { ...day.x, [cur]: ((day.x || {})[cur] || 0) + cents };
     for (const h of handles) rec.products[h] = (Object.hasOwn(rec.products, h) ? rec.products[h] : 0) + weight;
   }
   day.w += 1;
-  if (/^[A-Z]{3}$/.test(String(b.cur || ''))) rec.cur = b.cur;
   const top = Object.entries(rec.products).sort((x, y) => y[1] - x[1]).slice(0, 200);
   rec.products = Object.fromEntries(top);
   await env.DATA.put(key, JSON.stringify(rec), { expirationTtl: WSTATS_KEEP_SECONDS }).catch(() => {});
@@ -516,7 +519,7 @@ async function shopStats(request, env, ip) {
   const products = {};
   months.forEach((m, i) => {
     if (!recs[i]) return;
-    for (const [d, x] of Object.entries(recs[i].days || {})) { const { w, ...rest } = x; days[`${m}-${d}`] = { ...rest, about: w > WSTATS_EXACT }; }
+    for (const [d, x] of Object.entries(recs[i].days || {})) { const { w, x: others, ...rest } = x; days[`${m}-${d}`] = { ...rest, r: { [recs[i].cur || 'EUR']: x.r || 0, ...others }, about: w > WSTATS_EXACT }; }
     products[m] = Object.entries(recs[i].products || {}).sort((x, y) => y[1] - x[1]).slice(0, 10);
   });
   const shop = await shopInfo(env, id);

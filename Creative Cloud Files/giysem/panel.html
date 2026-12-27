@@ -163,15 +163,16 @@ const say = t => { $('msg').hidden = !t; $('msg').textContent = t || ''; };
 const nice = h => { const s = h.replace(/[-_]+/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
 
 const ranked = (rows, num) => rows.map(([h, n]) => `<li>${data.site ? `<a href="https://${esc(data.site)}/products/${encodeURIComponent(h)}" target="_blank" rel="noopener noreferrer">${esc(nice(h))}</a>` : `<span>${esc(nice(h))}</span>`}<b>${num(n)}</b></li>`).join('');
+// Cents per currency, each on its own: never euros and zloty added up.
+const amounts = r => { const list = Object.entries(r).filter(x => x[1] > 0); return (list.length ? list : [[data.currency, 0]]).sort((x, y) => y[1] - x[1]).map(([c, v]) => new Intl.NumberFormat(lang, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v / 100)).join(' + '); };
 // Finished orders: only what was really paid for, each currency on its own.
 function drawSales(list, num) {
   const all = data.orders || { any: false, days: {}, products: {} }, t = { o: 0, p: 0, r: {} };
   for (const { d } of list) { const x = all.days[d]; if (!x) continue; t.o += x.o; t.p += x.p; for (const [c, v] of Object.entries(x.r)) t.r[c] = (t.r[c] || 0) + v; }
-  const paid = Object.entries(t.r).sort((x, y) => y[1] - x[1]).map(([c, v]) => new Intl.NumberFormat(lang, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v / 100)).join(' + ');
   const sold = all.products[data.today.slice(0, 7)] || [];
   $('t-sales').textContent = T.sales;
   $('saleNums').hidden = !t.o;
-  $('saleNums').innerHTML = [[num(t.o), T.orders], [num(t.p), T.pieces], [paid, T.paid]].map(([b, s]) => `<div><b>${esc(b)}</b><span class="soft">${esc(s)}</span></div>`).join('');
+  $('saleNums').innerHTML = [[num(t.o), T.orders], [num(t.p), T.pieces], [amounts(t.r), T.paid]].map(([b, s]) => `<div><b>${esc(b)}</b><span class="soft">${esc(s)}</span></div>`).join('');
   $('soldBox').hidden = !sold.length;
   $('t-sold').textContent = T.sold;
   $('sold').innerHTML = ranked(sold, num);
@@ -180,15 +181,16 @@ function drawSales(list, num) {
 
 function draw() {
   document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.d) === span));
-  const zero = { v: 0, u: 0, s: 0, a: 0, l: 0, m: 0, c: 0, r: 0 };
+  const zero = { v: 0, u: 0, s: 0, a: 0, l: 0, m: 0, c: 0 };
   const end = Date.parse(data.today);
   const list = Array.from({ length: span }, (_, i) => new Date(end - (span - 1 - i) * 86400000).toISOString().slice(0, 10)).map(d => ({ d, ...zero, ...data.days[d] }));
   const sum = list.reduce((t, x) => { for (const k in zero) t[k] += x[k]; return t; }, { ...zero });
   const num = n => n.toLocaleString(lang);
-  const money = new Intl.NumberFormat(lang, { style: 'currency', currency: data.currency, maximumFractionDigits: 0 }).format(sum.r / 100);
+  const value = {};
+  for (const x of list) for (const [c, v] of Object.entries(x.r || {})) value[c] = (value[c] || 0) + v;
   const date = d => new Date(d + 'T12:00:00Z').toLocaleDateString(lang, { day: 'numeric', month: 'short' });
   const rate = sum.v ? (sum.s / sum.v).toLocaleString(lang, { style: 'percent', maximumFractionDigits: 1 }) : '0';
-  $('nums').innerHTML = [[num(sum.v), T.seen], [rate, T.rate], [num(sum.a), T.added], [money, T.value]].map(([b, s]) => `<div><b>${esc(b)}</b><span class="soft">${esc(s)}</span></div>`).join('');
+  $('nums').innerHTML = [[num(sum.v), T.seen], [rate, T.rate], [num(sum.a), T.added], [amounts(value), T.value]].map(([b, s]) => `<div><b>${esc(b)}</b><span class="soft">${esc(s)}</span></div>`).join('');
   drawSales(list, num);
   $('t-chart').textContent = T.chart;
   $('key').innerHTML = `<span><i style="background:var(--bar)"></i>${esc(T.kAdd)}</span><span><i style="background:var(--bar-soft)"></i>${esc(T.kSeen)}</span>`;
