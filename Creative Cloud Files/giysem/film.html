@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>SkyStyle · 30 second film</title>
+<title>Veltita · 30 second film</title>
 <link rel="icon" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-  /* A 1920x1080 stage, scaled to fit the window, that plays the SkyStyle story in 30 seconds.
+  /* A 1920x1080 stage, scaled to fit the window, that plays the Veltita story in 30 seconds.
      Record it with Cmd+Shift+5 in full screen. Space or click starts it; R plays it again. */
   :root { --ink: #0c0c0c; --paper: #f3f1ec; --hi: #ffd400; --muted: #8b877f; --display: 'Anton', Impact, sans-serif; --sans: 'Geist', -apple-system, sans-serif; --mono: 'Geist Mono', Menlo, monospace; }
   * { box-sizing: border-box; }
@@ -162,7 +162,7 @@ function fit() {
   $('stage').style.transform = `translate(-50%, -50%) scale(${s})`;
 }
 addEventListener('resize', fit); fit();
-$('word').innerHTML = [...'SKYSTYLE'].map((c, i) => `<span class="${i < 3 ? 'y' : ''}" style="transition-delay:${0.35 + i * 0.06}s">${c}</span>`).join('');
+$('word').innerHTML = [...'VELTITA'].map((c, i) => `<span class="${i < 1 ? 'y' : ''}" style="transition-delay:${0.35 + i * 0.06}s">${c}</span>`).join('');
 // warm the images so nothing pops in late
 ['/demo_looks/h_leopard.jpg', '/demo_new/new_w.jpg', ...items.map(i => `/demo_img/${i.id}.jpg`)].forEach(src => { const im = new Image(); im.src = src; });
 

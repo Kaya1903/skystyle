@@ -130,7 +130,8 @@ function storeRecipe(who, pieces, model) {
     + others
     + 'Whatever belongs to a listed piece stays on it: its own belt or tie belt (left hanging in its loops when the piece is worn open), hood, collar, buckles, straps, trims and labels.\n'
     + `Add nothing that is not on the list: no jewellery, separate belt, hat or extra layer that isn't listed.${barefoot ? ' No shoes are on the list: use plain flat black shoes that stay in the background.' : ''}\n`
-    + `${she} stands straight facing the camera with relaxed arms, filling the tall frame from the top of the head to the shoes, with a little space above and below. Plain light grey studio background, soft even light, sharp focus, natural skin, realistic face and hands.`;
+    + `An ordinary person, not a giant or a fashion drawing: average height (about ${who === 'woman' ? '1.66' : '1.78'} m), about seven heads tall, so the head is not small for the body, with a neck, shoulders and limbs of normal size. Clothes sit on the body in a normal fit unless their cut says otherwise.\n`
+    + `${she} faces the camera in a relaxed, natural stance: weight on one leg, shoulders loose, arms slightly bent, seen from chest height at a distance of about four metres. The whole person, from hair to shoes, takes up about four fifths of the height of the picture, with clear empty space above the head and below the shoes. Every listed piece stays in full view. Plain light grey studio background, soft even light, sharp focus, natural skin, realistic face and hands.`;
 }
 const SEASON = /^\s*(?:AW|SS|SP|FW|HS|SU|WI|PF|PS|[AS]\/[WS])[\s-]*(?:20)?\d{2}[A-Z]{0,5}\s*$/i; // a season in the brand field, as in widget.js
 export const STORE_SLOTS = ORDER;

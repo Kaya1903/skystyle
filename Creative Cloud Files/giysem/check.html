@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SkyStyle kontrol</title>
+<title>Veltita kontrol</title>
 <!--
   The widget's own test bench. Local only: cloudflare/build.sh does not publish it.
   Open http://localhost:8420/check.html (server.py running). Nothing here costs
@@ -28,7 +28,7 @@
 </head>
 <body>
 <main>
-  <h1>SkyStyle kontrol</h1>
+  <h1>Veltita kontrol</h1>
   <p class="mut">Sahte mağazalarda otomatik deneme. Ücretsiz, hiçbir şey dışarı gönderilmez.</p>
   <p id="sum">Çalışıyor…</p>
   <h2>1. Kombin kuralları</h2><ul id="g1"></ul>
@@ -156,6 +156,15 @@ const stale = await (async () => {
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(files.join('') + stubs));
   return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 10) !== engine.BUILD;
 })();
+// What a shop or its customers read says Veltita; SkyStyle is the name of the weather app.
+// Keys, events and addresses keep their old spelling, or installed shops would break.
+async function shopName() {
+  const get = async f => (await fetch(f, { cache: 'no-store' })).text();
+  const e = [], by = [...(await get('/widget.js')).matchAll(/\bby: '([^']*)'/g)].map(m => m[1]);
+  if (by.length !== 8 || by.some(x => !/Veltita$/.test(x))) e.push('widget imzası: ' + by.filter(x => !/Veltita$/.test(x)).join(', ') + ` (${by.length} dil)`);
+  for (const f of ['panel.html', 'demo.html', 'film.html', 'stats.html']) { const x = await get('/' + f); if (/SkyStyle|SKYSTYLE/.test(x)) e.push(f + ' eski adı yazıyor'); if (!/Veltita/.test(x)) e.push(f + ' yeni adı yazmıyor'); }
+  return [['Mağazaya görünen ad her yerde Veltita', e]];
+}
 // The words that go to the image model with a store's product photos (worn.js).
 function photoRecipe() {
   const e = [], P = [
@@ -184,6 +193,9 @@ function photoRecipe() {
   if (!/image 1/i.test(own.refPrompt.replace(line(1), ''))) m.push('öbür fotoğraflardaki kişiler dışarıda bırakılmıyor');
   if (storeWornPrompt('woman', P, { model: 'yok' }) !== null || storeWornPrompt('man', P, { model: 'w3' }) !== null) m.push('bilinmeyen ya da karşı cinsten modeli kabul ediyor');
   if (JSON.stringify(storeWornPrompt('woman', P, {})) !== JSON.stringify(a)) m.push('modeli olmayan mağazanın tarifi değişti');
+  // Without this the image model drew 8.5 heads tall people, and the owner of the app saw it at once.
+  // And a person who fills the frame at attention still looked like a giant: room around them, an ordinary height, a relaxed stance.
+  if (![a, b, own].every(x => /about seven heads tall/.test(x.refPrompt) && /average height/.test(x.refPrompt) && /four fifths/.test(x.refPrompt) && /weight on one leg/.test(x.refPrompt)) || /filling the tall frame/.test(a.refPrompt)) m.push('doğal vücut, boy ya da duruş istemiyor');
   const all = Object.keys(MODELS), texts = all.map(k => modelPrompt(k));
   if (all.length < 10 || new Set(texts).size !== all.length) m.push('modeller birbirinin aynı');
   all.forEach((k, i) => { if (!/\badult\b/.test(texts[i]) || !/invented/.test(texts[i]) || /undefined/.test(texts[i])) m.push('portre tarifi eksik: ' + k); if (/\b(young|girl|boy|teen)/i.test(texts[i])) m.push('yaşı küçük gösterebilir: ' + k); });
@@ -1884,7 +1896,7 @@ const half = Q.get('half');
 if (half) list = half === 'rules' ? [] : list.filter((_, i) => i % 2 === Number(half) - 1);
 if (Q.has('swap')) { list = []; report('rules', ...swapRule(code)); }
 const exam = !!Q.get('plant');
-if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe()).forEach(([n, e]) => report('rules', n, e));
+if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await shopName()).forEach(([n, e]) => report('rules', n, e));
 if (!exam) await runShops(code, list, (x, e) => report('shops', x.name, e));
 if (exam) {
   const PART = Q.get('part'); // ?plant=1&part=late runs one of them by name
@@ -1911,7 +1923,7 @@ const all = [...out.rules, ...out.shops, ...out.planted], fails = all.filter(x =
 out.seconds = Math.round((performance.now() - t0) / 100) / 10;
 out.failed = fails;
 document.getElementById('sum').textContent = fails.length ? `${fails.length} sorun var (${all.length} kontrol, ${out.seconds} sn)` : `Hepsi geçti: ${all.length} kontrol, ${out.seconds} sn`;
-document.title = (fails.length ? '✗ ' : '✓ ') + 'SkyStyle kontrol';
+document.title = (fails.length ? '✗ ' : '✓ ') + 'Veltita kontrol';
 window.__result = out;
 }
 </script>

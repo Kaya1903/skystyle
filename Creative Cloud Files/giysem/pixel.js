@@ -1,4 +1,4 @@
-// SkyStyle order code: counts the orders that hold a piece from a look.
+// Veltita order code: counts the orders that hold a piece from a look.
 //
 // It is pasted once in the Shopify admin: Settings > Customer events > Add custom pixel
 // (see WIDGET.md), with the permission set to "Required" and "Analytics" ticked. Shopify

@@ -816,7 +816,7 @@ function shopHost(request, shop) {
   return host && domains.some(d => host === d || host === `www.${d}`) ? host : null;
 }
 async function storeProduct(host, handle) {
-  const ask = () => fetch(`https://${host}/products/${encodeURIComponent(handle)}.js`, { headers: { Accept: 'application/json', 'User-Agent': 'SkyStyle widget (model photo)' } });
+  const ask = () => fetch(`https://${host}/products/${encodeURIComponent(handle)}.js`, { headers: { Accept: 'application/json', 'User-Agent': 'Veltita widget (model photo)' } });
   let r = await ask();
   // The shop is busy: one more try, a little later.
   if (r.status === 429 || r.status >= 500) { await new Promise(done => setTimeout(done, 2000)); r = await ask(); }
@@ -1212,7 +1212,7 @@ export function onRequestGet({ params, env }) {
   if (path.length === 3 && path[0] === 'worn' && path[1] === 'm') return modelImage(env, path[2]);
   if (path.join('/') !== 'engine') return json(405, { error: 'use POST' });
   return json(200, {
-    service: 'SkyStyle outfit engine', version: ENGINE_VERSION, method: 'POST /api/engine',
+    service: 'Veltita outfit engine', version: ENGINE_VERSION, method: 'POST /api/engine',
     body: {
       catalog: '[{ id, name, slot: top|mid|outer|bottom|shoes|accessory, kind?, color?, color2?, warmth? 1-5, formality? 1-3, fit? women|men|unisex, pattern?, rainproof?, windproof?, inStock? }] (up to 600)',
       weather: '{ feelsLike (required, °C), wind (km/h), rain (chance %), uv, sky: clear|partly|cloudy|rain|snow|storm|fog, evening: true|false }',

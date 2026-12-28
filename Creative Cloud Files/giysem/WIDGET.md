@@ -1,4 +1,4 @@
-# SkyStyle store widget: install guide
+# Veltita store widget: install guide
 
 One script tag adds a "Complete the look" block to every product page of a Shopify
 store. The store's site stays exactly as it is. The block sits under the add to cart
@@ -35,7 +35,7 @@ Set them as `data-` attributes on the tag, or before the tag as
 | `exclude` | Product handles to keep out of looks, comma separated (gift cards, samples). |
 | `taste` | `off` to never learn from what a shopper looks at. |
 | `occasion` | Bias the looks toward an occasion (for example `work`). |
-| `shop` | The shop's SkyStyle id. Turns on the stylist's note and "See it on a model" (paid plans, counted against the monthly quota). |
+| `shop` | The shop's Veltita id. Turns on the stylist's note and "See it on a model" (paid plans, counted against the monthly quota). |
 
 To place the block by hand inside a theme section, add an empty
 `<div data-skystyle></div>` where it should go.
@@ -90,7 +90,7 @@ pieces and what value went into the cart, the most added products and this month
 
 The theme's scripts don't run at the Shopify checkout, so orders need one more piece of code, once:
 
-1. In Shopify admin open **Settings > Customer events > Add custom pixel** and name it SkyStyle.
+1. In Shopify admin open **Settings > Customer events > Add custom pixel** and name it Veltita.
 2. Under customer privacy choose **Required** with only **Analytics** ticked (Shopify ticks Marketing too: untick it),
    and under data sale **Data collected does not qualify as data sale**.
 3. Replace the code with all of [pixel.js](pixel.js) (also at `https://skystyle.pages.dev/pixel.js`),
