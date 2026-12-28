@@ -633,6 +633,42 @@ function rules(src, { quick = false, swap = true } = {}) {
   }
   res.push(['Soğukta mont yerine blazer ya da kot ceket olmaz', bad]);
 
+  // A shelf called only "shoes", tags that say Female and Male, a peacoat.
+  { const bad = [], mk = (title, product_type, tags = '', body_html = '', shop) => label({ title, product_type, handle: title, tags: tags.split(','), body_html, options: [], variants: [] }, shop);
+    for (const [title, type, tags, body, want, shop] of [
+      ['Everyday shoes', 'shoes', 'Female,shoes', 'Nice for every day.', 'shoes/sneaker/women'],
+      ['Ezra', 'Shoes', 'women', 'A leather loafer with a chunky sole.', 'shoes/loafer/women'],
+      ['Milo', 'Schoenen', 'heren', 'Warme laarzen voor de winter.', 'shoes/boot/men'],
+      ['Hiking shoes', 'shoes', 'Male', 'Best for hiking.', 'shoes/boot/men'],
+      ['Elegant shoes', 'shoes', 'Female', 'For a party.', 'shoes/heel/women'],
+      ['Classic shoes', '', 'Male,shoes', 'Good for parties.', 'shoes/loafer/men'],
+      ['Lace up shoes', 'Shoes', 'women', '', 'shoes/sneaker/women'],
+      ['Shoe care kit', 'Shoes', 'women', 'Keeps leather soft.', 'yok'],
+      ['Shoe laces black', 'Shoes', 'women', '', 'yok'],
+      ['Navy wool peacoat', 'Overwears', 'Male,overwears', '', 'outer/coat/men'],
+      ['Cable sweater', 'Tops', 'Female,tops', '', 'top/sweater/women'],
+      ['Straight jeans', 'Bottoms', 'male', '', 'bottom/jeans/men'],
+      ['Suede eraser', 'Shoe accessories', 'women', '', 'yok'],
+      ['Ezra', '', 'women,Shoes & Accessories', 'A phone case.', 'yok'],
+      ['Ezra', '', 'women,shoes', '', 'shoes/sneaker/women'],
+      ['Milan', 'Shoes', 'women', 'Leather upper with a padded heel.', 'shoes/sneaker/women'],
+      ['Riga', 'Shoes', 'women', 'Slides on easily, with a rubber sole.', 'shoes/sneaker/women'],
+      ['Roma', 'Shoes', 'women', 'Suede pumps for a long evening.', 'shoes/heel/women'],
+      ['Elegant shoes', 'Shoes', '', '', 'shoes/loafer/men', 'men'],
+      ['Wool coat', 'Coats', 'men,female-founded', '', 'outer/coat/men'],
+      ['Rainbow stripe', 'Shoes', 'women', '', 'shoes/sneaker/women'],
+      ['Oslo snow white', 'Shoes', 'women', '', 'shoes/sneaker/women'],
+      ['Crew sweatshirt peacoat', '', 'men', '', 'top/sweatshirt/men'],
+      ['Tee peacoat blue', 'Tops', 'men', '', 'top/tee/men'],
+      ['Noor pantoffels oak', '', 'dames,schoenen', 'Zachte pantoffels voor thuis.', 'yok'],
+      ['Red contrast boat shoe', 'Shoes', 'women', '', 'shoes/loafer/women'],
+      ['Low man', 'Footwear', 'men-shoes', '', 'shoes/sneaker/men'],
+      ['Footwear protector', 'Footwear', 'men-shoes', '', 'yok'],
+      ['Shoe rack oak', 'Storage', 'women', '', 'yok'],
+      ['Runner', 'Shoes', 'Female,Male', '', 'shoes/sneaker/unisex'],
+    ]) { const i = mk(title, type, tags, body, shop), got = i ? `${i.slot}/${i.kind}/${i.fit}` : 'yok'; if (got !== want) bad.push(`${title}: ${got}, olması gereken ${want}`); }
+    res.push(['Yalnız "shoes" diyen raf, Female/Male etiketi ve peacoat okunur', bad]); }
+
   { const bad = [], of = (vals, on) => label({ title: 'Una pants', product_type: 'Trousers', handle: 'e', tags: ['women'], options: [{ name: 'Color', values: vals }], variants: vals.map((v, k) => ({ id: k + 1, option1: v, title: v, available: on[k] })) }, 'women').color;
     const want = of(['Olive'], [true]);
     if (!want) bad.push('test boş: renk okunmadı');
@@ -1860,6 +1896,13 @@ const PLANTS = [
   ['dönünce başka kombin gösteriyor', "cfg.pinsAnySize), kept, true)", "cfg.pinsAnySize), [], true)", 'eklenen kombin'],
   ['sabitlenen kombini beklemiyor', "if (rest && [...pin", "if (false && [...pin", 'ilk ziyarette de'],
   ['XS ile XL aynı kombinde', "const p0 = make(together(fitting));", "const p0 = make(fitting);", 'küçük son beden'],
+  ['Female/Male etiketini okumuyor', "women|womens|female(?![- ](founded|owned|led|run))|", "women|womens|", 'rules'],
+  ['yalnız shoes yazan rafı atlıyor', "if (!hit && shelf &&", "if (false && shelf &&", 'rules'],
+  ['ayakkabı bakım setini ayakkabı sanıyor', "&& !SHOE_CARE.test(`${title} ${type}`)", "", 'rules'],
+  ['female-founded etiketi kadın sanılıyor', "(?![- ](founded|owned|led|run))", "", 'rules'],
+  ['peacoat rengi mont sanılıyor', "re.test(pea ? noPea : named)", "re.test(named)", 'rules'],
+  ['herkesin ayakkabısı yalnız kadının', "const fit = both ? 'unisex' : forWomen", "const fit = forWomen", 'rules'],
+  ['peacoat mont sayılmıyor', "|topcoat|peacoat", "|topcoat", 'rules'],
   ['elbisenin yanında bluz', "if (alone && rest.length >= 3) return rest;", "", 'rules'],
   ['kışın şapkaya yazlık kombin', "chilly && i.kind === 'cap' ? { kind: 'beanie' } :", "", 'rules'],
   ['yalnız mağazada satılan öneriliyor', "if (tags.some(t => SHOP_ONLY.test(t))) return null;", "", 'rules'],
