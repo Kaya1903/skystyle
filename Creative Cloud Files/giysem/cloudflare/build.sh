@@ -15,6 +15,9 @@ cp panel.html dist/
 cp review.html dist/
 # The boutique demo page (sample store, outfits from the engine).
 cp demo.html dist/
+# The page for shops (veltita.com) with its film, catalogue and pictures.
+cp veltita.html dist/
+mkdir -p dist/site && cp site/* dist/site/
 # The 30-second film page (plays the story for a screen recording).
 cp film.html dist/
 # Its product photos (AI-generated studio shots of the made-up items).

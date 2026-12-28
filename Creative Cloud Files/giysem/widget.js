@@ -1419,7 +1419,7 @@
         <div class="foot"><p class="sum"><span class="cnt"></span><span class="tot"></span></p>
           <button class="all" type="button">${esc(T.addAll)}</button><p class="msg" role="status"></p>
           ${cfg.shop ? `<button class="model" type="button">${esc(T.model)}</button><div class="worn" hidden></div>` : ''}</div>
-        <p class="by"><a href="https://skystyle.pages.dev/demo" target="_blank" rel="noopener">${esc(T.by)}</a></p>
+        <p class="by"><a href="https://veltita.com/" target="_blank" rel="noopener">${esc(T.by)}</a></p>
       </section><div class="toast" role="status" hidden></div>`;
     const $ = s => root.querySelector(s);
     host.dataset.ms = ms;

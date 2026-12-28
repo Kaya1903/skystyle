@@ -1,5 +1,5 @@
 // Cloudflare Pages: optional password for the whole site (same as SITE_PASSWORD
-// in server.py). Leave SITE_PASSWORD unset to keep the site open.
+// in server.py). Leave SITE_PASSWORD unset to keep the site open. Also: what veltita.com shows.
 
 function sameText(a, b) {
   // Compare in constant time so the password can't be guessed from response timing.
@@ -32,6 +32,13 @@ export async function onRequest({ request, env, next }) {
         headers: { 'WWW-Authenticate': 'Basic realm="SkyStyle"', 'Content-Type': 'text/plain' },
       });
     }
+  }
+  // veltita.com is the page for shops; the weather app stays on its own address.
+  const url = new URL(request.url);
+  if (url.hostname === 'www.veltita.com') return Response.redirect(`https://veltita.com${url.pathname}${url.search}`, 301);
+  if (url.hostname === 'veltita.com') {
+    if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL('/veltita', url), request));
+    if (url.pathname === '/sw.js') return new Response('', { status: 404 }); // the app's offline copy must never sit in front of this page
   }
   return next();
 }

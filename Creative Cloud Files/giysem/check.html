@@ -162,7 +162,9 @@ async function shopName() {
   const get = async f => (await fetch(f, { cache: 'no-store' })).text();
   const e = [], by = [...(await get('/widget.js')).matchAll(/\bby: '([^']*)'/g)].map(m => m[1]);
   if (by.length !== 8 || by.some(x => !/Veltita$/.test(x))) e.push('widget imzası: ' + by.filter(x => !/Veltita$/.test(x)).join(', ') + ` (${by.length} dil)`);
-  for (const f of ['panel.html', 'demo.html', 'film.html', 'stats.html']) { const x = await get('/' + f); if (/SkyStyle|SKYSTYLE/.test(x)) e.push(f + ' eski adı yazıyor'); if (!/Veltita/.test(x)) e.push(f + ' yeni adı yazmıyor'); }
+  const link = ((await get('/widget.js')).match(/class="by"><a href="([^"]*)"/) || [])[1];
+  if (link !== 'https://veltita.com/') e.push('imza başka yere gidiyor: ' + link);
+  for (const f of ['panel.html', 'demo.html', 'film.html', 'stats.html', 'veltita.html']) { const x = await get('/' + f); if (/SkyStyle|SKYSTYLE/.test(x)) e.push(f + ' eski adı yazıyor'); if (!/Veltita/.test(x)) e.push(f + ' yeni adı yazmıyor'); }
   return [['Mağazaya görünen ad her yerde Veltita', e]];
 }
 // The words that go to the image model with a store's product photos (worn.js).
