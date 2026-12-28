@@ -76,14 +76,14 @@
   const CARE_TAG = /^(hair|skin|body) ?(care|products?)$|^(haar|huid)(producten|verzorging)$|^(shampoo|cosmetics|make-?up)$/i;
   const KINDS = [
     // [pattern, slot, kind]  first match wins, so specific words come first
-    [/\b(dress|jurk|robe|kleid|vestido|abito)\b/i, 'bottom', 'dress'],
-    [/\b(jumpsuit|overalls?|playsuit|combinaison)\b/i, 'bottom', 'jumpsuit'],
-    [/\b(skirt|rok|jupe|rock|falda|gonna)\b/i, 'bottom', 'skirt'],
+    [/\b((?:mini|midi|maxi)?dress|jurk|robe|kleid|vestido|abito)\b/i, 'bottom', 'dress'],
+    [/\b(jumpsuit|boiler ?suits?|waders|overalls?|salopette|dungarees?|playsuit|combinaison)\b/i, 'bottom', 'jumpsuit'],
+    [/\b(skirt|skorts?|broekrok|rok|jupe|rock|falda|gonna)\b/i, 'bottom', 'skirt'],
     [/\b(jeans|denim pants?|spijkerbroek)\b/i, 'bottom', 'jeans'],
     [/\b(leggings?)\b/i, 'bottom', 'leggings'],
     [/\b(shorts|jorts|bermuda)\b/i, 'bottom', 'shorts'],
     [/\b(chinos?)\b/i, 'bottom', 'chinos'],
-    [/\b(trousers?|pants?|broek|pantalon|hose|joggers?|culottes?)\b/i, 'bottom', 'trousers'],
+    [/\b(trousers?|pants?|broek|pantalon|hose|joggers?|sweat ?pants?|track ?pants?|culottes?)\b/i, 'bottom', 'trousers'],
     [/\b(trench ?coat|trench|rain ?coat|regenjas)\b/i, 'outer', 'trench'],
     [/\b(puffer|pufferja(s|ck)|down jacket|donsjas|doudoune|padded coat)\b/i, 'outer', 'puffer'],
     [/\b(parka)\b/i, 'outer', 'parka'],
@@ -115,17 +115,17 @@
     [/\b(heels?|pumps?|slingbacks?|hakken|escarpins)\b/i, 'shoes', 'heel'],
     [/\b(espadrilles?)\b/i, 'shoes', 'espadrille'],
     [/\b(sandals?|sandalen)\b/i, 'shoes', 'sandal'],
-    [/\b(slides?|slippers?|mules?|slippers)\b/i, 'shoes', 'slide'],
+    [/\b(clogs?|slides?|slippers?|mules?|slippers)\b/i, 'shoes', 'slide'],
     [/\b(umbrella|paraplu)\b/i, 'accessory', 'umbrella'],
     [/\b(tote|shopper)\b/i, 'accessory', 'tote'],
     [/\b(cross-?body|crossbody|schoudertas)\b/i, 'accessory', 'crossbody'],
-    [/\b(bags?|tas|tasje|handbag|purse|clutch|pouch|sacoche|backpack|rugzak|sac|tasche|bolso)\b/i, 'accessory', 'bag'],
+    [/\b(bags?|tas|tasje|handbag|purse|clutch|pouch|sacoche|backpack|rucksack|rugzak|sac|tasche|bolso)\b/i, 'accessory', 'bag'],
     [/\b(scarf|scarves|sjaal|shawl|[eé]charpe|foulard|stole|bandana|schal)\b/i, 'accessory', 'scarf'],
-    [/\b(beanie|muts|bonnet|m[uü]tze)\b/i, 'accessory', 'beanie'],
+    [/\b(beanie|toque|muts|bonnet|m[uü]tze)\b/i, 'accessory', 'beanie'],
     [/\b(bucket hat)\b/i, 'accessory', 'bucket'],
     [/\b(straw hat)\b/i, 'accessory', 'strawhat'],
-    [/\b(cap|baseball cap)\b/i, 'accessory', 'cap'],
-    [/\b(sunglasses|zonnebril|lunettes de soleil)\b/i, 'accessory', 'sunglasses'],
+    [/\b(cap|baseball cap|dad hat)\b/i, 'accessory', 'cap'],
+    [/\b(sunglass(?:es)?(?! (?:cord|chain|case|strap|holder)s?\b)|zonnebril|lunettes de soleil)\b/i, 'accessory', 'sunglasses'],
     [/\b(belts?|riem|ceinture|g[uü]rtel|cintur[oó]n)\b/i, 'accessory', 'belt'],
     [/\b(watch|horloge|montre)\b/i, 'accessory', 'watch'],
   ];
@@ -207,27 +207,36 @@
   const SHOE_TAG = /^((wo)?men'?s|dames|heren|damen|herren|female|male)?[- ]*(shoes?|footwear|schoenen|schuhe|chaussures|zapatos|scarpe|calzature|buty|obuwie)$/i;
   const MEN = /(^|[^\p{L}])(men|mens|male|heren|mannen|hommes?|herren|hombres?|uom[oi](ni)?|m[eę][zż]czy[zź]n\p{L}*|m[eę]sk\p{L}+|erkek)(?!\p{L})|^man$/iu;
   const WOMEN = /(^|[^\p{L}])(women|womens|female(?![- ](founded|owned|led|run))|ladies|dames?|vrouw(en)?|femmes?|damen|mujer(es)?|donn[ae]|kobiet[ay]|damsk\p{L}+|kad[ıi]n)(?!\p{L})/iu;
+  const NOT_WORN = /\b(blankets?|throw|sheets?|bed\w*|pillow\w*|cushions?|towels?|cords?|cases?|wallets?|aprons?|dogs?|pets|fabric|boxers?|tights|stockings?|onesie|romper|sets?|bow)\b|\b(accessor|hats?\b|hoed|hair|jewel)/i;
   const SHOE_CARE = /\b(care|laces|shoelaces?|veters?|polish|brush|cleaner|insoles?|trees?|horn|spray|protector|kit|bag|racks?|cabinets?|accessor\w*|accessoires?|pantoffels?|slof(fen|jes)?|hausschuhe?|pantoufles?|chaussons?|kapcie)\b/i;
   function label(p, shopFit) {
     // Dutch writes it as one word: "herenjas", "damesbroek".
     const title = String(p.title || '').replace(/\b(heren|dames)(?=[a-z]{3})/gi, '$1 ').replace(/\bT shirt/gi, 'T-shirt');
-    const type = String(p.product_type || p.type || '');
+    const type = String(p.product_type || p.type || '').replace(/_/g, ' '); // SWEATSHIRTS_JERSEY
     const tags = (Array.isArray(p.tags) ? p.tags : String(p.tags || '').split(',')).map(t => String(t).trim());
     const head = `${title} ${type}`;
     const says = re => tags.concat(type, title.replace(/\bdonn[ae]\b/gi, '')).some(t => re.test(t));
     if (tags.some(t => SHOP_ONLY.test(t))) return null;
     // Flowers and spray paint are prints too, once the title names a garment; a strap top has
     // straps and baby alpaca is wool.
-    const garment = KINDS.some(([re, at]) => at !== 'accessory' && re.test(title.replace(/\bbody\b/gi, ' ')));
-    const calm = title.replace(/\bbaby (?=alpaca|cashmere|cotton|merino|cord|llama)|\bstraps? (?=top|dress)/gi, ' ');
+    const garment = KINDS.some(([re, at]) => at !== 'accessory' && (re.test(title.replace(/\bbody\b/gi, ' ')) || re.test(type))) || SHOE_SHELF.test(type);
+    // Baby blue is a colour and a baby tee a fitted one, except on the shelf for babies.
+    const small = /\b(baby|babies|kids?|newborn|toddlers?)\b/i.test(`${type} ${tags.join(' ')}`) && /\bbaby\b/i.test(title);
+    if (small) return null;
+    const calm = title.replace(/\blingerie (?=detail)|\bbaby (?=alpaca|cashmere|cotton|merino|cord|llama|blue|pink|yellow|green|lilac|(ringer )?tee|t\b)|\bextra (?=white|black)|\bstraps? (?=top|dress|salopette)/gi, ' ');
     if (tags.some(t => CARE_TAG.test(t)) || (p.options || []).some(o => ((o && o.values) || []).some(v => /^\d+ ?ml$/i.test(String(v).trim())))) return null;
-    if (SKIP.test(garment ? calm.replace(/\b(flowers?|spray|charms?)\b/gi, ' ') : title) || OTHER_SHELF.test(type) || (SKIP.test(type) && !KINDS.some(([re]) => re.test(title)))) return null;
+    if (SKIP.test(garment ? calm.replace(/\b(flowers?|spray|charms?|stickers?)\b/gi, ' ') : title) || OTHER_SHELF.test(type) || (SKIP.test(type) && !KINDS.some(([re]) => re.test(title)))) return null;
     // "Knit beanie", "sweater hat", "boot bag": the last word says what it is, and the
     // shop's own product type settles it when the two disagree.
     const plain = /\b(with|met|mit|avec|con|and|en|und|et|neck|neckline|collar|detail|details|hals|kraag|kragen|top)\b/i.test(title) ? title
       : title.replace(/\b(knit|knitwear|rib|sweater|boots?|coat|jacket|puffer|denim|jeans)\b(?=.*\b(beanie|muts|hats?|scarf|sjaal|shawl|bandana|bags?|tas|tote|sacoche|backpack|rugzak|pouch|clutch|purse)\b)/gi, ' ');
     // "Padded Jacket Navy Blazer": here navy blazer is the colour.
-    const named = /\b(jacket|jack|jas|coat|bodywarmer)\b.*\bnavy blazer$/i.test(plain.trim()) ? plain.replace(/\bblazer\b/gi, ' ') : plain;
+    // A high-top or a low top is a shoe, not a top.
+    const named = (/\b(jacket|jack|jas|coat|bodywarmer)\b.*\bnavy blazer$/i.test(plain.trim()) ? plain.replace(/\bblazer\b/gi, ' ') : plain).replace(/\b(hi(gh)?|low|mid)[- ]tops?\b/gi, ' ')
+      // A blouson sleeve is a sleeve, a scarf beanie a beanie, a crew t-shirt a t-shirt.
+      .replace(/\bblouson sleeves?\b|\bscarf (?=beanie)/gi, ' ').replace(/\bcrew( ?neck)?\b(?=.*\b(t-?shirt|tee)\b)/gi, ' ')
+      // "Broek ... rock grey", "broek dress blues": colours, once the title says trousers.
+      .replace(/^(?=.*\b(broek|trousers?|pants?)\b).*$/i, m => m.replace(/\brock\b|\bdress blues\b/gi, ' '));
     // Peacoat is a coat, and also a navy: next to another garment it is the colour.
     const noPea = named.replace(/\b(peacoat|caban)\b/gi, ' ');
     const pea = noPea !== named && !/\b(with|met|mit|avec)\b/i.test(named) && KINDS.some(([re, at]) => at !== 'outer' && at !== 'accessory' && re.test(noPea.replace(/\bknit(ted)?\b/gi, ' ')));
@@ -250,6 +259,15 @@
       // Denim or a workwear twill is a jacket, whatever the text calls it.
       if (hit && hit[2] === 'coat' && !KINDS.some(([re]) => re.test(title)) && /\b(denim|jeans|twill|canvas)\b/i.test(title)) hit = KINDS.find(k => k[2] === 'jacket');
     }
+    // What a title only hints at, when nothing else named it: "Steve denim", "Nolan short".
+    if (!hit) {
+      const as = k => KINDS.find(o => o[2] === k), low = /\b(bottoms?|pants|trousers|shorts)\b/i.test(type), at = w => new RegExp(`\\b${w}${low ? '\\b' : '$'}`, 'i').test(title.trim());
+      if (/^pet(ten)?$/i.test(type) && /.\bpet(ten)?\b/i.test(title)) hit = as('cap'); // a Dutch cap; not "Pet bowl"
+      else if (/\bbucket\b/i.test(title) && /\b(hats?|hoed(en)?)\b/i.test(type)) hit = as('bucket');
+      else if (!NOT_WORN.test(head)) hit = at('short') ? as('shorts') : at('denim') ? as('jeans') : /\bjogging\b/i.test(title) ? as('trousers')
+        : /\bfleece\b/i.test(title) ? as('jacket') : /\bflannel\b/i.test(title) ? as('shirt') : /\bhenley\b/i.test(title) ? as('longsleeve')
+        : /\bzip[- ]?up\b/i.test(head) ? as('sweatshirt') : null;
+    }
     // "Everyday shoes" on a shelf called "shoes": the text says which sort, else what they are for.
     // There "heel" is often a part and "slides" what a foot does, and snow white is a colour.
     const shelf = type.trim() ? SHOE_SHELF.test(type) || /\bshoes$/i.test(title.trim()) : /\bshoes$/i.test(title.trim()) || tags.some(t => SHOE_TAG.test(t));
@@ -261,6 +279,8 @@
         : /\b(elegant|formal|party|parties|evening|dress shoes?)\b/i.test(text) ? (forHim ? 'loafer' : 'heel')
         : /\b(boat|deck|penny|driving) shoes?\b/i.test(text) ? 'loafer' : 'sneaker');
     }
+    // "Sneaker cleaner", "boot protector": for a shoe, not one.
+    if (hit && hit[1] === 'shoes' && /\b(laces|polish|brush|cleaner|insoles?|protector|kit)\b|\bspray$/i.test(title)) return null;
     if (hit && hit[1] !== 'accessory' && !/[&\/,+>]|\b(and|en|und|et)\b/i.test(type)) hit = KINDS.filter(k => k[1] === 'accessory' && k[0].test(type) && !KINDS.some(o => o[1] !== 'accessory' && o[0].test(type)))[0] || hit;
     // A bandana print on a pair of shorts: the shop's own type says which it is.
     if (hit && hit[2] === 'scarf' && /\bbandana\b/i.test(title)) hit = KINDS.find(k => k[1] !== 'accessory' && k[0].test(type)) || hit;
@@ -268,7 +288,7 @@
     // Case"): then it is something we don't know, not a coat.
     if (hit && !['accessory', 'shoes'].includes(hit[1]) && /\baccessor|\baccessoires?\b/i.test(type) && !KINDS.some(o => o[1] !== 'accessory' && o[0].test(type))) hit = null;
     // A knitted hat reads as a beanie; other hats are left out.
-    if (!hit && /\bhats?\b/i.test(head) && /\b(wool|wol|knit|merino|cashmere|alpaca|mohair|rib)\b/i.test(`${head} ${p.body_html || p.description || ''}`)) hit = [null, 'accessory', 'beanie'];
+    if (!hit && /\bhats?\b/i.test(head) && /\b(wool|lambswool|wol|knit|merino|cashmere|alpaca|mohair|shearling|rib)\b/i.test(`${head} ${p.body_html || p.description || ''}`)) hit = [null, 'accessory', 'beanie'];
     if (!hit) return null;
     let [, slot, kind] = hit;
     const body = strip(p.body_html || p.description).slice(0, 1500);
