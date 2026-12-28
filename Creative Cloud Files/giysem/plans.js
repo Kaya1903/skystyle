@@ -18,6 +18,6 @@ export const PLANS = {
   traffic: { name: 'High traffic', photos: 1700, ai: 1500, price: '649 EUR' },
 };
 
-// Real cost of one 832x1248 high-quality photo with 6-7 product photos as references:
-// 5.63 dollars billed for 69 photos on 2026-11-29 (before VAT).
-export const PHOTO_COST_USD = 0.082;
+// Real cost of one 832x1248 high-quality photo of a look of five pieces, with the portrait of
+// the shop's own model: measured 0.107 dollars on 2026-12-28 (before VAT), without the check.
+export const PHOTO_COST_USD = 0.107;

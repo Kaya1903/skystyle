@@ -56,6 +56,7 @@
   .pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px 14px; margin-top: 16px; }
   .pic { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .pic > a, .pic > .none { display: grid; place-items: center; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: #f1efea; color: var(--soft); font-size: 13.5px; }
+  .pic > .none { padding: 12px; text-align: center; }
   .pic > a:focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; }
   .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .pic.off img { opacity: .35; filter: grayscale(1); }
@@ -116,7 +117,7 @@ const COPY = {
     salesNote: 'We only count shoppers who allow analytics cookies, so the real number can be higher. Shipping is not in the amount, and returns are not taken off.',
     about: 'On busy days we count one in ten shoppers and scale up, so those numbers are close estimates.',
     pics: 'Your model photos', picsSub: 'Shoppers can open these from a look. Remove one you don’t like: shoppers can’t open it any more, and no new photo is made for that look. You can always put it back.', picsHour: 'Someone who opened it just before may still see it for up to an hour.',
-    picsNone: 'No model photos yet. They appear here once a shopper opens one.', picsFail: 'The photos couldn’t be loaded. Please try again in a moment.', remove: 'Remove', restore: 'Put back', removed: 'Removed', busy: 'One moment', actFail: 'That didn’t work, please try again.', showMore: n => `Show ${n} more`, big: 'Open large',
+    picsNone: 'No model photos yet. They appear here once a shopper opens one.', picsFail: 'The photos couldn’t be loaded. Please try again in a moment.', remove: 'Remove', restore: 'Put back', removed: 'Removed', held: 'Held back by our check', picsHeld: 'Every new photo is compared with your product photos first. One that doesn’t match well enough is held back, and shoppers don’t see it.', busy: 'One moment', actFail: 'That didn’t work, please try again.', showMore: n => `Show ${n} more`, big: 'Open large',
   },
   nl: {
     sub: 'Wat klanten doen met de looks op je productpagina’s', days: n => `${n} dagen`, loading: 'Je cijfers worden geladen',
@@ -133,7 +134,7 @@ const COPY = {
     salesNote: 'We tellen alleen klanten die analytische cookies toestaan, het echte aantal kan dus hoger zijn. Verzendkosten zitten niet in het bedrag en retouren gaan er niet af.',
     about: 'Op drukke dagen tellen we één op de tien klanten en rekenen we dat om, die cijfers zijn dus een goede schatting.',
     pics: 'Je modelfoto’s', picsSub: 'Klanten kunnen deze foto’s openen vanuit een look. Vind je er een niet mooi, verwijder hem dan: klanten kunnen hem niet meer openen en er komt geen nieuwe foto voor die look. Je kunt hem altijd terugzetten.', picsHour: 'Wie de foto net had geopend, kan hem nog maximaal een uur zien.',
-    picsNone: 'Nog geen modelfoto’s. Ze verschijnen hier zodra een klant er een opent.', picsFail: 'De foto’s konden niet worden geladen. Probeer het zo nog eens.', remove: 'Verwijderen', restore: 'Terugzetten', removed: 'Verwijderd', busy: 'Een moment', actFail: 'Dat lukte niet, probeer het nog eens.', showMore: n => `Toon er nog ${n}`, big: 'Groot openen',
+    picsNone: 'Nog geen modelfoto’s. Ze verschijnen hier zodra een klant er een opent.', picsFail: 'De foto’s konden niet worden geladen. Probeer het zo nog eens.', remove: 'Verwijderen', restore: 'Terugzetten', removed: 'Verwijderd', held: 'Tegengehouden door onze controle', picsHeld: 'Elke nieuwe foto wordt eerst met je productfoto’s vergeleken. Klopt hij niet goed genoeg, dan houden we hem tegen en zien klanten hem niet.', busy: 'Een moment', actFail: 'Dat lukte niet, probeer het nog eens.', showMore: n => `Toon er nog ${n}`, big: 'Groot openen',
   },
   tr: {
     sub: 'Müşterilerin ürün sayfalarındaki kombinlerle ne yaptığı', days: n => `${n} gün`, loading: 'Rakamların yükleniyor',
@@ -150,7 +151,7 @@ const COPY = {
     salesNote: 'Yalnız analiz çerezine izin veren müşterileri sayarız, gerçek sayı daha yüksek olabilir. Tutara kargo dahil değil, iadeler de düşülmez.',
     about: 'Yoğun günlerde on müşteriden birini sayıp çarparız, o günlerin rakamları yakın bir tahmindir.',
     pics: 'Model fotoğrafların', picsSub: 'Müşteriler bu fotoğrafları kombinden açabiliyor. Beğenmediğini kaldır: müşteriler artık açamaz, o kombin için yeni fotoğraf da üretilmez. İstediğin zaman geri koyabilirsin.', picsHour: 'Fotoğrafı az önce açmış biri en fazla bir saat daha görebilir.',
-    picsNone: 'Henüz model fotoğrafı yok. Bir müşteri ilkini açınca burada çıkar.', picsFail: 'Fotoğraflar yüklenemedi. Birazdan tekrar dene.', remove: 'Kaldır', restore: 'Geri koy', removed: 'Kaldırıldı', busy: 'Bir saniye', actFail: 'Olmadı, tekrar dene.', showMore: n => `${n} tane daha göster`, big: 'Büyük aç',
+    picsNone: 'Henüz model fotoğrafı yok. Bir müşteri ilkini açınca burada çıkar.', picsFail: 'Fotoğraflar yüklenemedi. Birazdan tekrar dene.', remove: 'Kaldır', restore: 'Geri koy', removed: 'Kaldırıldı', held: 'Kontrolümüzden geçmedi', picsHeld: 'Her yeni fotoğrafı önce ürün fotoğraflarınla karşılaştırırız. Yeterince benzemeyeni tutarız, müşteriler görmez.', busy: 'Bir saniye', actFail: 'Olmadı, tekrar dene.', showMore: n => `${n} tane daha göster`, big: 'Büyük aç',
   },
 };
 const lang = [new URLSearchParams(location.search).get('lang'), ...(navigator.languages || [])].map(l => String(l || '').slice(0, 2)).find(l => COPY[l]) || 'en';
@@ -223,13 +224,14 @@ function picCard(p) {
   const names = p.items.map(nice), src = `/api/worn/s/${esc(p.id)}`;
   const day = new Date(p.at).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
   // A removed photo can't be opened any more, so only the one removed just now still shows.
-  const photo = p.off && !p.here ? `<div class="none">${esc(T.removed)}</div>`
+  const gone = p.held ? T.held : T.removed;
+  const photo = p.off && !p.here ? `<div class="none">${esc(gone)}</div>`
     : p.off ? `<a><img src="${src}" alt=""></a>` : `<a href="${src}" target="_blank" rel="noopener" title="${esc(T.big)}"><img src="${src}" loading="lazy" alt="${esc(names.join(', '))}"></a>`;
-  return `${photo}<div class="soft">${esc(p.off ? `${T.removed} · ${day}` : day)}</div><ul>${names.map(n => `<li title="${esc(n)}">${esc(n)}</li>`).join('')}</ul><button type="button" class="btn" data-id="${esc(p.id)}">${esc(p.off ? T.restore : T.remove)}</button>`;
+  return `${photo}<div class="soft">${esc(p.off ? `${gone} · ${day}` : day)}</div><ul>${names.map(n => `<li title="${esc(n)}">${esc(n)}</li>`).join('')}</ul><button type="button" class="btn" data-id="${esc(p.id)}">${esc(p.off ? T.restore : T.remove)}</button>`;
 }
 function drawPics() {
   $('t-pics').textContent = T.pics;
-  $('picsSub').textContent = `${T.picsSub} ${T.picsHour}`;
+  $('picsSub').textContent = [T.picsSub, T.picsHour, pics.some(p => p.held) ? T.picsHeld : ''].filter(Boolean).join(' ');
   $('pics').innerHTML = pics.slice(0, shown).map(p => `<div class="pic${p.off ? ' off' : ''}">${picCard(p)}</div>`).join('');
   const left = pics.length - shown;
   $('morePics').hidden = left <= 0;
@@ -266,7 +268,7 @@ $('pics').addEventListener('click', async e => {
   b.disabled = true; b.textContent = T.busy; picsSay('');
   let ok = false;
   try { ok = (await ask(p.off ? { restore: p.id } : { remove: p.id })).ok; } catch { /* said below */ }
-  if (ok) { p.off = !p.off; p.here = true; } else picsSay(T.actFail);
+  if (ok) { p.off = !p.off; p.here = true; p.held = false; } else picsSay(T.actFail);
   // Only this card is drawn again, so the page doesn't jump.
   const card = b.closest('.pic');
   card.className = `pic${p.off ? ' off' : ''}`;

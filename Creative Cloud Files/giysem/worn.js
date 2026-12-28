@@ -76,7 +76,36 @@ const KIND_WORD = {
 };
 const SLOT_WORD = { top: 'top', mid: 'layer over the top', outer: 'jacket or coat', bottom: 'bottom', shoes: 'shoes', accessory: 'accessory' };
 const NO_LEGS = ['dress', 'skirt', 'shorts', 'minishorts', 'jumpsuit'];
-function storeRecipe(who, pieces) {
+// A shop can have a model of its own: an invented person, made once as a portrait and then
+// given as image 1 with every look, so all its photos show the same face. Without one the
+// image model falls back on the same average face for every shop.
+export const MODELS = {
+  w1: { who: 'woman', look: 'about 30 years old, light skin, straight dark blond hair in a chin-length bob with a side part, grey eyes, strong straight eyebrows, slim build' },
+  w2: { who: 'woman', look: 'about 34 years old, deep brown skin, black hair cropped very short in natural curls, high cheekbones, dark brown eyes, slim athletic build' },
+  w3: { who: 'woman', look: 'about 28 years old, East Asian, straight black shoulder-length hair with a full fringe, dark eyes, soft round face, slim build' },
+  w4: { who: 'woman', look: 'about 45 years old, light olive skin, short wavy hair in natural salt-and-pepper grey, fine lines around brown eyes, medium build' },
+  w5: { who: 'woman', look: 'about 27 years old, fair freckled skin, long copper-red hair in a loose low bun, green eyes, narrow face, tall slim build' },
+  w6: { who: 'woman', look: 'about 31 years old, medium brown skin, long thick black hair in a single braid over one shoulder, large dark eyes, curvy fuller build' },
+  w7: { who: 'woman', look: 'about 29 years old, golden brown skin, big loose dark curls to the shoulders, wide nose, full lips, medium build' },
+  w8: { who: 'woman', look: 'about 52 years old, fair skin, smooth silver-white hair tied back low, blue eyes, sharp cheekbones, tall slim build' },
+  m1: { who: 'man', look: 'about 30 years old, light skin, short dark brown hair, short trimmed beard, hazel eyes, medium build' },
+  m2: { who: 'man', look: 'about 33 years old, deep brown skin, shaved head, short black beard, broad shoulders' },
+  m3: { who: 'man', look: 'about 27 years old, East Asian, black medium-length hair parted in the middle, clean-shaven, slim build' },
+  m4: { who: 'man', look: 'about 48 years old, olive skin, short grey hair and grey stubble, brown eyes, medium build' },
+};
+const modelOf = (id, who) => (typeof id === 'string' && Object.hasOwn(MODELS, id) && (!who || MODELS[id].who === who) ? MODELS[id] : null);
+// The portrait itself. Plain clothes and no jewellery, so nothing of it ends up in a look.
+export function modelPrompt(id) {
+  const m = modelOf(id);
+  if (!m) return null;
+  return `A studio portrait of one invented adult ${m.who}, a fashion model who does not look like any real or famous person: ${m.look}. `
+    + 'Head and shoulders, facing the camera straight on, relaxed neutral expression, eyes open, the whole face and hair visible and evenly lit. '
+    + 'Wearing a plain white crew-neck T-shirt. No jewellery, glasses, hat, tattoos or visible make-up. '
+    + 'Plain light grey studio background, soft even light, sharp focus, natural skin with real texture and small irregularities, no retouched look.';
+}
+// A piece by its name. The brand is there for its spelling: a loose thread made an O a Q.
+const called = it => `the ${KIND_WORD[it.kind] || it.kind || SLOT_WORD[it.slot]} "${it.name}"${it.brand ? ` (brand: ${it.brand})` : ''}`;
+function storeRecipe(who, pieces, model) {
   const [she, her] = who === 'woman' ? ['She', 'her'] : ['He', 'his'];
   const wear = it => {
     if (it.slot === 'mid') return ', worn over the top';
@@ -87,28 +116,93 @@ function storeRecipe(who, pieces) {
     if (it.slot === 'accessory' && WORN_ON[it.kind]) return `, ${WORN_ON[it.kind].replace('{p}', her)}`;
     return '';
   };
-  const list = pieces.map((it, i) => `Image ${i + 1}: the ${KIND_WORD[it.kind] || it.kind || SLOT_WORD[it.slot]} "${it.name}"${wear(it)}.`);
+  const list = pieces.map((it, i) => `Image ${i + (model ? 2 : 1)}: ${called(it)}${wear(it)}.`);
   const barefoot = !pieces.some(it => it.slot === 'shoes');
-  return `Make one full-length fashion catalog photo of a young ${who} wearing exactly the pieces listed here, all together. Each reference image is there for ONE piece only:\n${list.join('\n')}\n\n`
-    + 'Copy each listed piece exactly: color, material, pattern, cut, length and proportions. Keep countable details the same number as in its image (buttons, studs, pockets, stones, stripes) and keep logos and lettering where they are, with the same letters. '
-    + 'Shades stay as photographed; only when a piece\'s name says a clearly different color than its photo shows for that part (the name says green, the photo shows blue), follow the name.\n'
-    + `Everything else in a reference image must be left out: the person in it, their face and hair, the other clothes, belts, jewellery, phones, drinks and the background. The ${who} in the new photo is a different person who does not look like anyone in the references.\n`
-    + `Add nothing that is not on the list: no jewellery, belt, hat or extra layer that isn't listed.${barefoot ? ' No shoes are on the list: use plain flat black shoes that stay in the background.' : ''}\n`
+  const intro = model
+    ? `Make one full-length fashion catalog photo of the person in image 1 wearing exactly the pieces listed here, all together.\nImage 1: the person, an adult ${who}, ${model.look}. Keep this person's face, skin, hair and hairstyle, age and build the same, so that anyone sees it is the same person. Do not copy the clothes, pose or framing of image 1.\nEach other reference image is there for ONE piece only:\n`
+    : `Make one full-length fashion catalog photo of a young ${who} wearing exactly the pieces listed here, all together. Each reference image is there for ONE piece only:\n`;
+  const others = model
+    ? `Everything else in images 2 to ${pieces.length + 1} must be left out: the people in them, their faces and hair, the other clothes, belts, jewellery, phones, drinks and the background. Only the person in image 1 is in the new photo.\n`
+    : `Everything else in a reference image must be left out: the person in it, their face and hair, the other clothes, belts, jewellery, phones, drinks and the background. The ${who} in the new photo is a different person who does not look like anyone in the references.\n`;
+  return `${intro}${list.join('\n')}\n\n`
+    + 'Copy each listed piece exactly: color, material, pattern, cut, length and proportions. Keep countable details the same number as in its image (buttons, studs, pockets, stones, stripes) and keep logos and lettering where they are, with the same letters; a brand name on a piece is spelled exactly as given here. '
+    + 'Match every shade to its photo, undertone included (a greenish grey stays greenish). Shades stay as photographed; only when a piece\'s name says a clearly different color than its photo shows for that part (the name says green, the photo shows blue), follow the name.\n'
+    + others
+    + 'Whatever belongs to a listed piece stays on it: its own belt or tie belt (left hanging in its loops when the piece is worn open), hood, collar, buckles, straps, trims and labels.\n'
+    + `Add nothing that is not on the list: no jewellery, separate belt, hat or extra layer that isn't listed.${barefoot ? ' No shoes are on the list: use plain flat black shoes that stay in the background.' : ''}\n`
     + `${she} stands straight facing the camera with relaxed arms, filling the tall frame from the top of the head to the shoes, with a little space above and below. Plain light grey studio background, soft even light, sharp focus, natural skin, realistic face and hands.`;
 }
 export const STORE_SLOTS = ORDER;
 const KIND_RE = /^[a-z]{2,14}$/;
 const SIL = Object.keys(BOTTOM_CUT);
-export function storeWornPrompt(who, pieces) {
+export function storeWornPrompt(who, pieces, { model } = {}) {
+  const person = model === undefined ? null : modelOf(model, who);
+  if (model !== undefined && !person) return null;
   if (!['woman', 'man'].includes(who) || !Array.isArray(pieces) || pieces.length < 2 || pieces.length > 6) return null;
+  const plain = (v, max) => String(v || '').replace(/[^\p{L}\p{N} '&.,()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   const clean = pieces.map((x, from) => ({
-    from, name: String(x.name || '').replace(/[^\p{L}\p{N} '&.,()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80),
+    from, name: plain(x.name, 80), brand: plain(x.brand, 40),
     slot: ORDER.includes(x.slot) ? x.slot : null,
     kind: KIND_RE.test(String(x.kind || '')) ? x.kind : '',
     silhouette: SIL.includes(x.silhouette) ? x.silhouette : undefined,
   }));
   if (clean.some(x => !x.name || !x.slot)) return null;
   clean.sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
-  // order: which of the given pieces is image 1, 2, ... in the recipe.
-  return { refPrompt: storeRecipe(who, clean), order: clean.map(x => x.from) };
+  // order: which of the given pieces is image 1, 2, ... in the recipe (after the portrait, when there is one).
+  return { refPrompt: storeRecipe(who, clean, person), pieces: clean.map(called), order: clean.map(x => x.from) };
+}
+
+// ---- The check: every new photo is compared with the shop's own photos before a shopper
+// can see it. pieces: the names from storeWornPrompt, in the recipe's order. Image 1 is the
+// new photo, then the pieces, and last the portrait of the shop's own model when it has one.
+export function checkPrompt(pieces, hasModel) {
+  const list = pieces.map((p, i) => `Image ${i + 2}: ${p}.`);
+  if (hasModel) list.push(`Image ${pieces.length + 2}: the portrait of the model who should be in image 1.`);
+  return `Image 1 is a new catalog photo of a model wearing ${pieces.length} pieces of a shop. The other images are the shop's own photos, each there for one piece only (ignore the people and other clothes in them):\n${list.join('\n')}\n\n`
+    + 'You are the last check before customers see image 1. A customer must get exactly what image 1 shows.\n'
+    + 'For every piece first list its 3 to 7 distinctive details as you see them in its own photo: color with undertone, pattern, material, length and cut, belt or ties, collar, hood, pockets, the number of buttons or studs, hardware, lettering letter by letter. Then look for each one in image 1 and give its state: '
+    + 'same; different (it is there, but not like that); missing (that part is in view in image 1, but the detail is not there); hidden (that part is covered by another piece, turned away or out of view, or its own photo does not show it well enough to tell). '
+    + 'Lighting, folds, the pose, the size worn, and a piece being worn open instead of closed are never a difference.\n'
+    + 'weight says how much a different or missing detail matters to a customer who sees image 1 at normal size and then gets the piece. '
+    + 'serious: they would feel misled. A part is gone or added (belt, hood, collar, pocket, strap), another color or pattern, another number of buttons or studs, another cut or length, clearly another material, a wrong or missing letter in lettering that can be read at that size. '
+    + 'small: you only see it when you compare closely: how soft or fuzzy a knit looks, a seam, the exact shape of a letter, a tiny label. Loose threads around a letter do not make it another letter. none: for details that are same or hidden.\n'
+    + 'extras: clothes, belts, jewellery or bags in image 1 that are not one of the pieces. body: clearly wrong anatomy such as extra fingers, a missing foot or a distorted face. Leave both empty when there is nothing.\n'
+    + `same_person: ${hasModel ? 'whether the model in image 1 is recognisably the person in the portrait' : 'always true'}.`;
+}
+const text = { type: 'string' }, yes = { type: 'boolean' };
+const object = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const list = items => ({ type: 'array', items });
+export const CHECK_SCHEMA = object({
+  pieces: list(object({ image: { type: 'integer' }, details: list(object({ detail: text, state: { type: 'string', enum: ['same', 'different', 'missing', 'hidden'] }, weight: { type: 'string', enum: ['serious', 'small', 'none'] } })) })),
+  extras: list(text), body: list(text), same_person: yes,
+});
+// The faults in the check's answer: [{ image: a piece's number or null, what, serious }], empty when the
+// photo is right, or null when the answer doesn't cover every piece (then nothing is known).
+export function faultsOf(answer, count, hasModel) {
+  if (!answer || !Array.isArray(answer.pieces) || !Array.isArray(answer.extras) || !Array.isArray(answer.body) || typeof answer.same_person !== 'boolean') return null;
+  const clean = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const out = [];
+  for (let image = 2; image < count + 2; image++) {
+    const piece = answer.pieces.find(x => x && x.image === image);
+    if (!piece || !Array.isArray(piece.details) || !piece.details.length) return null;
+    for (const d of piece.details) if (d && ['serious', 'small'].includes(d.weight) && ['different', 'missing'].includes(d.state)) out.push({ image, what: `${clean(d.detail)} (${d.state})`, serious: d.weight === 'serious' });
+  }
+  answer.extras.map(clean).filter(Boolean).forEach(x => out.push({ image: null, what: `remove what is not part of the look: ${x}`, serious: true }));
+  answer.body.map(clean).filter(Boolean).forEach(x => out.push({ image: null, what: `correct the anatomy: ${x}`, serious: true }));
+  if (hasModel && !answer.same_person) out.push({ image: count + 2, what: 'the face, skin and hair are not those of this person', serious: true });
+  return out;
+}
+// One repair of just those faults. images: the numbers (as in the check) of the photos it
+// needs next to the new photo itself, which is image 1 again.
+export function repairPrompt(faults, pieces) {
+  const images = [...new Set(faults.map(f => f.image).filter(Boolean))].sort((a, b) => a - b);
+  const lines = images.map((n, i) => {
+    const what = faults.filter(f => f.image === n).map(f => f.what).join('; ');
+    return n - 2 < pieces.length ? `Image ${i + 2} shows how ${pieces[n - 2]} really looks. Make it match in image 1: ${what}.` : `Image ${i + 2} is the person who should be in image 1: ${what}.`;
+  });
+  const others = faults.filter(f => !f.image).map(f => `${f.what[0].toUpperCase()}${f.what.slice(1)}.`);
+  const prompt = `Edit image 1, a full-length fashion catalog photo. Correct only this:\n${[...lines, ...others].join('\n')}\n\n`
+    + 'Everything else in image 1 stays exactly as it is: the person, face, hair, pose, framing, background, light and every other piece with all its details. '
+    + 'Take nothing else from the other images, not the people in them, their other clothes or the background.';
+  return { prompt, images };
 }

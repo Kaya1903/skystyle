@@ -1698,9 +1698,9 @@
     async function makeWorn(key) {
       const btn = $('.model');
       btn.disabled = true;
-      let left = 35;
+      let left = 40, ticks = 0; // with the check about 40 seconds, up to 90 when something is repaired
       btn.textContent = T.modelWait.replace('{s}', left);
-      const tick = setInterval(() => { left = Math.max(3, left - 1); if (looks[n].join('|') === key) btn.textContent = T.modelWait.replace('{s}', left); }, 1000);
+      const tick = setInterval(() => { if (left > 10 || ++ticks % 6 === 0) left = Math.max(3, left - 1); if (looks[n].join('|') === key) btn.textContent = T.modelWait.replace('{s}', left); }, 1000);
       try {
         const pieces = key.split('|').map(id => {
           const i = catalog.find(x => x.id === id) || {};

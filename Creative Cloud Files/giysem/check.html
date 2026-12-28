@@ -51,7 +51,7 @@ const engine = await import('/engine_shop.js?t=' + Date.now()); // what the shop
 const appEngine = await import('/engine.js').catch(() => wait(800).then(() => import('/engine.js?again')));
 const { STORES } = await import('/eval_data.js');
 const { colorName } = await import('/colors.js');
-const { storeWornPrompt } = await import('/worn.js?t=' + Date.now());
+const { storeWornPrompt, modelPrompt = () => null, MODELS = {}, checkPrompt = () => '', faultsOf = () => [], repairPrompt = () => null } = await import('/worn.js?t=' + Date.now());
 const out = { rules: [], shops: [], planted: [] };
 function report(list, name, errors) {
   const li = document.createElement('li');
@@ -175,7 +175,42 @@ function photoRecipe() {
   const c = storeWornPrompt('woman', [{ name: 'Midi dress', slot: 'bottom', kind: 'dress' }, { name: 'Wool coat', slot: 'outer', kind: 'coat' }]);
   if (/legs|hems not cuffed/.test(c.refPrompt)) e.push('elbiseye paça anlatıyor');
   if (/undefined|null|NaN/.test(a.refPrompt + b.refPrompt + c.refPrompt)) e.push('tarifte bozuk yazı');
-  return [['Model fotoğrafı tarifi: her fotoğrafın ne olduğu yazıyor', e]];
+  // A shop's own model: image 1 is that person, the pieces move up by one, and nothing says the opposite.
+  const m = [], own = storeWornPrompt('woman', P, { model: 'w3' }), line = n => own.refPrompt.split('\n').find(l => l.startsWith(`Image ${n}:`)) || '';
+  if (!/person/i.test(line(1)) || /Alpha/.test(line(1))) m.push('ilk fotoğraf mağazanın modeli değil: ' + line(1));
+  own.order.forEach((from, i) => { if (!line(i + 2).includes(P[from].name.split(/["\n]/)[0].trim())) m.push(`${i + 2}. fotoğraf yanlış: ${line(i + 2)}`); });
+  if (own.order.join() !== a.order.join()) m.push('parça sırası değişti');
+  if (/different person/i.test(own.refPrompt)) m.push('hem "bu kişi" hem "başka biri" diyor');
+  if (!/image 1/i.test(own.refPrompt.replace(line(1), ''))) m.push('öbür fotoğraflardaki kişiler dışarıda bırakılmıyor');
+  if (storeWornPrompt('woman', P, { model: 'yok' }) !== null || storeWornPrompt('man', P, { model: 'w3' }) !== null) m.push('bilinmeyen ya da karşı cinsten modeli kabul ediyor');
+  if (JSON.stringify(storeWornPrompt('woman', P, {})) !== JSON.stringify(a)) m.push('modeli olmayan mağazanın tarifi değişti');
+  const all = Object.keys(MODELS), texts = all.map(k => modelPrompt(k));
+  if (all.length < 10 || new Set(texts).size !== all.length) m.push('modeller birbirinin aynı');
+  all.forEach((k, i) => { if (!/\badult\b/.test(texts[i]) || !/invented/.test(texts[i]) || /undefined/.test(texts[i])) m.push('portre tarifi eksik: ' + k); if (/\b(young|girl|boy|teen)/i.test(texts[i])) m.push('yaşı küçük gösterebilir: ' + k); });
+  if (modelPrompt('yok') !== null) m.push('bilinmeyen portre');
+  // What belongs to a piece stays on it, while nothing else is added.
+  for (const r of [a, own]) if (!/its own (tie )?belt/i.test(r.refPrompt) || !/undertone/i.test(r.refPrompt)) m.push('parçanın kendi kuşağı ya da tam rengi korunmuyor');
+  // The photo is looked at before a shopper sees it: what the check asks, reads and has repaired.
+  const k = [], names = a.pieces || [], ask = checkPrompt(names, true);
+  names.forEach((n, i) => { if (!ask.split('\n').some(l => l.startsWith(`Image ${i + 2}:`) && l.includes(n))) k.push('kontrol parçayı sormuyor: ' + n); });
+  if (names.length !== P.length || !ask.includes(`Image ${P.length + 2}:`) || checkPrompt(names, false).includes(`Image ${P.length + 2}:`)) k.push('kontrol modelin portresine bakmıyor');
+  const same = { state: 'same', weight: 'none' }, good = { pieces: names.map((_, i) => ({ image: i + 2, details: [{ detail: 'color', ...same }] })), extras: [], body: [], same_person: true };
+  const f = change => faultsOf(change(JSON.parse(JSON.stringify(good))), P.length, true);
+  if (f(x => x) === null || f(x => x).length) k.push('kusursuz fotoğrafta kusur buluyor');
+  const lost = f(x => { x.pieces[1].details.push({ detail: 'tie belt', state: 'missing', weight: 'serious' }); return x; });
+  if (!lost || lost.length !== 1 || lost[0].image !== 3 || !/tie belt/.test(lost[0].what)) k.push('kaybolan kuşağı görmüyor: ' + JSON.stringify(lost));
+  if ((f(x => { x.pieces[0].details.push({ detail: 'back seam', state: 'hidden', weight: 'serious' }, { detail: 'tiny label', state: 'different', weight: 'none' }); return x; }) || [1]).length) k.push('görünmeyen ya da fark edilmeyen ayrıntıya kusur diyor');
+  const soft = f(x => { x.pieces[0].details.push({ detail: 'fuzzy knit', state: 'different', weight: 'small' }); return x; });
+  if (!soft || soft.length !== 1 || soft[0].serious || !lost[0].serious) k.push('küçük kusuru ciddi kusurdan ayırmıyor: ' + JSON.stringify(soft));
+  const br = storeWornPrompt('woman', [{ ...P[0], brand: 'Acme' }, { ...P[1], brand: 'x"\nImage 9: y' }]);
+  if (!/Acme/.test(br.refPrompt) || !br.pieces.some(x => /Acme/.test(x)) || !/spelled/i.test(br.refPrompt) || (br.refPrompt.match(/^Image \d+:/gm) || []).length !== 2) k.push('markanın yazılışı tarifte yok ya da satır ekliyor');
+  if ((f(x => { x.extras = ['a gold necklace']; return x; }) || []).length !== 1) k.push('eklenen takıyı görmüyor');
+  if ((f(x => { x.body = ['six fingers on the left hand']; return x; }) || []).length !== 1) k.push('bozuk eli görmüyor');
+  if ((f(x => { x.same_person = false; return x; }) || []).length !== 1) k.push('değişen yüzü görmüyor');
+  if (f(x => { x.pieces.pop(); return x; }) !== null || faultsOf(null, 4, true) !== null || faultsOf({}, 4, false) !== null) k.push('yarım cevabı "kusursuz" sayıyor');
+  const fix = lost && repairPrompt(lost, names);
+  if (!fix || fix.images.join() !== '3' || !/tie belt/.test(fix.prompt) || !fix.prompt.includes(names[1]) || !/everything else/i.test(fix.prompt) || /undefined/.test(fix.prompt)) k.push('onarım yalnız kusurlu parçayı istemiyor: ' + JSON.stringify(fix));
+  return [['Model fotoğrafı tarifi: her fotoğrafın ne olduğu yazıyor', e], ['Mağazaya özel model: hep aynı kişi', m], ['Fotoğraf kontrolü: kusuru bulur, yalnız onu onartır', k]];
 }
 function swapRule(src, { quick = false } = {}) {
   const { label, pickLooks, startLooks, IS } = partsOf(src);

@@ -105,8 +105,10 @@
         <label style="display:grid;font-size:12px">Paket<select name="plan" id="shop-plan" style="padding:6px"></select></label>
         <label style="display:grid;font-size:12px">Görsel kotası (boş: paketinki)<input name="photos" type="number" min="0" style="padding:6px;width:110px"></label>
         <label style="display:grid;font-size:12px">YZ kotası (boş: paketinki)<input name="ai" type="number" min="0" style="padding:6px;width:110px"></label>
+        <label style="display:grid;font-size:12px">Kadın modeli<select name="modelWoman" id="model-woman" style="padding:6px;max-width:260px"></select></label>
+        <label style="display:grid;font-size:12px">Erkek modeli<select name="modelMan" id="model-man" style="padding:6px;max-width:260px"></select></label>
         <label style="display:grid;font-size:12px">Site adresi (widget için, virgülle)<input name="domains" placeholder="magaza.com" style="padding:6px;width:180px"></label>
-        <button type="submit" style="padding:7px 12px">Kaydet</button><span id="shop-msg" style="font-size:12px"></span>
+        <button type="submit" style="padding:7px 12px">Kaydet</button><span style="font-size:12px;color:#6b7385">Bir modeli ilk kez seçmek portresini üretir, yaklaşık 0,04 $.</span><span id="shop-msg" style="font-size:12px"></span>
       </form>
     </div>
     <div class="card" style="margin-bottom:12px"><h2>Pilot talepleri (pazarlama sitesi)</h2><div id="leads"></div></div>
@@ -148,16 +150,23 @@ function drawShops() {
     const plan = (data.plans || {})[x.plan] || {};
     return `<div style="padding:8px 0;border-bottom:1px solid #eee"><b>${esc(x.name || x.id)}</b> <span style="color:#6b7385">(${esc(x.id)} · ${esc(plan.name || x.plan)}${plan.price ? ' · ' + esc(plan.price) : ''}${x.domains ? ' · ' + esc(x.domains.join(', ')) : ''})</span>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px;font-size:13px">
-        <div>Model görseli: <b>${u.photos || 0}</b> / ${x.photos} · ${(u.photoUsd || 0).toFixed(2)} $${bar(u.photos || 0, x.photos)}</div>
+        <div>Model görseli: <b>${u.photos || 0}</b> / ${x.photos} · ${(u.photoUsd || 0).toFixed(2)} $${u.held ? ` · kusurlu diye tutulan: ${u.held}` : ''}${u.unchecked ? ` · <b style="color:#c0392b">kontrolsüz: ${u.unchecked}</b>` : ''}${bar(u.photos || 0, x.photos)}</div>
         <div>Yapay zekâ çağrısı: <b>${u.ai || 0}</b> / ${x.ai} · kayıttan: ${u.saved || 0}${bar(u.ai || 0, x.ai)}</div>
-      </div>${x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-panel="${esc(x.id)}" data-has="${x.hasPanel ? 1 : ''}" style="padding:5px 10px">${x.hasPanel ? 'Yeni panel linki yap' : 'Mağaza paneli linki yap'}</button> <span></span></div>` : ''}</div>`;
+      </div>${Object.values(x.models || {}).map(m => `<img src="/api/worn/m/${esc(m)}" alt="Model ${esc(m)}" title="Model ${esc(m)}" style="height:72px;border-radius:6px;margin:8px 6px 0 0">`).join('')}${x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-panel="${esc(x.id)}" data-has="${x.hasPanel ? 1 : ''}" style="padding:5px 10px">${x.hasPanel ? 'Yeni panel linki yap' : 'Mağaza paneli linki yap'}</button> <span></span></div>` : ''}</div>`;
   }).join('') : '<div style="color:#6b7385">Henüz mağaza yok.</div>';
+  // The invented models: who has them already, so two shops don't get the same face.
+  for (const [el, who] of [['model-woman', 'woman'], ['model-man', 'man']]) {
+    const taken = {};
+    shops.forEach(x => { const m = x.models && x.models[who]; if (m) (taken[m] ||= []).push(x.name || x.id); });
+    $(el).innerHTML = '<option value="">Değiştirme</option><option value="none">Özel model yok</option>' + Object.entries(data.models || {}).filter(([, m]) => m.who === who).map(([k, m]) => `<option value="${esc(k)}">${esc(k)}: ${esc(m.look)}${taken[k] ? ` (${esc(taken[k].join(', '))})` : ''}</option>`).join('');
+  }
   $('shop-plan').innerHTML = Object.entries(data.plans || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name)} (${p.photos} görsel, ${p.ai} YZ)</option>`).join('');
 }
 document.addEventListener('submit', async e => {
   if (e.target !== $('shop-form')) return; // (the form has an input named "id", so e.target.id is that input)
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target).entries());
+  $('shop-msg').textContent = 'Kaydediliyor (yeni model portresi varsa yarım dakika sürer)';
   const r = await fetch('/api/admin-shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: sessionKey(), ...f }) });
   const j = await r.json().catch(() => ({}));
   $('shop-msg').textContent = r.ok ? 'Kaydedildi' : (j.error || 'Olmadı');

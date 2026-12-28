@@ -64,7 +64,7 @@ To place the block by hand inside a theme section, add an empty
 * The whole stock takes part, up to 3,000 products, a different part of it on every page.
 * With a `shop` id: a one or two sentence note from the AI stylist on its favourite look, and a
   "See it on a model" button that dresses a model in the look from the shop's own product photos.
-  Each look's photo is made once (about 30 seconds) and then opens at once for every shopper.
+  Every photo is first compared with the shop's product photos, and one that doesn't match isn't shown. Each look's photo is made once (40 to 90 seconds) and then opens at once for every shopper.
 
 ## Setting up a paid shop
 
