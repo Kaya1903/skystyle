@@ -1186,7 +1186,7 @@
     .model { margin-top: 10px; width: 100%; padding: 11px 14px; background: transparent; color: inherit; border: 1px solid currentColor; border-radius: ${th.btnRadius}; font: inherit; font-size: 13px; cursor: pointer; }
     .model:disabled { opacity: .5; cursor: default; }
     .worn { margin-top: 12px; }
-    .worn img { display: block; width: 100%; height: auto; background: #f3f1ee; border-radius: ${th.btnRadius}; }
+    .worn img { display: block; width: 100%; height: auto; background: #f3f1ee; border-radius: min(${th.btnRadius}, 16px); }
     .worn p { font-size: 11.5px; opacity: .55; margin: 6px 0 0; }
     .by a { color: inherit; text-decoration: none; }
   `;

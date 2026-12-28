@@ -165,7 +165,9 @@ async function shopName() {
   const link = ((await get('/widget.js')).match(/class="by"><a href="([^"]*)"/) || [])[1];
   if (link !== 'https://veltita.com/') e.push('imza başka yere gidiyor: ' + link);
   for (const f of ['panel.html', 'demo.html', 'film.html', 'stats.html', 'veltita.html']) { const x = await get('/' + f); if (/SkyStyle|SKYSTYLE/.test(x)) e.push(f + ' eski adı yazıyor'); if (!/Veltita/.test(x)) e.push(f + ' yeni adı yazmıyor'); }
-  return [['Mağazaya görünen ad her yerde Veltita', e]];
+  // Buttons shaped like a pill (99px) must not cut the corners off the model photo.
+  const round = ((await get('/widget.js')).match(/\.worn img \{[^}]*border-radius: ([^;]*);/) || [])[1] || '';
+  return [['Mağazaya görünen ad her yerde Veltita', e], ['Model fotoğrafının köşesi düğme kadar yuvarlanmaz', /^min\(\$\{th\.btnRadius\}, \d\dpx\)$/.test(round) ? [] : ['köşe: ' + round]]];
 }
 // The words that go to the image model with a store's product photos (worn.js).
 function photoRecipe() {
