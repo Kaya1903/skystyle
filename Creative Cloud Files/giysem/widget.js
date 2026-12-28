@@ -709,9 +709,11 @@
     return p;
   }
 
+  // Some shops keep the season in the brand field ("AW26CAP"): that is no name for a shopper.
+  const SEASON = /^\s*(?:AW|SS|SP|FW|HS|SU|WI|PF|PS|[AS]\/[WS])[\s-]*(?:20)?\d{2}[A-Z]{0,5}\s*$/i;
   // What the block shows for a product: vendor, title without the vendor, price, picture, sizes.
   function card(p) {
-    const vendor = String(p.vendor || '');
+    const vendor = SEASON.test(p.vendor) ? '' : String(p.vendor || '');
     let name = String(p.title || '');
     if (vendor && name.toLowerCase().startsWith(vendor.toLowerCase())) name = name.slice(vendor.length).replace(/^[\s|:·•,\-–—]+/, '').trim();
     // The same brand spelled another way ("GH Bass | Weejun" by G.H.Bass, "MKDT | ..." by MKDT Studio).
@@ -1385,9 +1387,10 @@
     host.className = 'skystyle-look';
     host.style.setProperty('display', 'block', 'important');
     // Themes that lay their column out in an order of their own (often another one on
-    // a phone) get the block at the same place in that order as the piece it belongs to.
+    // a phone) get the block at the same place in that order as the piece it belongs to,
+    // and in a column box as wide as that piece: over all the columns when it is.
     let beside = null;
-    const inOrder = () => { if (beside && beside.isConnected) host.style.order = getComputedStyle(beside).order; };
+    const inOrder = () => { if (beside && beside.isConnected) { const s = getComputedStyle(beside); host.style.order = s.order; host.style.gridColumn = `${s.gridColumnStart} / ${s.gridColumnEnd}`; } };
     window.addEventListener('resize', inOrder);
     const place = m => { if (m.inside) m.el.appendChild(host); else if (m.before) m.el.before(host); else m.el.after(host); beside = m.inside ? null : m.el; inOrder(); };
     place(mount);

@@ -204,6 +204,7 @@ function photoRecipe() {
   if (!soft || soft.length !== 1 || soft[0].serious || !lost[0].serious) k.push('küçük kusuru ciddi kusurdan ayırmıyor: ' + JSON.stringify(soft));
   const br = storeWornPrompt('woman', [{ ...P[0], brand: 'Acme' }, { ...P[1], brand: 'x"\nImage 9: y' }]);
   if (!/Acme/.test(br.refPrompt) || !br.pieces.some(x => /Acme/.test(x)) || !/spelled/i.test(br.refPrompt) || (br.refPrompt.match(/^Image \d+:/gm) || []).length !== 2) k.push('markanın yazılışı tarifte yok ya da satır ekliyor');
+  if (/AW26/.test(storeWornPrompt('woman', [{ ...P[0], brand: 'AW26CAP' }, P[1]]).refPrompt)) k.push('sezon kodunu marka diye yazıyor');
   if ((f(x => { x.extras = ['a gold necklace']; return x; }) || []).length !== 1) k.push('eklenen takıyı görmüyor');
   if ((f(x => { x.body = ['six fingers on the left hand']; return x; }) || []).length !== 1) k.push('bozuk eli görmüyor');
   if ((f(x => { x.same_person = false; return x; }) || []).length !== 1) k.push('değişen yüzü görmüyor');
@@ -708,6 +709,7 @@ const LAYOUTS = {
   'telefon, 360 piksel': { width: 360, html: (o) => page({ main: btn(o) }) },
   'telefon, kart ve çubuk birlikte': { width: 390, html: (o, x) => page({ main: card(x) + btn(o), after: `<div style="position:fixed;bottom:0;left:0;right:0;background:#fff">${btn(o)}</div>` }) },
   'sepet formu olmayan tema': { html: () => page({ main: '<form action="/cart/add" style="position:absolute;width:1px;height:1px;overflow:hidden"><input name="id" value="1"><a href="#">bis</a></form><div style="display:flex;flex-direction:column"><div style="order:1;height:160px">Name and price</div><div style="order:3">Delivery</div><div class="pdp-actions" style="order:2"><size-button><button type="button" class="buy" style="width:320px">Select your size</button></size-button></div></div>' }) },
+  'sütunlu kutu, form hepsine yayılıyor': { width: 390, html: (o) => page({ main: `<div class="pf"><meta itemprop="a"><meta itemprop="b"><link itemprop="c">${btn(o)}</div>`, css: '.pf{display:grid;grid-template-columns:2fr 1fr;gap:12px}.pf>form{grid-column:1/-1}' }) },
   'boş kutuları gizleyen tema': { html: (o) => page({ main: btn(o), css: 'div:empty,section:empty{display:none!important}' }) },
 };
 
@@ -802,6 +804,7 @@ function look(S) {
   if (host.closest('.upsell') || host.parentElement.closest('[style*="fixed"]')) e.push('bölüm yanlış yerde: başka ürünün kartında ya da çubukta');
   const mine = [...D.querySelectorAll('#info form')].find(f => f.closest('.upsell') === null);
   if (mine && b.top < mine.getBoundingClientRect().bottom - 1) e.push('bölüm satın alma düğmesinin üstünde');
+  if (mine && b.width < mine.getBoundingClientRect().width - 40) e.push(`bölüm satın alma formundan dar: ${Math.round(b.width)} / ${Math.round(mine.getBoundingClientRect().width)}`);
   const desc = D.querySelector('.product__description');
   if (desc && b.top > desc.getBoundingClientRect().top) e.push('bölüm açıklamanın altında kaldı');
   const all = r.querySelector('.all'), c = st(all);
@@ -1497,6 +1500,14 @@ add('Sepet: yavaş mağazada üst üste tıklama', { slow: 900 }, async S => {
   await settle(S); await wait(300); await settle(S);
   return wantAll(S).concat(presses < 3 ? ['ekleme sürerken basılamadı'] : []);
 });
+add('Marka yerinde sezon kodu yazmaz', { edit: ps => { ps.forEach((p, i) => { p.vendor = ['AW26', 'SP26CAP', 'aw25ro', 'SS 2026', 'A/W 26', 'Studio 54'][i % 6]; }); } }, async S => {
+  const e = look(S), v = [];
+  for (let k = 0; k < 4; k++) { v.push(...[...S.r.querySelectorAll('.ven')].map(x => x.textContent.trim())); await nextLook(S); }
+  const bad = [...new Set(v)].filter(x => x && x !== 'Studio 54');
+  if (bad.length) e.push('müşteriye sezon kodu gösteriliyor: ' + bad.join(', '));
+  if (!v.includes('Studio 54')) e.push('gerçek marka da kayboldu');
+  return e;
+});
 for (const width of [360, 1100]) add(`Uzun ürün adı kesilmez, ${width} piksel`, { width, edit: (ps, self) => { ps.forEach(p => { if (p !== self) p.title = 'Relaxed ' + p.title + ' in soft melange'; }); } }, async S => {
   const e = look(S), names = [...S.r.querySelectorAll('.nm')];
   if (!names.length) e.push('ad yok');
@@ -1854,6 +1865,8 @@ const PLANTS = [
   ['beden düğmesi açıklamasız', "<small>${esc(T.setWhy)}</small>", "", 'ne işe'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
   ['soğukta ince üstün hırkasını atma', "const bareTop = (items, w) => w.feelsLike <= 8", "const bareTop = (items, w) => false", 'rules'],
+  ['sütunlu kutuda dar bölüm', "host.style.gridColumn = ", "const unused = ", 'sütunlu'],
+  ['marka yerinde sezon kodu', "SEASON.test(p.vendor) ? '' :", "", 'sezon kodu'],
   ['uzun ürün adı tek satırda kesiliyor', "-webkit-line-clamp: 2;", "-webkit-line-clamp: 1;", 'uzun ürün'],
   ['sipariş notu izinsiz tutuluyor', "if (!ok || !toNote.length) return;", "if (!toNote.length) return;", '^Sipariş'],
   ['sipariş notu izin geri alınınca kalıyor', "localStorage.removeItem(addedKey);", "", '^Sipariş'],

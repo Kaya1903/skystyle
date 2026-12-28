@@ -132,6 +132,7 @@ function storeRecipe(who, pieces, model) {
     + `Add nothing that is not on the list: no jewellery, separate belt, hat or extra layer that isn't listed.${barefoot ? ' No shoes are on the list: use plain flat black shoes that stay in the background.' : ''}\n`
     + `${she} stands straight facing the camera with relaxed arms, filling the tall frame from the top of the head to the shoes, with a little space above and below. Plain light grey studio background, soft even light, sharp focus, natural skin, realistic face and hands.`;
 }
+const SEASON = /^\s*(?:AW|SS|SP|FW|HS|SU|WI|PF|PS|[AS]\/[WS])[\s-]*(?:20)?\d{2}[A-Z]{0,5}\s*$/i; // a season in the brand field, as in widget.js
 export const STORE_SLOTS = ORDER;
 const KIND_RE = /^[a-z]{2,14}$/;
 const SIL = Object.keys(BOTTOM_CUT);
@@ -141,7 +142,7 @@ export function storeWornPrompt(who, pieces, { model } = {}) {
   if (!['woman', 'man'].includes(who) || !Array.isArray(pieces) || pieces.length < 2 || pieces.length > 6) return null;
   const plain = (v, max) => String(v || '').replace(/[^\p{L}\p{N} '&.,()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   const clean = pieces.map((x, from) => ({
-    from, name: plain(x.name, 80), brand: plain(x.brand, 40),
+    from, name: plain(x.name, 80), brand: SEASON.test(x.brand) ? '' : plain(x.brand, 40),
     slot: ORDER.includes(x.slot) ? x.slot : null,
     kind: KIND_RE.test(String(x.kind || '')) ? x.kind : '',
     silhouette: SIL.includes(x.silhouette) ? x.silhouette : undefined,
