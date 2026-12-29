@@ -1283,6 +1283,14 @@
       return x && x.image && Array.isArray(x.items) && Array.isArray(x.images) ? x : null;
     } catch { return null; }
   }
+  // Is this shop still with us? When the owner has closed it there is no block, also when our line
+  // is still in the theme. Nobody waits long for the answer: a late "closed" takes the block away,
+  // and without an answer the block simply works.
+  let closed = false;
+  const power = cfg.shop ? getJSON(new URL(`api/shop/${encodeURIComponent(cfg.shop)}`, BASE).href, true).then(x => {
+    closed = !!x && x.on === false;
+    if (closed && live) { live.off(); live.host.remove(); live = null; }
+  }, () => {}) : Promise.resolve();
   function gather() {
     const handle = (location.pathname.match(/\/products\/([^/?#]+)/) || [])[1];
     if (!handle) return null;
@@ -1292,6 +1300,7 @@
       openCatalog(cfg.fit || null),
       loadWeather(),
       loadReady(handle),
+      Promise.race([power, new Promise(res => setTimeout(res, 1500))]),
     ]);
     all.catch(() => {}); // run() hears about it
     return all;
@@ -1334,7 +1343,7 @@
     const exclude = new Set([].concat(cfg.exclude || []).flatMap(x => String(x).split(',')).map(x => x.trim()).filter(Boolean));
     const asked = handleNow();
     const [current, engine, source, weather, early] = await need;
-    if (handleNow() !== asked) return; // the shopper is on another product by now
+    if (closed || handleNow() !== asked) return; // the shop is closed, or the shopper is on another product by now
     const shopFit = cfg.fit || null;
 
     // The product on the page is read fresh (its stock may have changed since the catalog was cached).
@@ -2327,6 +2336,7 @@
     // picked: then the block goes back in (see the watch below).
     const back = () => { if (host.isConnected) return; const m = findMount(current); if (m) place(m); };
     live = { host, back, off: fitColumn(host) };
+    if (closed) { live.off(); host.remove(); live = null; return; }
     if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(back, 300), { once: true });
     syncCart(); // what is in the cart already
     await makeRest();
@@ -2354,7 +2364,7 @@
     }
     if (live) {
       if (!live.host.isConnected) live.back();
-    } else if (tries > 0 && !starting) {
+    } else if (tries > 0 && !starting && !closed) {
       tries--;
       starting = true;
       start().then(() => { starting = false; });

@@ -250,7 +250,7 @@ function photoRecipe() {
 // The server's photo desk (functions/api) with a make-believe shop, storage and image service:
 // which model draws, what is paid for, and what a shopper gets to see. Nothing leaves this page.
 async function photoServer() {
-  const real = window.fetch, names = ['Model fotoğrafı sunucusu: bekleyene hızlı model, kendi mankenimizle', 'Model fotoğrafı sunucusu: aynı fotoğrafa iki kez para gitmez', 'Model fotoğrafı sunucusu: kusurlu fotoğraf bir kez onarılır, düzelmezse gösterilmez', 'Mağazanın mankeni: boş bırakılırsa kimsede olmayan bir yüz seçilir', 'Hazır fotoğraf: yalnız anlaşılan mağazada, en çok bakılan 20 ürün, bir kez ödenir'];
+  const real = window.fetch, names = ['Model fotoğrafı sunucusu: bekleyene hızlı model, kendi mankenimizle', 'Model fotoğrafı sunucusu: aynı fotoğrafa iki kez para gitmez', 'Model fotoğrafı sunucusu: kusurlu fotoğraf bir kez onarılır, düzelmezse gösterilmez', 'Mağazanın mankeni: boş bırakılırsa kimsede olmayan bir yüz seçilir', 'Hazır fotoğraf: yalnız anlaşılan mağazada, en çok bakılan 20 ürün, bir kez ödenir', 'Mağazayı kapatma: Pano kapatır, bitiş tarihi gelince kendisi kapanır'];
   let mod;
   try { mod = await import('/functions/api/[[path]].js?t=' + Date.now()); } catch (x) { return names.map(n => [n, ['sunucu dosyası açılmadı: ' + x.message]]); }
   const bytes = 'QUJD', tail = [];
@@ -285,7 +285,7 @@ async function photoServer() {
   }
   const ask = (more = {}) => ({ shop: 'butik', fit: 'women', live: 1, pieces: [{ handle: 'kazak', image: 0, slot: 'top', kind: 'sweater' }, { handle: 'pantolon', image: 0, slot: 'bottom', kind: 'trousers' }], ...more });
   const lines = async r => (await r.text()).trim().split('\n').map(l => JSON.parse(l));
-  const res = [[], [], [], [], []], [A, B, C, M, H] = res;
+  const res = [[], [], [], [], [], []], [A, B, C, M, H, K] = res;
   const part = async (e, f) => { try { await f(); } catch (x) { e.push('durdu: ' + (x && x.message || x)); } };
   await part(A, async () => {
     let d = desk(), got = await lines(await d.post('worn', ask()));
@@ -386,8 +386,51 @@ async function photoServer() {
     await d.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo' }); if (!JSON.parse(d.kv.get('shop/butik').value).ready) H.push('mağaza yeniden kaydedilince anlaşma işareti kayboluyor');
     await d.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo', ready: 'no' }); if (JSON.parse(d.kv.get('shop/butik').value).ready || (await get(d, 'kazak-7')).items) H.push('işaret kaldırılınca durmuyor');
   });
+  await part(K, async () => {
+    const d = desk(), day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const on = async (id = 'butik') => (await (await mod.onRequestGet({ request: new Request(location.origin + '/api/shop/' + id), env: d.env, params: { path: ['shop', id] } })).json()).on;
+    const set = (more, key = 'patron') => d.post('admin-power', { key, id: 'butik', ...more });
+    if (await on() !== true) K.push('açık mağaza kapalı görünüyor');
+    if ((await set({ on: false }, 'yanlış')).status !== 401 || await on() !== true) K.push('yanlış anahtar kapatıyor');
+    await set({ on: false });
+    if (await on() !== false) K.push('kapat düğmesi kapatmıyor');
+    const w = await d.post('worn', ask()); await w.text(); if (d.drawn.length || w.status !== 403) K.push('kapalı mağaza için fotoğraf parası gidiyor');
+    await d.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo' }); if (await on() !== false) K.push('mağaza yeniden kaydedilince kendiliğinden açılıyor');
+    await set({ on: true }); if (await on() !== true) K.push('açılmıyor');
+    await set({ until: day(1) }); if (await on() !== true) K.push('bitiş gününden önce kapanıyor');
+    await set({ until: day(0) }); if (await on() !== true) K.push('son gün kapalı');
+    await d.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo' });
+    if (JSON.parse(d.kv.get('shop/butik').value).until !== day(0)) K.push('yeniden kaydedince bitiş tarihi siliniyor');
+    await set({ until: day(-1) }); if (await on() !== false) K.push('bitiş tarihi geçince kapanmıyor');
+    await set({ on: true }); if (await on() !== true) K.push('süresi biten mağaza yeniden açılmıyor');
+    if ((await set({ until: 'yarın' })).status !== 400) K.push('bozuk tarihi kabul ediyor');
+    if ((await set({ until: '0002-01-05' })).status !== 400 || await on() !== true) K.push('yıl yazılırken (0002) mağaza kapanıyor');
+    if (await on('olmayan') !== true) K.push('kayıtsız mağaza kapalı görünüyor');
+    if (JSON.stringify(await (await mod.onRequestGet({ request: new Request(location.origin + '/api/shop/butik'), env: d.env, params: { path: ['shop', 'butik'] } })).json()) !== '{"on":true}') K.push('herkese açık cevapta açık/kapalıdan fazlası var');
+  });
   window.fetch = real;
   return names.map((n, i) => [n, res[i]]);
+}
+// The owner's page itself, with a made-up shop: closing asks twice, a date is only saved on purpose.
+async function ownerPage() {
+  const e = [], f = document.createElement('iframe'), sent = [], shop = { id: 'ornek', name: 'Örnek', plan: 'demo', photos: 5, ai: 5, domains: ['ornek.example'], usage: {} };
+  f.style.cssText = 'position:absolute;left:-3000px;width:1000px;height:800px'; f.src = '/stats.html?t=' + Date.now(); document.body.append(f);
+  await new Promise(r => { f.onload = r; });
+  const W = f.contentWindow, D = f.contentDocument;
+  W.fetch = async (u, o) => { if (/admin-power/.test(u)) { const { key, ...b } = JSON.parse(o.body); sent.push(b); return Response.json({ ok: true, shop: { ...shop, closed: b.on === false, until: b.until } }); } return Response.json(/api\/stats/.test(u) ? { shops: [shop], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {}); };
+  D.getElementById('key').value = 'deneme'; D.getElementById('login').dispatchEvent(new W.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(400);
+  const date = () => D.querySelector('[data-until]'), btn = () => D.querySelector('[data-power]');
+  if (!date() || !btn()) e.push('kapatma düğmesi ya da tarih yok'); else {
+    date().value = '2027-02-02'; date().dispatchEvent(new W.Event('change', { bubbles: true })); await wait(100);
+    if (sent.length) e.push('tarih yazılırken yarım tarih kaydediliyor');
+    const save = D.querySelector('[data-save-until]');
+    if (!save) e.push('tarihi kaydet düğmesi yok'); else { sent.length = 0; date().value = '2027-02-24'; save.click(); await wait(100); if (JSON.stringify(sent) !== '[{"id":"ornek","until":"2027-02-24"}]') e.push('tarih yanlış kaydedildi: ' + JSON.stringify(sent)); }
+    sent.length = 0; btn().click(); await wait(50); if (sent.length) e.push('sormadan kapatıyor');
+    btn().click(); await wait(100); if (JSON.stringify(sent) !== '[{"id":"ornek","on":false}]') e.push('ikinci basışta kapanmıyor: ' + JSON.stringify(sent));
+  }
+  W.sessionStorage.clear(); f.remove();
+  return [['Pano: mağaza kapatma iki kez sorar, son gün yalnız düğmeyle kaydedilir', e]];
 }
 function swapRule(src, { quick = false } = {}) {
   const { label, pickLooks, startLooks, IS } = partsOf(src);
@@ -961,6 +1004,7 @@ async function openShop(sc, src) {
     if (o.priority === 'low' && path.startsWith('/cart')) S.errors.push('sepet isteği sıraya atılmış: ' + path);
     if (url.host.includes('open-meteo')) { if (sc.slowWeather) await wait(sc.slowWeather); if (sc.noWeather) throw new TypeError('offline'); const n = 16, a = v => Array(n).fill(v), t = sc.temp == null ? 3 : sc.temp; return J({ daily: { apparent_temperature_max: a(t), apparent_temperature_min: a(t), precipitation_probability_max: a(sc.rain == null ? 30 : sc.rain), wind_speed_10m_max: a(15), uv_index_max: a(2), weather_code: a(3) } }); }
     if (url.origin !== location.origin) { S.outside.push(url.href); throw new TypeError('blocked by the test bench'); }
+    if (path.startsWith('/api/shop/')) { S.powerAsked = (S.powerAsked || 0) + 1; if (sc.powerLate) await wait(sc.powerLate); if (sc.power === 'down') throw new TypeError('offline'); return J({ on: sc.power !== false }); }
     if (path.startsWith('/api/ready/')) { S.readyAsked = (S.readyAsked || 0) + 1; if (sc.readyLate) await wait(sc.readyLate); return J(sc.ready ? sc.ready(S, decodeURIComponent(path.split('/').pop())) : {}); }
     if (path.startsWith('/api/')) { if (path === '/api/widget-event') { S.events.push(...(JSON.parse(o.body).events || JSON.parse(o.body).e || [])); return new W.Response(null, { status: 204 }); } if (path === '/api/worn' && sc.worn) { S.worn = (S.worn || 0) + 1; S.wornAsk = JSON.parse(o.body); const got = sc.worn(S, W); if (got.headers) return got; const [status, x] = got; return J(x, status); } return J({ error: 'off' }, 502); }
     if (path === '/products.json') { if (sc.slowCatalog) await wait(sc.slowCatalog); S.got = (S.got || 0) + 1; if (sc.catalogDown) return J({}, 429); const pg = Number(url.searchParams.get('page') || 1); if (sc.slowPages && sc.slowPages.includes(pg)) await wait(sc.pageDelay || 2500); if (pg === sc.failPage) return J({}, 429); return J({ products: products.slice((pg - 1) * 250, pg * 250) }); }
@@ -1713,6 +1757,12 @@ add('Model fotoğrafı: adresi henüz açılmıyorsa ekrandaki kopyası gösteri
   if (shotOf(S).im || !S.r.querySelector('.msg').textContent) e.push('onarılmış fotoğraf açılmayınca söylenmiyor');
   return e;
 });
+// The owner's switch: off means no block on the shop's pages, whatever is still in the theme.
+const noBlock = S => (S.D.querySelector('skystyle-look') ? ['kapalı mağazada bölüm duruyor'] : S.powerAsked ? [] : ['test boş: sorulmadı']);
+add('Kapatma: kapalı mağazada bölüm hiç çıkmaz', { power: false, none: true }, async S => { await wait(2500); return noBlock(S); });
+add('Kapatma: cevap geç gelirse bölüm sonradan kalkar ve geri gelmez', { power: false, powerLate: 4000 }, async S => { await wait(5500); return noBlock(S); });
+add('Kapatma: sunucuya ulaşılamazsa bölüm çalışmaya devam eder', { power: 'down' }, S => look(S));
+add('Kapatma: kayıtsız sayfada sorulmaz', { cfg: { shop: '' } }, S => (S.powerAsked ? ['boşuna soruyor'] : look(S)));
 // Photos made beforehand, only where the shop's tag says so (data-ready).
 const readyOf = (image = PIX, images) => (S, h) => { const f = t => S.products.find(p => p.handle.startsWith(t)).handle, items = [h, f('merino-sweater'), f('wide-leg-trousers'), f('chelsea-boots')]; return { items, images: images || items.map(() => 0), image }; };
 const rowsOf = S => [...S.r.querySelectorAll('li')].map(li => li.dataset.h).join();
@@ -2189,6 +2239,7 @@ const PLANTS = [
   ['mesaj ekranın dışında', "if (el.showPopover && !el", "if (false && !el", 'Yapışık'],
   ['yapışık sütunun altına ulaşılmıyor', "top + h > innerHeight)", "false)", 'Yapışık'],
   ['yapışık sütunda fotoğrafa dönülmüyor', "if (mk) bring(mk);", "if (mk) mk.scrollIntoView({ block: 'center' });", 'Yapışık'],
+  ['kapatılan mağazada bölüm kalıyor', "closed = !!x && x.on === false;", "closed = false;", 'Kapatma: kapalı'],
   ['hemen çıkan müşteri sayılmıyor', "count({ t: 'seen' }); const look = await firstLook();", "const look = await firstLook(); count({ t: 'seen' });", 'hemen çıkan'],
   ['demo mağaza hazır fotoğraf soruyor', "if (!cfg.shop || !cfg.ready) return null;", "if (!cfg.shop) return null;", 'demo mağazada sorulmaz'],
   ['hazır kombin öne alınmıyor', "const pin = made ? made.items : own;", "const pin = own;", 'hava değişince ilk'],
@@ -2237,7 +2288,7 @@ const half = Q.get('half');
 if (half) list = half === 'rules' ? [] : list.filter((_, i) => i % 2 === Number(half) - 1);
 if (Q.has('swap')) { list = []; report('rules', ...swapRule(code)); }
 const exam = !!Q.get('plant');
-if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await shopName()).forEach(([n, e]) => report('rules', n, e));
+if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await ownerPage(), await shopName()).forEach(([n, e]) => report('rules', n, e));
 if (!exam) await runShops(code, list, (x, e) => report('shops', x.name, e));
 if (exam) {
   const PART = Q.get('part'); // ?plant=1&part=late runs one of them by name

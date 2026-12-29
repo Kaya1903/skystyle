@@ -390,8 +390,33 @@ async function addUsage(env, id, add) {
   u.photoUsd = Math.round((u.photoUsd || 0) * 10000) / 10000; // what the photos really cost, checks and repairs included
   await env.DATA.put(`usage/${id}/${monthKey()}`, JSON.stringify(u), { expirationTtl: 400 * 24 * 3600 }).catch(() => {});
 }
+// The owner's switch (adminPower): closed by hand, or because its last day (until) is over. The
+// widget asks shopPower on every visit and shows nothing for a closed shop, whatever is still in
+// the shop's theme. A shop we don't know isn't closed: the free part works without an account.
+const today = () => new Date().toISOString().slice(0, 10);
+const isOff = shop => !!shop && (shop.off === true || (!!shop.until && today() > shop.until));
+async function shopPower(env, id) {
+  const shop = env.DATA && shopIdOf(id) ? await env.DATA.get(`shop/${id}`, 'json').catch(() => null) : null;
+  return new Response(JSON.stringify({ on: !isOff(shop) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' } });
+}
+async function adminPower(request, env, ip) {
+  if (overLimit('error', ip, ERROR_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
+  if (!env.STATS_KEY || !env.DATA) return json(503, { error: 'STATS_KEY or the DATA KV namespace is not set' });
+  const b = await request.json().catch(() => ({}));
+  if (!sameSecret(b.key, env.STATS_KEY)) return json(401, { error: 'wrong key' });
+  const id = shopIdOf(b.id), cfg = id ? await env.DATA.get(`shop/${id}`, 'json').catch(() => null) : null;
+  if (!cfg) return json(404, { error: 'unknown shop' });
+  if (b.until !== undefined) {
+    if (b.until !== '' && (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.until)) || Number.isNaN(Date.parse(b.until)) || b.until < '2026')) return json(400, { error: 'until: YYYY-MM-DD' });
+    if (b.until) cfg.until = b.until; else delete cfg.until;
+  }
+  if (b.on === false) cfg.off = true;
+  if (b.on === true) { delete cfg.off; if (isOff(cfg)) delete cfg.until; } // its last day was over: open again, without one
+  await env.DATA.put(`shop/${id}`, JSON.stringify(cfg));
+  return json(200, { ok: true, shop: publicShop(await shopInfo(env, id)) });
+}
 // What the stats page sees of a shop: the panel key's hash stays on the server.
-const publicShop = ({ panel, ...rest }) => ({ ...rest, hasPanel: !!panel });
+const publicShop = ({ panel, ...rest }) => ({ ...rest, hasPanel: !!panel, closed: isOff(rest) });
 const quotaReply = what => json(402, { error: `this store's monthly ${what} quota is used up`, quota: what });
 
 // What shoppers do with the widget, counted per shop: anonymous totals only (no
@@ -614,6 +639,7 @@ async function adminShop(request, env, ip) {
   if (domains.length) cfg.domains = domains;
   else if (before && before.domains) cfg.domains = before.domains;
   if (before && before.panel) cfg.panel = before.panel; // the shop's panel link keeps working
+  for (const k of ['off', 'until']) if (before && before[k]) cfg[k] = before[k]; // only adminPower opens and closes
   // Its own models: { woman, man }. Empty keeps what it had, or picks a face no other shop has;
   // 'none' takes it away and stays that way (noModel). A face chosen for the first time gets its
   // portrait made (paid, about 4 cents, once for all shops together).
@@ -889,6 +915,7 @@ function cleanPieces(given) {
 async function storeWorn(request, env, ip, body, later, early = false) {
   const shop = await shopInfo(env, shopIdOf(body.shop));
   if (!shop || shop.id === 'demo' || shop.id === 'app') return json(403, { error: 'unknown shop' });
+  if (isOff(shop)) return json(403, { error: 'this shop is closed' });
   const host = early ? (shop.domains || [])[0] : shopHost(request, shop);
   if (!host) return json(403, { error: 'this shop is not set up for this site' });
   const who = body.fit === 'men' ? 'man' : 'woman';
@@ -1288,6 +1315,7 @@ async function handlePost({ request, env, params }, later) {
   if (route === 'widget-event') return widgetEvent(request, env, ip);
   if (route === 'shop-stats') return shopStats(request, env, ip);
   if (route === 'shop-photos') return shopPhotos(request, env, ip);
+  if (route === 'admin-power') return adminPower(request, env, ip);
   if (route === 'admin-ready') return adminReady(request, env, ip, later);
   if (route === 'admin-panel') return adminPanelLink(request, env, ip);
   if (!['analyze-photo', 'style-tip', 'adjust-outfit', 'stylist', 'judge'].includes(route)) return json(404, { error: 'not found' });
@@ -1299,6 +1327,7 @@ async function handlePost({ request, env, params }, later) {
   const ev = isEval(body, env);
   const shop = await shopInfo(env, shopIdOf(body.shop) || 'app');
   if (!shop) return json(403, { error: 'unknown shop' });
+  if (isOff(shop)) return json(403, { error: 'this shop is closed' });
   // A real store's quota can only be spent from its own site (the widget).
   if (!ev && shop.id !== 'demo' && shop.id !== 'app' && (route !== 'stylist' || !shopHost(request, shop))) return json(403, { error: 'this shop is not set up for this site' });
   // A store's stylist note depends only on the looks and the conditions, so the same
@@ -1328,6 +1357,7 @@ async function handlePost({ request, env, params }, later) {
 // GET /api/engine: a short description of the engine service for whoever builds on it.
 export function onRequestGet({ params, env }) {
   const path = params.path || [];
+  if (path.length === 2 && path[0] === 'shop') return shopPower(env, path[1]);
   if (path.length === 3 && path[0] === 'ready') return readyLook(env, path[1], path[2]);
   if (path.length === 2 && path[0] === 'worn') return wornImage(env, path[1]);
   if (path.length === 3 && path[0] === 'worn' && path[1] === 's') return storeWornImage(env, path[2]);
