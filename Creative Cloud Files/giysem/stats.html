@@ -108,7 +108,8 @@
         <label style="display:grid;font-size:12px">Kadın modeli<select name="modelWoman" id="model-woman" style="padding:6px;max-width:260px"></select></label>
         <label style="display:grid;font-size:12px">Erkek modeli<select name="modelMan" id="model-man" style="padding:6px;max-width:260px"></select></label>
         <label style="display:grid;font-size:12px">Site adresi (widget için, virgülle)<input name="domains" placeholder="magaza.com" style="padding:6px;width:180px"></label>
-        <button type="submit" style="padding:7px 12px">Kaydet</button><span style="font-size:12px;color:#6b7385">Bir modeli ilk kez seçmek portresini üretir, yaklaşık 0,04 $.</span><span id="shop-msg" style="font-size:12px"></span>
+        <label style="display:grid;font-size:12px">Anlaşıldı mı (hazır fotoğraf)<select name="ready" style="padding:6px"><option value="">Değiştirme</option><option value="yes">Evet, anlaştık</option><option value="no">Hayır</option></select></label>
+        <button type="submit" style="padding:7px 12px">Kaydet</button><span style="font-size:12px;color:#6b7385">Yeni mağazada boş bırakılan manken otomatik seçilir: başka mağazada olmayan bir yüz. Yeni bir yüzün portresi bir kez üretilir, yaklaşık 0,04 $.</span><span id="shop-msg" style="font-size:12px"></span>
       </form>
     </div>
     <div class="card" style="margin-bottom:12px"><h2>Pilot talepleri (pazarlama sitesi)</h2><div id="leads"></div></div>
@@ -152,13 +153,13 @@ function drawShops() {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px;font-size:13px">
         <div>Model görseli: <b>${u.photos || 0}</b> / ${x.photos} · ${(u.photoUsd || 0).toFixed(2)} $${u.held ? ` · kusurlu diye tutulan: ${u.held}` : ''}${u.unchecked ? ` · <b style="color:#c0392b">kontrolsüz: ${u.unchecked}</b>` : ''}${bar(u.photos || 0, x.photos)}</div>
         <div>Yapay zekâ çağrısı: <b>${u.ai || 0}</b> / ${x.ai} · kayıttan: ${u.saved || 0}${bar(u.ai || 0, x.ai)}</div>
-      </div>${Object.values(x.models || {}).map(m => `<img src="/api/worn/m/${esc(m)}" alt="Model ${esc(m)}" title="Model ${esc(m)}" style="height:72px;border-radius:6px;margin:8px 6px 0 0">`).join('')}${x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-panel="${esc(x.id)}" data-has="${x.hasPanel ? 1 : ''}" style="padding:5px 10px">${x.hasPanel ? 'Yeni panel linki yap' : 'Mağaza paneli linki yap'}</button> <span></span></div>` : ''}</div>`;
+      </div>${Object.values(x.models || {}).map(m => `<img src="/api/worn/m/${esc(m)}" alt="Model ${esc(m)}" title="Model ${esc(m)}" style="height:72px;border-radius:6px;margin:8px 6px 0 0">`).join('')}${x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-panel="${esc(x.id)}" data-has="${x.hasPanel ? 1 : ''}" style="padding:5px 10px">${x.hasPanel ? 'Yeni panel linki yap' : 'Mağaza paneli linki yap'}</button> <span></span></div>` : ''}${x.ready && x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-ready="${esc(x.id)}" style="padding:5px 10px">Hazır fotoğraflara bak</button> <span></span></div>` : ''}</div>`;
   }).join('') : '<div style="color:#6b7385">Henüz mağaza yok.</div>';
   // The invented models: who has them already, so two shops don't get the same face.
   for (const [el, who] of [['model-woman', 'woman'], ['model-man', 'man']]) {
     const taken = {};
     shops.forEach(x => { const m = x.models && x.models[who]; if (m) (taken[m] ||= []).push(x.name || x.id); });
-    $(el).innerHTML = '<option value="">Değiştirme</option><option value="none">Özel model yok</option>' + Object.entries(data.models || {}).filter(([, m]) => m.who === who).map(([k, m]) => `<option value="${esc(k)}">${esc(k)}: ${esc(m.look)}${taken[k] ? ` (${esc(taken[k].join(', '))})` : ''}</option>`).join('');
+    $(el).innerHTML = '<option value="">Otomatik (varsa aynı kalır)</option><option value="none">Özel model yok</option>' + Object.entries(data.models || {}).filter(([, m]) => m.who === who).map(([k, m]) => `<option value="${esc(k)}">${esc(k)}: ${esc(m.look)}${taken[k] ? ` (${esc(taken[k].join(', '))})` : ''}</option>`).join('');
   }
   $('shop-plan').innerHTML = Object.entries(data.plans || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name)} (${p.photos} görsel, ${p.ai} YZ)</option>`).join('');
 }
@@ -166,7 +167,7 @@ document.addEventListener('submit', async e => {
   if (e.target !== $('shop-form')) return; // (the form has an input named "id", so e.target.id is that input)
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target).entries());
-  $('shop-msg').textContent = 'Kaydediliyor (yeni model portresi varsa yarım dakika sürer)';
+  $('shop-msg').textContent = 'Kaydediliyor (yeni portre varsa bir dakikayı bulabilir)';
   const r = await fetch('/api/admin-shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: sessionKey(), ...f }) });
   const j = await r.json().catch(() => ({}));
   $('shop-msg').textContent = r.ok ? 'Kaydedildi' : (j.error || 'Olmadı');
@@ -185,6 +186,42 @@ document.addEventListener('click', async e => {
   btn.hidden = true;
   out.innerHTML = `Bu link bir daha gösterilmez, sakla ve sadece mağaza sahibine gönder:<br><input readonly value="${esc(j.link)}" style="width:100%;padding:6px;margin-top:4px">`;
   out.querySelector('input').select();
+});
+
+// Photos made beforehand for a shop with an agreement: first what is missing and what it costs,
+// then, on a second press, one photo after another. It stops at the first problem.
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-ready]');
+  if (!btn) return;
+  const out = btn.nextElementSibling, id = btn.dataset.ready;
+  const ask = more => fetch('/api/admin-ready', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: sessionKey(), id, ...more }) });
+  btn.disabled = true;
+  try {
+    if (!btn.todo) {
+      const r = await ask(), j = await r.json().catch(() => ({}));
+      if (!r.ok) { out.textContent = j.error || 'Olmadı'; return; }
+      const todo = j.products.filter(p => !p.done).map(p => p.handle);
+      if (!j.products.length) { out.textContent = 'Henüz bakılan ürün yok. Bölüm sitede birkaç gün çalışınca dolar.'; return; }
+      out.textContent = `En çok bakılan ${j.products.length} üründen ${j.products.length - todo.length} tanesi hazır.`;
+      if (!todo.length) return;
+      btn.todo = todo;
+      btn.textContent = `${todo.length} fotoğrafı hazırla (yaklaşık ${(todo.length * 0.12).toFixed(2)} $, onarım çıkarsa en çok ${(todo.length * 0.24).toFixed(2)} $)`;
+      return;
+    }
+    const todo = btn.todo; btn.todo = null;
+    let made = 0, held = 0;
+    for (const [i, product] of todo.entries()) {
+      out.textContent = `${i + 1} / ${todo.length} hazırlanıyor, bu sayfa açık kalsın`;
+      const r = await ask({ product }), j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) made++;
+      else if (r.status === 410 || r.status === 409) held++; // not good enough, or a piece sold out: the next one
+      else { out.textContent = `Durdu, ${made} fotoğraf hazır. Sebep: ${j.error || r.status}`; return; }
+    }
+    out.textContent = `Bitti: ${made} fotoğraf hazır${held ? `, ${held} tanesi olmadı (kusurlu ya da ürün tükenmiş)` : ''}.`;
+  } catch { out.textContent = 'Bağlantı koptu. Tekrar bak, hazır olanlar yeniden ödenmez.'; } finally {
+    btn.disabled = false;
+    if (!btn.todo) btn.textContent = 'Hazır fotoğraflara bak';
+  }
 });
 
 async function load(key) {

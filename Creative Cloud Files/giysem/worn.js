@@ -88,10 +88,20 @@ export const MODELS = {
   w6: { who: 'woman', look: 'about 31 years old, medium brown skin, long thick black hair in a single braid over one shoulder, large dark eyes, curvy fuller build' },
   w7: { who: 'woman', look: 'about 29 years old, golden brown skin, big loose dark curls to the shoulders, wide nose, full lips, medium build' },
   w8: { who: 'woman', look: 'about 52 years old, fair skin, smooth silver-white hair tied back low, blue eyes, sharp cheekbones, tall slim build' },
+  w9: { who: 'woman', look: 'about 38 years old, light skin, long light brown hair with a centre part, brown eyes, round face, plus-size build' },
+  w10: { who: 'woman', look: 'about 26 years old, very deep brown skin, long thin black braids tied back, dark eyes, long neck, slim build' },
+  w11: { who: 'woman', look: 'about 41 years old, olive skin, dark brown hair in a sleek low ponytail, dark eyes, strong nose, medium build' },
+  w12: { who: 'woman', look: 'about 33 years old, Southeast Asian, warm tan skin, long dark brown hair with soft waves, brown eyes, medium build' },
+  w13: { who: 'woman', look: 'about 63 years old, light skin, short white hair swept to one side, blue-grey eyes, laughter lines, medium build' },
+  w14: { who: 'woman', look: 'about 30 years old, fair skin, black hair in a short pixie cut, dark brown eyes, sharp jaw, athletic build' },
   m1: { who: 'man', look: 'about 30 years old, light skin, short dark brown hair, short trimmed beard, hazel eyes, medium build' },
   m2: { who: 'man', look: 'about 33 years old, deep brown skin, shaved head, short black beard, broad shoulders' },
   m3: { who: 'man', look: 'about 27 years old, East Asian, black medium-length hair parted in the middle, clean-shaven, slim build' },
   m4: { who: 'man', look: 'about 48 years old, olive skin, short grey hair and grey stubble, brown eyes, medium build' },
+  m5: { who: 'man', look: 'about 29 years old, medium brown skin, thick black wavy hair, short full beard, dark eyes, medium build' },
+  m6: { who: 'man', look: 'about 35 years old, fair freckled skin, short ginger hair and beard, blue eyes, broad build' },
+  m7: { who: 'man', look: 'about 26 years old, light brown skin, short tight dark curls, clean-shaven, brown eyes, tall slim build' },
+  m8: { who: 'man', look: 'about 60 years old, light skin, white hair combed back, short white beard, blue eyes, medium build' },
 };
 const modelOf = (id, who) => (typeof id === 'string' && Object.hasOwn(MODELS, id) && (!who || MODELS[id].who === who) ? MODELS[id] : null);
 // The portrait itself. Plain clothes and no jewellery, so nothing of it ends up in a look.
@@ -151,7 +161,7 @@ export function storeWornPrompt(who, pieces, { model } = {}) {
   if (clean.some(x => !x.name || !x.slot)) return null;
   clean.sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
   // order: which of the given pieces is image 1, 2, ... in the recipe (after the portrait, when there is one).
-  return { refPrompt: storeRecipe(who, clean, person), pieces: clean.map(called), order: clean.map(x => x.from) };
+  return { refPrompt: storeRecipe(who, clean, person), pieces: clean.map(called), order: clean.map(x => x.from), barefoot: !clean.some(x => x.slot === 'shoes') };
 }
 
 // ---- The check: every new photo is compared with the shop's own photos before a shopper
@@ -180,7 +190,7 @@ export const CHECK_SCHEMA = object({
 });
 // The faults in the check's answer: [{ image: a piece's number or null, what, serious }], empty when the
 // photo is right, or null when the answer doesn't cover every piece (then nothing is known).
-export function faultsOf(answer, count, hasModel) {
+export function faultsOf(answer, count, hasModel, barefoot) {
   if (!answer || !Array.isArray(answer.pieces) || !Array.isArray(answer.extras) || !Array.isArray(answer.body) || typeof answer.same_person !== 'boolean') return null;
   const clean = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   const out = [];
@@ -189,7 +199,9 @@ export function faultsOf(answer, count, hasModel) {
     if (!piece || !Array.isArray(piece.details) || !piece.details.length) return null;
     for (const d of piece.details) if (d && ['serious', 'small'].includes(d.weight) && ['different', 'missing'].includes(d.state)) out.push({ image, what: `${clean(d.detail)} (${d.state})`, serious: d.weight === 'serious' });
   }
-  answer.extras.map(clean).filter(Boolean).forEach(x => out.push({ image: null, what: `remove what is not part of the look: ${x}`, serious: true }));
+  // A look without shoes gets plain black ones from the recipe: those are no fault.
+  const ours = x => barefoot && /\bblack\b/i.test(x) && /\b(shoes?|flats?|loafers?|pumps?|ballerinas?)\b/i.test(x) && !/\b(bags?|belts?|hats?|scar(f|ves)|coats?|jackets?|jewell?e?ry)\b/i.test(x);
+  answer.extras.map(clean).filter(x => x && !ours(x)).forEach(x => out.push({ image: null, what: `remove what is not part of the look: ${x}`, serious: true }));
   answer.body.map(clean).filter(Boolean).forEach(x => out.push({ image: null, what: `correct the anatomy: ${x}`, serious: true }));
   if (hasModel && !answer.same_person) out.push({ image: count + 2, what: 'the face, skin and hair are not those of this person', serious: true });
   return out;

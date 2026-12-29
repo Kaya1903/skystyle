@@ -397,6 +397,7 @@ const quotaReply = what => json(402, { error: `this store's monthly ${what} quot
 // What shoppers do with the widget, counted per shop: anonymous totals only (no
 // visitor id, no IP, no cookie). One KV record per shop and month, wstats/<shop>/<YYYY-MM>:
 //   { cur, days: { 'DD': { v, u, s, a, l, m, c, r, w } }, products: { handle: n } }
+//   and for a shop with an agreement looks: { handle: { n, fit, pieces } }, the look seen first there.
 //   v looks seen, u "another idea", s looks where at least one piece was added, a pieces
 //   added, l whole looks added, m model photo opened, c product clicks, r value added
 //   (cents, without the product on the page), w records written that day. r is in the
@@ -410,6 +411,13 @@ const WSTATS_HOURLY_LIMIT = 300;
 const WSTATS_KEEP_SECONDS = 400 * 24 * 3600;
 const WSTATS_TYPES = { seen: 'v', another: 'u', model: 'm', click: 'c' };
 const blankDay = () => ({ v: 0, u: 0, s: 0, a: 0, l: 0, m: 0, c: 0, r: 0, w: 0 });
+// The look that came first on a product, for the photos made beforehand (adminReady).
+function firstLook(rec, look, weight) {
+  const pieces = look && cleanPieces(look.pieces), h = String((look && look.product) || '').toLowerCase();
+  if (!pieces || !pieces.some(p => p.handle === h) || new Set(pieces.map(p => p.handle)).size !== pieces.length) return;
+  rec.looks = rec.looks || {};
+  rec.looks[h] = { n: ((Object.hasOwn(rec.looks, h) && rec.looks[h].n) || 0) + weight, fit: look.fit === 'men' ? 'men' : 'women', pieces };
+}
 async function widgetEvent(request, env, ip) {
   const ok = () => new Response(null, { status: 204 });
   if (!env.DATA || overLimit('widget', ip, WSTATS_HOURLY_LIMIT)) return ok();
@@ -439,6 +447,7 @@ async function widgetEvent(request, env, ip) {
   for (const e of events) {
     if (!e || typeof e !== 'object') continue;
     if (Object.hasOwn(WSTATS_TYPES, String(e.t))) { day[WSTATS_TYPES[e.t]] += weight; continue; }
+    if (e.t === 'first') { if (shop.ready === true) firstLook(rec, e.look, weight); continue; }
     if (e.t !== 'add') continue;
     const handles = (Array.isArray(e.h) ? e.h : []).map(String).filter(h => HANDLE_RE.test(h)).slice(0, 7);
     if (!handles.length) continue;
@@ -452,6 +461,7 @@ async function widgetEvent(request, env, ip) {
   day.w += 1;
   const top = Object.entries(rec.products).sort((x, y) => y[1] - x[1]).slice(0, 200);
   rec.products = Object.fromEntries(top);
+  if (rec.looks) rec.looks = Object.fromEntries(Object.entries(rec.looks).sort((x, y) => y[1].n - x[1].n).slice(0, 80));
   await env.DATA.put(key, JSON.stringify(rec), { expirationTtl: WSTATS_KEEP_SECONDS }).catch(() => {});
   return ok();
 }
@@ -580,6 +590,14 @@ async function adminPanelLink(request, env, ip) {
   return json(200, { link: `${new URL(request.url).origin}/panel.html#${id}.${secret}` });
 }
 
+async function havePortrait(env, shop, id) {
+  if (await portraitOf(env, id)) return true;
+  if (!env.OPENAI_API_KEY) return false;
+  const p = await wornOpenAI(env, modelPrompt(id), []);
+  await env.DATA.put(portraitKey(id), p.bytes, { metadata: { type: p.type } });
+  await addUsage(env, shop, { photoUsd: p.usd });
+  return true;
+}
 // The owner sets a shop's plan (STATS_KEY): { key, id, name, plan, photos?, ai? }.
 async function adminShop(request, env, ip) {
   if (overLimit('error', ip, ERROR_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
@@ -596,24 +614,34 @@ async function adminShop(request, env, ip) {
   if (domains.length) cfg.domains = domains;
   else if (before && before.domains) cfg.domains = before.domains;
   if (before && before.panel) cfg.panel = before.panel; // the shop's panel link keeps working
-  // Its own models: { woman, man }. Empty keeps what it had, 'none' takes it away. Choosing one
-  // for the first time makes the portrait (paid, about 4 cents, once for all shops together).
-  const models = { ...(before && before.models) };
+  // Its own models: { woman, man }. Empty keeps what it had, or picks a face no other shop has;
+  // 'none' takes it away and stays that way (noModel). A face chosen for the first time gets its
+  // portrait made (paid, about 4 cents, once for all shops together).
+  const models = { ...(before && before.models) }, off = new Set((before && before.noModel) || []);
+  // Its photos show the model it had when they were made: only a shop without photos gets a face unasked.
+  let taken = null, fresh = null;
   for (const [who, given] of [['woman', b.modelWoman], ['man', b.modelMan]]) {
-    if (!given) continue;
-    if (given === 'none') { delete models[who]; continue; }
-    if (!Object.hasOwn(MODELS, given) || MODELS[given].who !== who) return json(400, { error: 'unknown model' });
-    if (!(await portraitOf(env, given))) {
-      if (!env.OPENAI_API_KEY) return json(503, { error: 'no image service set on the server' });
-      try {
-        const p = await wornOpenAI(env, modelPrompt(given), []);
-        await env.DATA.put(portraitKey(given), p.bytes, { metadata: { type: p.type } });
-        await addUsage(env, id, { photoUsd: p.usd });
-      } catch (e) { return json(502, { error: 'could not make the portrait', detail: String(e && e.message || e).slice(0, 200) }); }
+    if (given === 'none') { delete models[who]; off.add(who); continue; }
+    if (!given) {
+      if (models[who] || off.has(who)) continue;
+      if (fresh === null) fresh = !(await listAll(env.DATA, `wornx/${id}/`)).length;
+      if (!fresh) continue;
+      taken = taken || new Set((await Promise.all((await listAll(env.DATA, 'shop/')).map(x => env.DATA.get(x.key, 'json').catch(() => null)))).flatMap(s => Object.values((s && s.models) || {})));
+      const all = Object.keys(MODELS).filter(k => MODELS[k].who === who), open = all.filter(k => !taken.has(k)), from = open.length ? open : all;
+      const pick = from[Math.floor(Math.random() * from.length)];
+      // Without credit the shop is still saved; saving it again later tries once more.
+      if (await havePortrait(env, id, pick).catch(() => false)) models[who] = pick;
+      continue;
     }
+    if (!Object.hasOwn(MODELS, given) || MODELS[given].who !== who) return json(400, { error: 'unknown model' });
+    off.delete(who);
+    if (!env.OPENAI_API_KEY && !(await portraitOf(env, given))) return json(503, { error: 'no image service set on the server' });
+    try { await havePortrait(env, id, given); } catch (e) { return json(502, { error: 'could not make the portrait', detail: String(e && e.message || e).slice(0, 200) }); }
     models[who] = given;
   }
   if (Object.keys(models).length) cfg.models = models;
+  if (off.size) cfg.noModel = [...off];
+  if (b.ready ? b.ready === 'yes' : before && before.ready) cfg.ready = true;
   await env.DATA.put(`shop/${id}`, JSON.stringify(cfg));
   return json(200, { ok: true, shop: publicShop(await shopInfo(env, id)) });
 }
@@ -631,8 +659,13 @@ async function adminShop(request, env, ip) {
 // stores get OpenAI quality or the look without a model photo, never a weaker image.
 const KONTEXT = 'https://black-forest-labs-flux-1-kontext-dev.hf.space';
 const OPENAI_IMAGE_MODEL = 'gpt-image-2.6-sunburst';
+// For a shopper who is waiting: same price, about 8 seconds instead of 25 to 30, and as many
+// serious faults (13 looks side by side, 29 December 2026). It copied the face of the people in the
+// shop's photos whenever it had no portrait to go by, so it only ever draws with one of ours.
+const OPENAI_QUICK_MODEL = 'gpt-image-2.6-flare';
 const WORN_HOURLY_LIMIT = 40;
-const WORN_DAILY_LIMIT = 400; // new photos a day across all shops, a last safety net (about 34 dollars)
+const STORE_WORN_HOURLY_LIMIT = 12; // new photos one shopper can have made in an hour
+const WORN_DAILY_LIMIT = 150; // new photos a day across all shops, a last safety net (about 17 dollars)
 const WORN_MAX_BYTES = 2 * 1024 * 1024;
 const WORN_KEEP_SECONDS = 180 * 24 * 3600;
 const b64bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
@@ -644,9 +677,9 @@ async function demoPhotos(request, env, ids) {
     return { name: `${id}.jpg`, type: 'image/jpeg', bytes: await r.arrayBuffer() };
   }));
 }
-async function wornOpenAI(env, prompt, photos) {
+async function wornOpenAI(env, prompt, photos, quick) {
   const form = new FormData();
-  form.append('model', env.OPENAI_IMAGE_MODEL || OPENAI_IMAGE_MODEL);
+  form.append('model', quick ? env.OPENAI_QUICK_MODEL || OPENAI_QUICK_MODEL : env.OPENAI_IMAGE_MODEL || OPENAI_IMAGE_MODEL);
   form.append('prompt', prompt);
   form.append('size', '832x1248');
   form.append('quality', 'high');
@@ -691,15 +724,19 @@ async function checkPhoto(env, photo, look, refs, portrait) {
     const said = (j.output || []).flatMap(x => (x && x.type === 'message' && x.content) || []).filter(c => c && c.type === 'output_text').map(c => c.text).join('');
     let answer = null;
     try { answer = JSON.parse(said); } catch { /* cut off or refused: not checked */ }
-    return { faults: faultsOf(answer, refs.length, !!portrait), usd: usdOf(j.usage, CHECK_USD) };
+    return { faults: faultsOf(answer, refs.length, !!portrait, look.barefoot), usd: usdOf(j.usage, CHECK_USD) };
   } catch { return { faults: null, usd: 0 }; }
 }
 // Makes the photo, has it checked, has only the faults repaired (once) and checked again.
 // Returns { photo, held, usd, unchecked? }. held: it still isn't right, so shoppers must not see it.
 // When the check itself is out of order the photo is shown as it always was, and the stats page
 // counts it as unchecked.
-async function checkedPhoto(env, look, refs, portrait) {
-  const first = await wornOpenAI(env, look.refPrompt, [...(portrait ? [portrait] : []), ...refs]);
+// quick: somebody is waiting (see OPENAI_QUICK_MODEL). drawn(photo) hears of the first drawing
+// before the check, so the page can already show it out of focus.
+async function checkedPhoto(env, look, refs, portrait, { quick = false, drawn } = {}) {
+  quick = quick && !!portrait;
+  const first = await wornOpenAI(env, look.refPrompt, [...(portrait ? [portrait] : []), ...refs], quick);
+  if (drawn) drawn(first);
   let usd = first.usd;
   const seen = await checkPhoto(env, first, look, refs, portrait);
   usd += seen.usd;
@@ -709,7 +746,7 @@ async function checkedPhoto(env, look, refs, portrait) {
   if (!serious(seen.faults)) return { photo: first, held: false, usd };
   try {
     const all = [...refs, ...(portrait ? [portrait] : [])], fix = repairPrompt(seen.faults, look.pieces);
-    const second = await wornOpenAI(env, fix.prompt, [first, ...fix.images.map(n => all[n - 2])]);
+    const second = await wornOpenAI(env, fix.prompt, [first, ...fix.images.map(n => all[n - 2])], quick);
     usd += second.usd;
     const again = await checkPhoto(env, second, look, refs, portrait);
     usd += again.usd;
@@ -758,13 +795,13 @@ async function wornKontext(env, body, look) {
   return { type: img.headers.get('Content-Type') || 'image/webp', bytes: await img.arrayBuffer() };
 }
 const hasKey = async (kv, k) => kv.get(k, 'stream').then(s => { s?.cancel?.(); return !!s; }).catch(() => false);
-async function worn(request, env, ip) {
+async function worn(request, env, ip, later) {
   if (Number(request.headers.get('Content-Length') || 0) > WORN_MAX_BYTES) return json(413, { error: 'request too large' });
   const raw = await request.text();
   if (raw.length > WORN_MAX_BYTES) return json(413, { error: 'request too large' });
   let body;
   try { body = JSON.parse(raw || '{}'); } catch { return json(400, { error: 'body must be JSON' }); }
-  if (Array.isArray(body.pieces)) return storeWorn(request, env, ip, body);
+  if (Array.isArray(body.pieces)) return storeWorn(request, env, ip, body, later);
   const look = wornPrompt(Array.isArray(body.ids) ? body.ids.map(String) : []);
   if (!look) return json(400, { error: 'unknown look' });
   const key = look.ids.join('+');
@@ -820,6 +857,7 @@ async function storeProduct(host, handle) {
   let r = await ask();
   // The shop is busy: one more try, a little later.
   if (r.status === 429 || r.status >= 500) { await new Promise(done => setTimeout(done, 2000)); r = await ask(); }
+  if (r.status === 404) return null; // the shop took it away
   if (!r.ok) throw new Error(`product ${handle}: ${r.status}`);
   return r.json();
 }
@@ -838,15 +876,24 @@ async function storePhoto(host, product, idx) {
   if (bytes.byteLength > STORE_PHOTO_MAX) throw new Error('photo too large');
   return { name: `${product.handle}.${type.split('/')[1]}`, type, bytes, url: u.href };
 }
-async function storeWorn(request, env, ip, body) {
+// The widget sends live: 1 and gets lines of JSON as things happen: { preview } once the photo is
+// drawn (shown out of focus while it is being checked), then { status, image } or { status, error }.
+// The pieces a page names, or null: only products, a photo's number and words from fixed lists.
+function cleanPieces(given) {
+  const raw = Array.isArray(given) ? given.slice(0, 7) : [];
+  if (raw.length < 2 || raw.length > 6 || raw.some(x => !x || !HANDLE_RE.test(String(x.handle || '')))) return null;
+  const short = v => String(v || '').slice(0, 20);
+  return raw.map(x => ({ handle: String(x.handle).toLowerCase(), image: Math.max(0, Math.min(249, Math.round(Number(x.image) || 0))), slot: short(x.slot), kind: short(x.kind), silhouette: x.silhouette ? short(x.silhouette) : undefined }));
+}
+// early: made before any shopper asks (adminReady): nobody waits, so by the better, slower model.
+async function storeWorn(request, env, ip, body, later, early = false) {
   const shop = await shopInfo(env, shopIdOf(body.shop));
   if (!shop || shop.id === 'demo' || shop.id === 'app') return json(403, { error: 'unknown shop' });
-  const host = shopHost(request, shop);
+  const host = early ? (shop.domains || [])[0] : shopHost(request, shop);
   if (!host) return json(403, { error: 'this shop is not set up for this site' });
   const who = body.fit === 'men' ? 'man' : 'woman';
-  const raw = Array.isArray(body.pieces) ? body.pieces.slice(0, 7) : [];
-  if (raw.length < 2 || raw.length > 6 || raw.some(x => !x || !HANDLE_RE.test(String(x.handle || '')))) return json(400, { error: 'pieces: 2 to 6 products' });
-  const pieces = raw.map(x => ({ handle: String(x.handle).toLowerCase(), image: Math.max(0, Math.min(249, Math.round(Number(x.image) || 0))), slot: String(x.slot || ''), kind: String(x.kind || ''), silhouette: x.silhouette ? String(x.silhouette) : undefined }));
+  const pieces = cleanPieces(body.pieces);
+  if (!pieces) return json(400, { error: 'pieces: 2 to 6 products' });
   if (new Set(pieces.map(x => x.handle)).size !== pieces.length) return json(400, { error: 'the same product twice' });
   const sorted = [...pieces].sort((a, b) => a.handle.localeCompare(b.handle));
   const kv = env.DATA;
@@ -865,28 +912,100 @@ async function storeWorn(request, env, ip, body) {
   if (!env.OPENAI_API_KEY) return json(503, { error: 'no image service set on the server' });
   if (!kv) return json(503, { error: 'the DATA KV namespace is not set' });
   if ((await usageOf(env, shop.id)).photos >= shop.photos) return quotaReply('photo');
-  if (overLimit('worn', ip, WORN_HOURLY_LIMIT)) return json(429, { error: 'too many requests, try again in a while' });
+  // Somebody else is having this very look made (or the same shopper, after a reload): it is
+  // paid for once, and whoever asks meanwhile looks again a little later.
+  // The storage can go on saying "no such photo" for a minute after it was stored, so for that time
+  // the mark itself tells how it ended.
+  const busy = `wornbusy/${hash}`, now = await kv.get(busy).catch(() => null);
+  if (now === 'done') return done();
+  if (now === 'held') return json(410, { error: 'the photo was not good enough to show', removed: true });
+  if (now) return json(202, { busy: true, again: 4000 });
+  if (!early && overLimit('store-worn', ip, STORE_WORN_HOURLY_LIMIT)) return json(429, { error: 'too many requests, try again in a while' });
   const day = `worn-count/${new Date().toISOString().slice(0, 10)}`;
   const made = Number(await kv.get(day).catch(() => 0)) || 0;
   if (made >= WORN_DAILY_LIMIT) return json(429, { error: 'daily limit reached' });
-  let result;
-  try {
-    const products = await Promise.all(pieces.map(x => storeProduct(host, x.handle)));
-    if (products.some(p => !p || p.available === false)) return json(409, { error: 'a piece is sold out' });
-    const look = storeWornPrompt(who, products.map((p, i) => ({ ...pieces[i], name: stripVendor(String(p.title || ''), String(p.vendor || '')), brand: String(p.vendor || '') })), portrait ? { model } : {});
-    if (!look) return json(400, { error: 'unknown look' });
-    const photos = await Promise.all(look.order.map(i => storePhoto(host, products[i], pieces[i].image))); // image 1, 2, ... of the recipe
-    result = await checkedPhoto(env, look, photos, portrait);
-  } catch (e) {
-    return json(502, { error: 'could not make the worn look', detail: String(e && e.message || e).slice(0, 300) });
+  await kv.put(busy, '1', { expirationTtl: 120 }).catch(() => {});
+  let end = '', first = null, same = false; // same: the final photo is the one drawn first, not a repaired one
+  const make = async drawn => {
+    let result;
+    try {
+      const products = await Promise.all(pieces.map(x => storeProduct(host, x.handle)));
+      if (products.some(p => !p || p.available === false)) return json(409, { error: 'a piece is sold out' });
+      const look = storeWornPrompt(who, products.map((p, i) => ({ ...pieces[i], name: stripVendor(String(p.title || ''), String(p.vendor || '')), brand: String(p.vendor || '') })), portrait ? { model } : {});
+      if (!look) return json(400, { error: 'unknown look' });
+      const photos = await Promise.all(look.order.map(i => storePhoto(host, products[i], pieces[i].image))); // image 1, 2, ... of the recipe
+      result = await checkedPhoto(env, look, photos, portrait, { quick: !early, drawn: p => { first = p; if (drawn) drawn(p); } });
+    } catch (e) {
+      return json(502, { error: 'could not make the worn look', detail: String(e && e.message || e).slice(0, 300) });
+    }
+    const { photo, held, usd, unchecked } = result;
+    // The record first: a photo that is held back must never be open for a moment.
+    await kv.put(record, '1', photoRecord(new Date().toISOString(), handles, held, held)).catch(e => { if (held) throw e; });
+    await kv.put(`worns/${hash}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type, shop: shop.id } });
+    await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
+    await addUsage(env, shop.id, { photos: 1, photoUsd: usd, ...(held ? { held: 1 } : {}), ...(unchecked ? { unchecked: 1 } : {}) });
+    end = held ? 'held' : 'done'; same = photo === first;
+    return held ? json(410, { error: 'the photo was not good enough to show', removed: true }) : done();
+  };
+  const free = () => (end ? kv.put(busy, end, { expirationTtl: 300 }) : kv.delete(busy)).catch(() => {});
+  if (body.live !== 1) return make().finally(free);
+  const { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder();
+  // Never waited for: when the shopper has left, the photo is still finished, kept and counted.
+  const say = x => { w.write(enc.encode(JSON.stringify(x) + '\n')).catch(() => {}); };
+  const work = make(photo => say({ preview: photo.url }))
+    .then(async r => say({ status: r.status, ...(await r.json()), ...(same ? { same } : {}) }), () => say({ status: 502, error: 'could not make the worn look' }))
+    .then(free).then(() => { w.close().catch(() => {}); });
+  if (later) later(work);
+  return new Response(readable, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+// Photos made before anyone asks, only for shops we have an agreement with (shop.ready, set by
+// the owner on the stats page): the first look on their most viewed products. The widget there
+// (data-ready) says which look comes first on a product; the owner's button has the photos made,
+// one at a time; the widget then keeps that look first, so its photo is of use.
+//   wready/<shop>/<product>: { items, images, image, who, model }, of use while the shop has that model. After READY_KEEP_SECONDS the season has
+//   moved on: the look is free again and the button offers a new one.
+const READY_COUNT = 20;
+const READY_KEEP_SECONDS = 60 * 24 * 3600;
+const readyNow = (shop, x) => !!x && ((shop.models || {})[x.who] || null) === (x.model || null);
+async function mostSeen(env, id) {
+  const now = new Date(), months = [0, 1].map(n => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, 1)).toISOString().slice(0, 7));
+  const recs = await Promise.all(months.map(m => env.DATA.get(`wstats/${id}/${m}`, 'json').catch(() => null)));
+  const all = new Map();
+  for (const rec of recs) for (const [handle, x] of Object.entries((rec && rec.looks) || {})) {
+    const had = all.get(handle); // this month's look, both months' views
+    if (had) had.n += x.n; else all.set(handle, { handle, ...x });
   }
-  const { photo, held, usd, unchecked } = result;
-  // The record first: a photo that is held back must never be open for a moment.
-  await kv.put(record, '1', photoRecord(new Date().toISOString(), handles, held, held)).catch(e => { if (held) throw e; });
-  await kv.put(`worns/${hash}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type, shop: shop.id } });
-  await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
-  await addUsage(env, shop.id, { photos: 1, photoUsd: usd, ...(held ? { held: 1 } : {}), ...(unchecked ? { unchecked: 1 } : {}) });
-  return held ? json(410, { error: 'the photo was not good enough to show', removed: true }) : done();
+  return [...all.values()].sort((x, y) => y.n - x.n).slice(0, READY_COUNT);
+}
+async function adminReady(request, env, ip, later) {
+  if (overLimit('ready', ip, 300)) return json(429, { error: 'too many tries' });
+  if (!env.STATS_KEY || !env.DATA) return json(503, { error: 'STATS_KEY or the DATA KV namespace is not set' });
+  const b = await request.json().catch(() => ({}));
+  if (!sameSecret(b.key, env.STATS_KEY)) return json(401, { error: 'wrong key' });
+  const id = shopIdOf(b.id), shop = id && await shopInfo(env, id);
+  if (!shop) return json(404, { error: 'unknown shop' });
+  if (shop.ready !== true) return json(403, { error: 'only for shops with an agreement' });
+  const top = await mostSeen(env, id), kept = h => env.DATA.get(`wready/${id}/${h}`, 'json').then(x => readyNow(shop, x)).catch(() => false);
+  if (b.product === undefined) return json(200, { products: await Promise.all(top.map(async x => ({ handle: x.handle, n: x.n, done: await kept(x.handle) }))) });
+  const x = top.find(p => p.handle === b.product);
+  if (!x) return json(404, { error: 'not one of the most viewed products' });
+  if (await kept(x.handle)) return json(200, { ok: true });
+  const r = await storeWorn(request, env, ip, { shop: id, fit: x.fit, pieces: x.pieces }, later, true);
+  const j = await r.json();
+  if (r.status !== 200) return json(r.status, j);
+  const who = x.fit === 'men' ? 'man' : 'woman';
+  await env.DATA.put(`wready/${id}/${x.handle}`, JSON.stringify({ items: x.pieces.map(p => p.handle), images: x.pieces.map(p => p.image), image: j.image, who, model: (shop.models || {})[who] || null }), { expirationTtl: READY_KEEP_SECONDS });
+  return json(200, { ok: true });
+}
+async function readyLook(env, id, handle) {
+  const none = () => new Response('{}', { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' } });
+  if (!env.DATA || !shopIdOf(id) || !HANDLE_RE.test(handle)) return none();
+  const [shop, x] = await Promise.all([env.DATA.get(`shop/${id}`, 'json').catch(() => null), env.DATA.get(`wready/${id}/${handle.toLowerCase()}`, 'json').catch(() => null)]);
+  if (!shop || shop.ready !== true || !readyNow(shop, x)) return none();
+  const rec = await env.DATA.getWithMetadata(`wornx/${id}/${String(x.image).split('/').pop()}`).catch(() => null);
+  if (rec && rec.metadata && rec.metadata.off) return none(); // the shop took the photo away in its panel
+  return new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' } });
 }
 const stripVendor = (title, vendor) => (vendor && title.toLowerCase().startsWith(vendor.toLowerCase() + ' ') ? title.slice(vendor.length + 1) : title).trim();
 async function storeWornImage(env, hash) {
@@ -1005,7 +1124,7 @@ const AI_HOURLY_LIMIT = 120;
 const ERROR_HOURLY_LIMIT = 20;
 const HOUR = 3600 * 1000;
 const SIGNAL_HOURLY_LIMIT = 200;
-const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map(), lead: new Map(), widget: new Map(), panel: new Map(), photos: new Map(), order: new Map() };
+const hits = { ai: new Map(), error: new Map(), signal: new Map(), engine: new Map(), worn: new Map(), 'store-worn': new Map(), lead: new Map(), widget: new Map(), panel: new Map(), photos: new Map(), order: new Map(), ready: new Map() };
 const KEEP_SECONDS = 90 * 24 * 3600;
 async function keep(env, prefix, entry, metadata) {
   const kv = env.DATA || env.ERRORS;
@@ -1148,26 +1267,28 @@ export function onRequestOptions({ params }) {
   return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
 }
 export async function onRequestPost(ctx) {
-  const work = handlePost(ctx);
+  const later = p => { if (ctx.waitUntil) ctx.waitUntil(p.catch(() => {})); };
+  const work = handlePost(ctx, later);
   // A model photo is paid for: when the shopper leaves, the request gets some more time to finish (Cloudflare allows about 30 seconds).
-  if ((ctx.params.path || []).join('/') === 'worn' && ctx.waitUntil) ctx.waitUntil(work.catch(() => {}));
+  if ((ctx.params.path || []).join('/') === 'worn') later(work);
   const res = await work;
   const route = (ctx.params.path || []).join('/');
   return CORS_ROUTES.includes(route) ? withCors(res, ctx.request) : res;
 }
-async function handlePost({ request, env, params }) {
+async function handlePost({ request, env, params }, later) {
   const route = (params.path || []).join('/');
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (route === 'client-error') return clientError(request, env, ip);
   if (route === 'signal') return signal(request, env, ip);
   if (route === 'stats') return stats(request, env, ip);
   if (route === 'engine') return engine(request, env, ip);
-  if (route === 'worn') return worn(request, env, ip);
+  if (route === 'worn') return worn(request, env, ip, later);
   if (route === 'lead') return lead(request, env, ip);
   if (route === 'admin-shop') return adminShop(request, env, ip);
   if (route === 'widget-event') return widgetEvent(request, env, ip);
   if (route === 'shop-stats') return shopStats(request, env, ip);
   if (route === 'shop-photos') return shopPhotos(request, env, ip);
+  if (route === 'admin-ready') return adminReady(request, env, ip, later);
   if (route === 'admin-panel') return adminPanelLink(request, env, ip);
   if (!['analyze-photo', 'style-tip', 'adjust-outfit', 'stylist', 'judge'].includes(route)) return json(404, { error: 'not found' });
   const body = await request.json().catch(() => ({}));
@@ -1207,6 +1328,7 @@ async function handlePost({ request, env, params }) {
 // GET /api/engine: a short description of the engine service for whoever builds on it.
 export function onRequestGet({ params, env }) {
   const path = params.path || [];
+  if (path.length === 3 && path[0] === 'ready') return readyLook(env, path[1], path[2]);
   if (path.length === 2 && path[0] === 'worn') return wornImage(env, path[1]);
   if (path.length === 3 && path[0] === 'worn' && path[1] === 's') return storeWornImage(env, path[2]);
   if (path.length === 3 && path[0] === 'worn' && path[1] === 'm') return modelImage(env, path[2]);

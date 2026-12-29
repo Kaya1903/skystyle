@@ -22,6 +22,9 @@
 //   mount: a CSS selector to put the block in (default: after the add to cart form)
 //   exclude: product handles to keep out of looks (gift cards, samples ...)
 //   pins: { product handle: [handles] }, a look of the shop's own that comes first on that page
+//   ready: '1' for a shop with an agreement: the first look on its most viewed products has a photo
+//          made beforehand, and stays first
+//   waitName: the name that slowly fills in while a model photo is being made (default: the shop's)
 //   taste: 'off' to never learn from what a shopper looks at (default: only when the shop's
 //          own cookie choice allows preferences)
 //   weather: { feelsLike, wind, rain, sky } to pin the weather (previews, tests)
@@ -54,14 +57,14 @@
 
   // ---------- copy ----------
   const COPY = {
-    en: { title: 'Complete the look', another: 'Another idea', swap: 'Swap', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for the weeks ahead', by: 'Looks by Veltita', error: 'Could not add it, please try again', model: 'See it on a model', modelWait: 'Dressing the model, about {s} seconds', modelNote: 'Made with AI from the shop’s own product photos. Small details can differ.', modelFail: 'Couldn’t make it right now, try again in a bit', stylist: 'Stylist’s note', setMine: 'Choose your size once', setWhy: 'No more picking a size for every piece', change: 'Change', ownOut: 'This piece is sold out in {m}. Pick another size above, or tap again to add it in {x}.', mine: 'My sizes', fitHint: 'Looks only use pieces in stock in your size. Saved on this device.', few: 'Not enough left in your sizes, so some pieces come in others.', gTop: 'Tops and jackets', gBottom: 'Trousers, skirts, dresses', gShoes: 'Shoes', done: 'Done', day: 'Everyday', smart: 'Dressed up', colour: 'With colour', less: 'Easy on the budget', wShoes: 'The shoes are water-resistant, ready for rainy days.', wCoat: 'The coat is water-resistant, ready for rainy days.', wWind: 'The coat keeps the wind out, good for breezy days.', wWarm: 'A thick coat that keeps you warm in the cold.', wLess: '{m} less than the first look.', wTaste: 'Picked with the colours you looked at.' },
-    nl: { title: 'Maak de look compleet', another: 'Ander idee', swap: 'Wissel', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor de komende weken', by: 'Looks door Veltita', error: 'Toevoegen lukte niet, probeer het opnieuw', model: 'Bekijk het op een model', modelWait: 'Het model wordt aangekleed, nog zo’n {s} seconden', modelNote: 'Met AI gemaakt van de eigen productfoto’s. Kleine details kunnen afwijken.', modelFail: 'Dat lukte nu niet, probeer het zo nog eens', stylist: 'Tip van de stylist', setMine: 'Kies één keer je maat', setWhy: 'Dan hoef je dat niet meer per item te doen', change: 'Wijzig', ownOut: 'Dit item is uitverkocht in {m}. Kies hierboven een andere maat, of tik nog eens om {x} toe te voegen.', mine: 'Mijn maten', fitHint: 'Looks met alleen items die er in jouw maat zijn. Bewaard op dit apparaat.', few: 'Er is te weinig in jouw maten, dus sommige items zijn er alleen in een andere maat.', gTop: 'Tops en jassen', gBottom: 'Broeken, rokken, jurken', gShoes: 'Schoenen', done: 'Klaar', day: 'Voor elke dag', smart: 'Netjes', colour: 'Met kleur', less: 'Budgetvriendelijk', wShoes: 'De schoenen kunnen tegen water, klaar voor regen.', wCoat: 'De jas kan tegen water, klaar voor regen.', wWind: 'De jas houdt de wind tegen, fijn als het waait.', wWarm: 'Een dikke jas die je warm houdt in de kou.', wLess: '{m} minder dan de eerste look.', wTaste: 'Gekozen met de kleuren die je bekeek.' },
-    de: { title: 'Komplettiere den Look', another: 'Andere Idee', swap: 'Tauschen', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für die nächsten Wochen', by: 'Looks von Veltita', error: 'Hat nicht geklappt, bitte nochmal versuchen', model: 'Am Model ansehen', modelWait: 'Das Model wird angezogen, noch etwa {s} Sekunden', modelNote: 'Mit KI aus den eigenen Produktfotos des Shops erstellt. Kleine Details können abweichen.', modelFail: 'Hat gerade nicht geklappt, bitte gleich nochmal versuchen', stylist: 'Tipp der Stylistin', setMine: 'Wähle deine Größe einmal', setWhy: 'Dann musst du sie nicht bei jedem Teil wählen', change: 'Ändern', ownOut: 'Dieses Teil ist in {m} ausverkauft. Wähle oben eine andere Größe oder tippe nochmal, um {x} zu nehmen.', mine: 'Meine Größen', fitHint: 'Looks nur mit Teilen, die es in deiner Größe gibt. Auf diesem Gerät gespeichert.', few: 'In deinen Größen ist zu wenig da, einige Teile gibt es nur in anderen.', gTop: 'Oberteile und Jacken', gBottom: 'Hosen, Röcke, Kleider', gShoes: 'Schuhe', done: 'Fertig', day: 'Für jeden Tag', smart: 'Schick', colour: 'Mit Farbe', less: 'Preiswert', wShoes: 'Die Schuhe halten Wasser ab, bereit für Regentage.', wCoat: 'Die Jacke hält Wasser ab, bereit für Regentage.', wWind: 'Die Jacke hält den Wind ab, gut für windige Tage.', wWarm: 'Eine dicke Jacke, die in der Kälte warm hält.', wLess: '{m} weniger als der erste Look.', wTaste: 'Ausgewählt nach den Farben, die du dir angesehen hast.' },
-    fr: { title: 'Complétez le look', another: 'Une autre idée', swap: 'Remplacer', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Pensé pour les semaines à venir', by: 'Looks par Veltita', error: 'Ajout impossible, réessayez', model: 'Voir sur un mannequin', modelWait: 'On habille le mannequin, encore environ {s} secondes', modelNote: 'Créé par IA à partir des photos produits de la boutique. De petits détails peuvent varier.', modelFail: 'Impossible pour le moment, réessayez dans un instant', stylist: 'Le conseil de la styliste', setMine: 'Choisissez votre taille une fois', setWhy: 'Plus besoin de la choisir pour chaque pièce', change: 'Modifier', ownOut: 'Cette pièce est épuisée en {m}. Choisissez une autre taille plus haut, ou appuyez encore pour prendre {x}.', mine: 'Mes tailles', fitHint: 'Des looks avec seulement des pièces en stock dans votre taille. Enregistré sur cet appareil.', few: 'Il reste trop peu de pièces dans vos tailles, certaines n’existent que dans une autre.', gTop: 'Hauts et vestes', gBottom: 'Pantalons, jupes, robes', gShoes: 'Chaussures', done: 'OK', day: 'Pour tous les jours', smart: 'Habillé', colour: 'En couleur', less: 'Petit budget', wShoes: 'Les chaussures résistent à l’eau, prêtes pour la pluie.', wCoat: 'Le manteau résiste à l’eau, prêt pour la pluie.', wWind: 'Le manteau coupe le vent, bien pour les jours venteux.', wWarm: 'Un manteau épais qui tient chaud quand il fait froid.', wLess: '{m} de moins que le premier look.', wTaste: 'Choisi selon les couleurs que vous avez regardées.' },
-    es: { title: 'Completa el look', another: 'Otra idea', swap: 'Otra opción', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para las próximas semanas', by: 'Looks de Veltita', error: 'No se pudo añadir, inténtalo de nuevo', model: 'Verlo en una modelo', modelWait: 'Vistiendo a la modelo, unos {s} segundos', modelNote: 'Creado con IA a partir de las fotos de producto de la tienda. Pueden variar pequeños detalles.', modelFail: 'No se pudo ahora, inténtalo en un momento', stylist: 'Nota de la estilista', setMine: 'Elige tu talla una sola vez', setWhy: 'Ya no tendrás que elegirla en cada prenda', change: 'Cambiar', ownOut: 'Esta prenda está agotada en {m}. Elige otra talla arriba o toca otra vez para añadirla en {x}.', mine: 'Mis tallas', fitHint: 'Looks solo con prendas disponibles en tu talla. Guardado en este dispositivo.', few: 'Queda poco en tus tallas, así que algunas prendas están en otra.', gTop: 'Tops y chaquetas', gBottom: 'Pantalones, faldas, vestidos', gShoes: 'Zapatos', done: 'Listo', day: 'Para cada día', smart: 'Arreglado', colour: 'Con color', less: 'Buen precio', wShoes: 'Los zapatos resisten el agua, listos para la lluvia.', wCoat: 'El abrigo resiste el agua, listo para la lluvia.', wWind: 'El abrigo corta el viento, bien para días ventosos.', wWarm: 'Un abrigo grueso que mantiene el calor cuando hace frío.', wLess: '{m} menos que el primer look.', wTaste: 'Elegido según los colores que has mirado.' },
-    it: { title: 'Completa il look', another: 'Un’altra idea', swap: 'Sostituisci', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per le prossime settimane', by: 'Look di Veltita', error: 'Non è stato possibile aggiungerlo, riprova', model: 'Guardalo indossato', modelWait: 'Stiamo vestendo la modella, circa {s} secondi', modelNote: 'Creato con l’IA dalle foto prodotto del negozio. Piccoli dettagli possono variare.', modelFail: 'Non è stato possibile ora, riprova tra poco', stylist: 'Il consiglio della stylist', setMine: 'Scegli la tua taglia una volta', setWhy: 'Non dovrai più sceglierla per ogni capo', change: 'Modifica', ownOut: 'Questo capo è esaurito in {m}. Scegli un’altra taglia sopra o tocca di nuovo per aggiungerlo in {x}.', mine: 'Le mie taglie', fitHint: 'Look solo con capi disponibili nella tua taglia. Salvato su questo dispositivo.', few: 'È rimasto poco nelle tue taglie, quindi alcuni capi ci sono solo in un’altra.', gTop: 'Top e giacche', gBottom: 'Pantaloni, gonne, abiti', gShoes: 'Scarpe', done: 'Fatto', day: 'Per tutti i giorni', smart: 'Elegante', colour: 'Con colore', less: 'A buon prezzo', wShoes: 'Le scarpe resistono all’acqua, pronte per la pioggia.', wCoat: 'Il cappotto resiste all’acqua, pronto per la pioggia.', wWind: 'Il cappotto ripara dal vento, bene nei giorni ventosi.', wWarm: 'Un cappotto pesante che tiene caldo quando fa freddo.', wLess: '{m} in meno del primo look.', wTaste: 'Scelto in base ai colori che hai guardato.' },
-    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', swap: 'Zamień', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na najbliższe tygodnie', by: 'Stylizacje Veltita', error: 'Nie udało się dodać, spróbuj ponownie', model: 'Zobacz na modelce', modelWait: 'Ubieramy modelkę, jeszcze około {s} sekund', modelNote: 'Stworzone przez AI ze zdjęć produktów sklepu. Drobne szczegóły mogą się różnić.', modelFail: 'Teraz się nie udało, spróbuj za chwilę', stylist: 'Rada stylistki', setMine: 'Wybierz swój rozmiar raz', setWhy: 'Nie musisz go wybierać przy każdej rzeczy', change: 'Zmień', ownOut: 'Tej rzeczy nie ma w rozmiarze {m}. Wybierz inny rozmiar powyżej albo dotknij jeszcze raz, żeby dodać {x}.', mine: 'Moje rozmiary', fitHint: 'Stylizacje tylko z rzeczy dostępnych w twoim rozmiarze. Zapisane na tym urządzeniu.', few: 'W twoich rozmiarach zostało za mało, więc niektóre rzeczy są w innym.', gTop: 'Góry i kurtki', gBottom: 'Spodnie, spódnice, sukienki', gShoes: 'Buty', done: 'Gotowe', day: 'Na co dzień', smart: 'Elegancko', colour: 'Z kolorem', less: 'Na każdą kieszeń', wShoes: 'Buty są odporne na wodę, gotowe na deszcz.', wCoat: 'Kurtka jest odporna na wodę, gotowa na deszcz.', wWind: 'Kurtka chroni przed wiatrem, dobra na wietrzne dni.', wWarm: 'Grube okrycie, które grzeje w zimne dni.', wLess: '{m} mniej niż pierwsza stylizacja.', wTaste: 'Dobrane do kolorów, które oglądasz.' },
-    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', swap: 'Başkası', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Önümüzdeki haftaların havasına göre', by: 'Kombinler Veltita', error: 'Eklenemedi, tekrar dene', model: 'Modelin üzerinde gör', modelWait: 'Model giydiriliyor, yaklaşık {s} saniye', modelNote: 'Mağazanın kendi ürün fotoğraflarından yapay zekâyla üretildi. Küçük ayrıntılar farklı olabilir.', modelFail: 'Şu an olmadı, birazdan tekrar dene', stylist: 'Stilistin notu', setMine: 'Bedenini bir kez seç', setWhy: 'Her parçada ayrı ayrı seçme', change: 'Değiştir', ownOut: 'Bu parçanın {m} bedeni tükendi. Yukarıdan başka beden seç veya {x} eklemek için bir daha dokun.', mine: 'Bedenlerim', fitHint: 'Kombinleri senin bedenindeki parçalarla yapıyoruz. Bedenlerin bu cihazda kalır.', few: 'Bedeninde az parça kaldı, şimdilik diğer bedenleri de gösteriyoruz.', gTop: 'Üst ve ceket', gBottom: 'Pantolon, etek, elbise', gShoes: 'Ayakkabı', done: 'Tamam', day: 'Günlük', smart: 'Şık', colour: 'Renkli', less: 'Bütçe dostu', wShoes: 'Ayakkabı suya dayanıklı, yağmurlu günlere hazır.', wCoat: 'Dış giyim suya dayanıklı, yağmurlu günlere hazır.', wWind: 'Dış giyim rüzgarı keser, rüzgarlı günlerde rahat.', wWarm: 'Kalın dış giyim soğukta sıcak tutar.', wLess: 'İlk kombinden {m} daha uygun.', wTaste: 'Baktığın renklere göre seçtik.' },
+    en: { title: 'Complete the look', another: 'Another idea', swap: 'Swap', whole: n => `Whole look, ${n} pieces`, addAll: 'Add the look to cart', add: 'Add', size: 'Size', pick: 'Pick a size for each piece', added: 'Added to your cart', view: 'View cart', today: 'Styled for the weeks ahead', by: 'Looks by Veltita', error: 'Could not add it, please try again', model: 'See it on a model', modelWait: 'Your photo is on its way. Feel free to keep browsing.', modelReady: 'Your photo is ready', modelSee: 'See it', modelNote: 'Made with AI from the shop’s own product photos. Small details can differ.', modelFail: 'Couldn’t make it right now, try again in a bit', stylist: 'Stylist’s note', setMine: 'Choose your size once', setWhy: 'No more picking a size for every piece', change: 'Change', ownOut: 'This piece is sold out in {m}. Pick another size above, or tap again to add it in {x}.', mine: 'My sizes', fitHint: 'Looks only use pieces in stock in your size. Saved on this device.', few: 'Not enough left in your sizes, so some pieces come in others.', gTop: 'Tops and jackets', gBottom: 'Trousers, skirts, dresses', gShoes: 'Shoes', done: 'Done', day: 'Everyday', smart: 'Dressed up', colour: 'With colour', less: 'Easy on the budget', wShoes: 'The shoes are water-resistant, ready for rainy days.', wCoat: 'The coat is water-resistant, ready for rainy days.', wWind: 'The coat keeps the wind out, good for breezy days.', wWarm: 'A thick coat that keeps you warm in the cold.', wLess: '{m} less than the first look.', wTaste: 'Picked with the colours you looked at.' },
+    nl: { title: 'Maak de look compleet', another: 'Ander idee', swap: 'Wissel', whole: n => `Hele look, ${n} items`, addAll: 'Voeg de look toe', add: 'Voeg toe', size: 'Maat', pick: 'Kies een maat per item', added: 'Toegevoegd aan je winkelmand', view: 'Bekijk winkelmand', today: 'Gestyled voor de komende weken', by: 'Looks door Veltita', error: 'Toevoegen lukte niet, probeer het opnieuw', model: 'Bekijk het op een model', modelWait: 'Je foto is onderweg. Kijk gerust verder.', modelReady: 'Je foto is klaar', modelSee: 'Bekijk', modelNote: 'Met AI gemaakt van de eigen productfoto’s. Kleine details kunnen afwijken.', modelFail: 'Dat lukte nu niet, probeer het zo nog eens', stylist: 'Tip van de stylist', setMine: 'Kies één keer je maat', setWhy: 'Dan hoef je dat niet meer per item te doen', change: 'Wijzig', ownOut: 'Dit item is uitverkocht in {m}. Kies hierboven een andere maat, of tik nog eens om {x} toe te voegen.', mine: 'Mijn maten', fitHint: 'Looks met alleen items die er in jouw maat zijn. Bewaard op dit apparaat.', few: 'Er is te weinig in jouw maten, dus sommige items zijn er alleen in een andere maat.', gTop: 'Tops en jassen', gBottom: 'Broeken, rokken, jurken', gShoes: 'Schoenen', done: 'Klaar', day: 'Voor elke dag', smart: 'Netjes', colour: 'Met kleur', less: 'Budgetvriendelijk', wShoes: 'De schoenen kunnen tegen water, klaar voor regen.', wCoat: 'De jas kan tegen water, klaar voor regen.', wWind: 'De jas houdt de wind tegen, fijn als het waait.', wWarm: 'Een dikke jas die je warm houdt in de kou.', wLess: '{m} minder dan de eerste look.', wTaste: 'Gekozen met de kleuren die je bekeek.' },
+    de: { title: 'Komplettiere den Look', another: 'Andere Idee', swap: 'Tauschen', whole: n => `Ganzer Look, ${n} Teile`, addAll: 'Look in den Warenkorb', add: 'Hinzufügen', size: 'Größe', pick: 'Wähle für jedes Teil eine Größe', added: 'Im Warenkorb', view: 'Zum Warenkorb', today: 'Gestylt für die nächsten Wochen', by: 'Looks von Veltita', error: 'Hat nicht geklappt, bitte nochmal versuchen', model: 'Am Model ansehen', modelWait: 'Dein Foto ist unterwegs. Stöbere ruhig weiter.', modelReady: 'Dein Foto ist fertig', modelSee: 'Ansehen', modelNote: 'Mit KI aus den eigenen Produktfotos des Shops erstellt. Kleine Details können abweichen.', modelFail: 'Hat gerade nicht geklappt, bitte gleich nochmal versuchen', stylist: 'Tipp der Stylistin', setMine: 'Wähle deine Größe einmal', setWhy: 'Dann musst du sie nicht bei jedem Teil wählen', change: 'Ändern', ownOut: 'Dieses Teil ist in {m} ausverkauft. Wähle oben eine andere Größe oder tippe nochmal, um {x} zu nehmen.', mine: 'Meine Größen', fitHint: 'Looks nur mit Teilen, die es in deiner Größe gibt. Auf diesem Gerät gespeichert.', few: 'In deinen Größen ist zu wenig da, einige Teile gibt es nur in anderen.', gTop: 'Oberteile und Jacken', gBottom: 'Hosen, Röcke, Kleider', gShoes: 'Schuhe', done: 'Fertig', day: 'Für jeden Tag', smart: 'Schick', colour: 'Mit Farbe', less: 'Preiswert', wShoes: 'Die Schuhe halten Wasser ab, bereit für Regentage.', wCoat: 'Die Jacke hält Wasser ab, bereit für Regentage.', wWind: 'Die Jacke hält den Wind ab, gut für windige Tage.', wWarm: 'Eine dicke Jacke, die in der Kälte warm hält.', wLess: '{m} weniger als der erste Look.', wTaste: 'Ausgewählt nach den Farben, die du dir angesehen hast.' },
+    fr: { title: 'Complétez le look', another: 'Une autre idée', swap: 'Remplacer', whole: n => `Le look complet, ${n} pièces`, addAll: 'Ajouter le look au panier', add: 'Ajouter', size: 'Taille', pick: 'Choisissez une taille pour chaque pièce', added: 'Ajouté au panier', view: 'Voir le panier', today: 'Pensé pour les semaines à venir', by: 'Looks par Veltita', error: 'Ajout impossible, réessayez', model: 'Voir sur un mannequin', modelWait: 'Votre photo arrive. Vous pouvez continuer à regarder.', modelReady: 'Votre photo est prête', modelSee: 'Voir', modelNote: 'Créé par IA à partir des photos produits de la boutique. De petits détails peuvent varier.', modelFail: 'Impossible pour le moment, réessayez dans un instant', stylist: 'Le conseil de la styliste', setMine: 'Choisissez votre taille une fois', setWhy: 'Plus besoin de la choisir pour chaque pièce', change: 'Modifier', ownOut: 'Cette pièce est épuisée en {m}. Choisissez une autre taille plus haut, ou appuyez encore pour prendre {x}.', mine: 'Mes tailles', fitHint: 'Des looks avec seulement des pièces en stock dans votre taille. Enregistré sur cet appareil.', few: 'Il reste trop peu de pièces dans vos tailles, certaines n’existent que dans une autre.', gTop: 'Hauts et vestes', gBottom: 'Pantalons, jupes, robes', gShoes: 'Chaussures', done: 'OK', day: 'Pour tous les jours', smart: 'Habillé', colour: 'En couleur', less: 'Petit budget', wShoes: 'Les chaussures résistent à l’eau, prêtes pour la pluie.', wCoat: 'Le manteau résiste à l’eau, prêt pour la pluie.', wWind: 'Le manteau coupe le vent, bien pour les jours venteux.', wWarm: 'Un manteau épais qui tient chaud quand il fait froid.', wLess: '{m} de moins que le premier look.', wTaste: 'Choisi selon les couleurs que vous avez regardées.' },
+    es: { title: 'Completa el look', another: 'Otra idea', swap: 'Otra opción', whole: n => `Look completo, ${n} prendas`, addAll: 'Añadir el look a la cesta', add: 'Añadir', size: 'Talla', pick: 'Elige una talla para cada prenda', added: 'Añadido a la cesta', view: 'Ver cesta', today: 'Pensado para las próximas semanas', by: 'Looks de Veltita', error: 'No se pudo añadir, inténtalo de nuevo', model: 'Verlo en una modelo', modelWait: 'Tu foto está en camino. Puedes seguir mirando.', modelReady: 'Tu foto está lista', modelSee: 'Ver', modelNote: 'Creado con IA a partir de las fotos de producto de la tienda. Pueden variar pequeños detalles.', modelFail: 'No se pudo ahora, inténtalo en un momento', stylist: 'Nota de la estilista', setMine: 'Elige tu talla una sola vez', setWhy: 'Ya no tendrás que elegirla en cada prenda', change: 'Cambiar', ownOut: 'Esta prenda está agotada en {m}. Elige otra talla arriba o toca otra vez para añadirla en {x}.', mine: 'Mis tallas', fitHint: 'Looks solo con prendas disponibles en tu talla. Guardado en este dispositivo.', few: 'Queda poco en tus tallas, así que algunas prendas están en otra.', gTop: 'Tops y chaquetas', gBottom: 'Pantalones, faldas, vestidos', gShoes: 'Zapatos', done: 'Listo', day: 'Para cada día', smart: 'Arreglado', colour: 'Con color', less: 'Buen precio', wShoes: 'Los zapatos resisten el agua, listos para la lluvia.', wCoat: 'El abrigo resiste el agua, listo para la lluvia.', wWind: 'El abrigo corta el viento, bien para días ventosos.', wWarm: 'Un abrigo grueso que mantiene el calor cuando hace frío.', wLess: '{m} menos que el primer look.', wTaste: 'Elegido según los colores que has mirado.' },
+    it: { title: 'Completa il look', another: 'Un’altra idea', swap: 'Sostituisci', whole: n => `Look completo, ${n} capi`, addAll: 'Aggiungi il look al carrello', add: 'Aggiungi', size: 'Taglia', pick: 'Scegli una taglia per ogni capo', added: 'Aggiunto al carrello', view: 'Vai al carrello', today: 'Pensato per le prossime settimane', by: 'Look di Veltita', error: 'Non è stato possibile aggiungerlo, riprova', model: 'Guardalo indossato', modelWait: 'La foto sta arrivando. Continua pure a guardare.', modelReady: 'La foto è pronta', modelSee: 'Guarda', modelNote: 'Creato con l’IA dalle foto prodotto del negozio. Piccoli dettagli possono variare.', modelFail: 'Non è stato possibile ora, riprova tra poco', stylist: 'Il consiglio della stylist', setMine: 'Scegli la tua taglia una volta', setWhy: 'Non dovrai più sceglierla per ogni capo', change: 'Modifica', ownOut: 'Questo capo è esaurito in {m}. Scegli un’altra taglia sopra o tocca di nuovo per aggiungerlo in {x}.', mine: 'Le mie taglie', fitHint: 'Look solo con capi disponibili nella tua taglia. Salvato su questo dispositivo.', few: 'È rimasto poco nelle tue taglie, quindi alcuni capi ci sono solo in un’altra.', gTop: 'Top e giacche', gBottom: 'Pantaloni, gonne, abiti', gShoes: 'Scarpe', done: 'Fatto', day: 'Per tutti i giorni', smart: 'Elegante', colour: 'Con colore', less: 'A buon prezzo', wShoes: 'Le scarpe resistono all’acqua, pronte per la pioggia.', wCoat: 'Il cappotto resiste all’acqua, pronto per la pioggia.', wWind: 'Il cappotto ripara dal vento, bene nei giorni ventosi.', wWarm: 'Un cappotto pesante che tiene caldo quando fa freddo.', wLess: '{m} in meno del primo look.', wTaste: 'Scelto in base ai colori che hai guardato.' },
+    pl: { title: 'Dopełnij stylizację', another: 'Inny pomysł', swap: 'Zamień', whole: n => `Cała stylizacja, ${n} rzeczy`, addAll: 'Dodaj stylizację do koszyka', add: 'Dodaj', size: 'Rozmiar', pick: 'Wybierz rozmiar dla każdej rzeczy', added: 'Dodano do koszyka', view: 'Zobacz koszyk', today: 'Na najbliższe tygodnie', by: 'Stylizacje Veltita', error: 'Nie udało się dodać, spróbuj ponownie', model: 'Zobacz na modelce', modelWait: 'Zdjęcie już powstaje. Możesz oglądać dalej.', modelReady: 'Zdjęcie jest gotowe', modelSee: 'Zobacz', modelNote: 'Stworzone przez AI ze zdjęć produktów sklepu. Drobne szczegóły mogą się różnić.', modelFail: 'Teraz się nie udało, spróbuj za chwilę', stylist: 'Rada stylistki', setMine: 'Wybierz swój rozmiar raz', setWhy: 'Nie musisz go wybierać przy każdej rzeczy', change: 'Zmień', ownOut: 'Tej rzeczy nie ma w rozmiarze {m}. Wybierz inny rozmiar powyżej albo dotknij jeszcze raz, żeby dodać {x}.', mine: 'Moje rozmiary', fitHint: 'Stylizacje tylko z rzeczy dostępnych w twoim rozmiarze. Zapisane na tym urządzeniu.', few: 'W twoich rozmiarach zostało za mało, więc niektóre rzeczy są w innym.', gTop: 'Góry i kurtki', gBottom: 'Spodnie, spódnice, sukienki', gShoes: 'Buty', done: 'Gotowe', day: 'Na co dzień', smart: 'Elegancko', colour: 'Z kolorem', less: 'Na każdą kieszeń', wShoes: 'Buty są odporne na wodę, gotowe na deszcz.', wCoat: 'Kurtka jest odporna na wodę, gotowa na deszcz.', wWind: 'Kurtka chroni przed wiatrem, dobra na wietrzne dni.', wWarm: 'Grube okrycie, które grzeje w zimne dni.', wLess: '{m} mniej niż pierwsza stylizacja.', wTaste: 'Dobrane do kolorów, które oglądasz.' },
+    tr: { title: 'Kombini tamamla', another: 'Başka bir fikir', swap: 'Başkası', whole: n => `Tüm kombin, ${n} parça`, addAll: 'Kombini sepete ekle', add: 'Ekle', size: 'Beden', pick: 'Her parça için beden seç', added: 'Sepetine eklendi', view: 'Sepete git', today: 'Önümüzdeki haftaların havasına göre', by: 'Kombinler Veltita', error: 'Eklenemedi, tekrar dene', model: 'Modelin üzerinde gör', modelWait: 'Fotoğrafın hazırlanıyor. Gezmeye devam edebilirsin.', modelReady: 'Fotoğrafın hazır', modelSee: 'Gör', modelNote: 'Mağazanın kendi ürün fotoğraflarından yapay zekâyla üretildi. Küçük ayrıntılar farklı olabilir.', modelFail: 'Şu an olmadı, birazdan tekrar dene', stylist: 'Stilistin notu', setMine: 'Bedenini bir kez seç', setWhy: 'Her parçada ayrı ayrı seçme', change: 'Değiştir', ownOut: 'Bu parçanın {m} bedeni tükendi. Yukarıdan başka beden seç veya {x} eklemek için bir daha dokun.', mine: 'Bedenlerim', fitHint: 'Kombinleri senin bedenindeki parçalarla yapıyoruz. Bedenlerin bu cihazda kalır.', few: 'Bedeninde az parça kaldı, şimdilik diğer bedenleri de gösteriyoruz.', gTop: 'Üst ve ceket', gBottom: 'Pantolon, etek, elbise', gShoes: 'Ayakkabı', done: 'Tamam', day: 'Günlük', smart: 'Şık', colour: 'Renkli', less: 'Bütçe dostu', wShoes: 'Ayakkabı suya dayanıklı, yağmurlu günlere hazır.', wCoat: 'Dış giyim suya dayanıklı, yağmurlu günlere hazır.', wWind: 'Dış giyim rüzgarı keser, rüzgarlı günlerde rahat.', wWarm: 'Kalın dış giyim soğukta sıcak tutar.', wLess: 'İlk kombinden {m} daha uygun.', wTaste: 'Baktığın renklere göre seçtik.' },
   };
   const lang = String(cfg.lang || document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
   const T = COPY[lang] || COPY.en;
@@ -1216,9 +1219,10 @@
     .all:hover, .all:focus-visible { filter: brightness(.95); }
     .all:disabled { opacity: .6; cursor: default; }
     @media (max-width: 749px), (pointer: coarse) { .add { padding: 11px 13px; } .sz { padding: 11px 12px; } .fs { padding: 11px 12px; } .fitdone { padding: 11px 16px; } button.psz, .swap { padding-top: 8px; padding-bottom: 8px; } .again { padding-top: 8px; padding-bottom: 8px; } }
-    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483000; display: flex; align-items: center; gap: 16px; width: max-content; box-sizing: border-box; max-width: calc(100vw - 32px);
+    .toast { position: fixed; top: auto; right: auto; left: 50%; bottom: 24px; margin: 0; border: 0; height: auto; overflow: visible; transform: translateX(-50%); z-index: 2147483000; display: flex; align-items: center; gap: 16px; width: max-content; box-sizing: border-box; max-width: calc(100vw - 32px);
       padding: 14px 16px 14px 20px; background: #1c1b19; color: #fff; font-size: 14px; line-height: 1.35; border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.28); }
-    .toast a { color: #1c1b19; background: #fff; text-decoration: none; padding: 9px 14px; border-radius: 4px; white-space: nowrap; font-weight: 600; font-size: 13px; }
+    .toast button { border: 0; font: inherit; cursor: pointer; }
+    .toast a, .toast button { color: #1c1b19; background: #fff; text-decoration: none; padding: 9px 14px; border-radius: 4px; white-space: nowrap; font-weight: 600; font-size: 13px; }
     .msg { font-size: 13px; margin: 10px 0 0; min-height: 1em; }
     .msg a { color: inherit; }
     .by { font-size: 11px; opacity: .45; margin: 12px 0 0; text-align: right; }
@@ -1228,7 +1232,32 @@
     .model:disabled { opacity: .5; cursor: default; }
     .worn { margin-top: 12px; }
     .worn img { display: block; width: 100%; height: auto; background: #f3f1ee; border-radius: min(${th.btnRadius}, 16px); }
+    /* While the photo is being made: the look's own pieces, far out of focus, drift into each other.
+       Then the photo itself, out of focus while it is checked, and sharp when it is right. */
+    .mk { position: relative; overflow: hidden; background: #f3f1ee; border-radius: min(${th.btnRadius}, 16px); }
+    .mk::before { content: ''; display: block; padding-top: 150%; } /* 832 x 1248, also where aspect-ratio is unknown */
+    .mk img { position: absolute; top: 0; left: 0; height: 100%; object-fit: cover; background: none; border-radius: 0; }
+    .soft { filter: blur(26px); transform: scale(1.25); opacity: 0; animation: mksoft 4.5s ease-in-out infinite alternate; }
+    .soft:first-child { opacity: 1; animation: none; }
+    .shot.veil { filter: blur(13px); transform: scale(1.08); animation: mkin 1.4s ease both, mkclear 9s ease-out both; }
+    .shot.now { animation: mksharp 1.1s ease both; }
+    @keyframes mksoft { from { opacity: 0; } to { opacity: .85; } }
+    @keyframes mkin { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes mkclear { from { filter: blur(24px); transform: scale(1.14); } to { filter: blur(13px); transform: scale(1.08); } }
+    @keyframes mksharp { from { opacity: 0; filter: blur(13px); transform: scale(1.08); } 45% { opacity: 1; } to { opacity: 1; filter: blur(0px); transform: none; } }
+    /* The shop's own name, in its own heading type, filling in as the photo comes nearer: half when the
+       drawing arrives, nearly full when it is checked, and never quite there before the photo is. */
+    .fill { position: absolute; left: 0; right: 0; top: min(50%, 250px); /* in sight also where the photo is taller than the screen */ transform: translateY(-50%); padding: 34px 0; text-align: center; color: #fff; font-family: ${th.heading}; line-height: 1.2; white-space: nowrap; pointer-events: none; transition: opacity .5s;
+      background: radial-gradient(closest-side, rgba(0,0,0,.3), rgba(0,0,0,0)); }
+    .fill span { position: relative; display: inline-block; }
+    .fill i, .fill b { font: inherit; font-style: normal; }
+    .fill i { opacity: .38; }
+    .fill b { position: absolute; left: 0; top: 0; animation: mkfill 45s linear both; }
+    .fill.gone { opacity: 0; }
+    @keyframes mkfill { 0% { clip-path: inset(0 100% 0 0); } 18% { clip-path: inset(0 50% 0 0); } 36% { clip-path: inset(0 10% 0 0); } 100% { clip-path: inset(0 3% 0 0); } }
+    @media (prefers-reduced-motion: reduce) { .mk img { animation: none !important; } }
     .worn p { font-size: 11.5px; opacity: .55; margin: 6px 0 0; }
+    .worn p[role] { opacity: .85; }
     .by a { color: inherit; text-decoration: none; }
   `;
 
@@ -1244,6 +1273,16 @@
   }
   // Everything the block needs is asked for as soon as the script runs, quietly behind
   // the shop's own files, so it is there when the page is ready for the block.
+  // The look whose photo was made beforehand for this product, or null. Asked only where the
+  // shop's tag says ready, and nothing waits long for it.
+  async function loadReady(handle) {
+    if (!cfg.shop || !cfg.ready) return null;
+    try {
+      const late = new Promise(res => setTimeout(() => res(null), 1500));
+      const x = await Promise.race([late, getJSON(new URL(`api/ready/${encodeURIComponent(cfg.shop)}/${handle}`, BASE).href, true)]);
+      return x && x.image && Array.isArray(x.items) && Array.isArray(x.images) ? x : null;
+    } catch { return null; }
+  }
   function gather() {
     const handle = (location.pathname.match(/\/products\/([^/?#]+)/) || [])[1];
     if (!handle) return null;
@@ -1252,9 +1291,37 @@
       getEngine(),
       openCatalog(cfg.fit || null),
       loadWeather(),
+      loadReady(handle),
     ]);
     all.catch(() => {}); // run() hears about it
     return all;
+  }
+  // A theme may let its product column stick to the screen beside a long gallery. When the column is
+  // taller than the screen its lower part would only come into view at the very end of the
+  // gallery. Then it sticks by its bottom instead: it scrolls along until its end is on screen.
+  const stuckIn = el => { for (let e = el; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).position === 'sticky') return e; return null; };
+  function fitColumn(host) {
+    const col = stuckIn(host.parentElement);
+    if (!col || !window.ResizeObserver) return () => {};
+    const had = [col.style.getPropertyValue('top'), col.style.getPropertyPriority('top')];
+    const reset = () => { if (had[0]) col.style.setProperty('top', ...had); else col.style.removeProperty('top'); };
+    const fit = () => {
+      reset();
+      const top = parseFloat(getComputedStyle(col).top), h = col.offsetHeight;
+      if (getComputedStyle(col).position === 'sticky' && Number.isFinite(top) && top >= 0 && top + h > innerHeight) col.style.setProperty('top', `${Math.round(innerHeight - h - 16)}px`, 'important');
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(col);
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); reset(); };
+  }
+  // Scrolls to a place in the block, also when its column is stuck: where it would be if it weren't.
+  function bring(el) {
+    const col = stuckIn(el.getRootNode().host), had = col && [col.style.getPropertyValue('position'), col.style.getPropertyPriority('position')];
+    if (col) col.style.setProperty('position', 'static', 'important');
+    const b = el.getBoundingClientRect(), y = scrollY + b.top - Math.max(20, (innerHeight - b.height) / 2);
+    if (col) { if (had[0]) col.style.setProperty('position', ...had); else col.style.removeProperty('position'); }
+    window.scrollTo({ top: Math.max(0, y), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
   let gathered = null;
   let live = null; // the block on the page now: { host, back }
@@ -1266,7 +1333,7 @@
     if (!need || !findMount()) return;
     const exclude = new Set([].concat(cfg.exclude || []).flatMap(x => String(x).split(',')).map(x => x.trim()).filter(Boolean));
     const asked = handleNow();
-    const [current, engine, source, weather] = await need;
+    const [current, engine, source, weather, early] = await need;
     if (handleNow() !== asked) return; // the shopper is on another product by now
     const shopFit = cfg.fit || null;
 
@@ -1371,7 +1438,9 @@
     const together = items => oneBody(items, self, cards, mine, who);
     // The shop can put a look of its own first on a product's page. It only shows while
     // every piece of it is in stock, and in the shopper's size unless pinsAnySize is set.
-    const pin = [].concat((cfg.pins && typeof cfg.pins === 'object' && cfg.pins[self.id]) || []);
+    const own = [].concat((cfg.pins && typeof cfg.pins === 'object' && cfg.pins[self.id]) || []);
+    let made = !own.length && early && early.items.includes(self.id) ? early : null; // the look with a photo made beforehand
+    const pin = made ? made.items : own;
     // And the look a shopper added from is the one they find when they come back from the
     // cart, that same day, until they change their sizes. Kept in this browser only.
     const keptKey = `skystyle:look:${location.host}`;
@@ -1721,51 +1790,132 @@
     }
     let noModel = false; // the shop's photos for this month are used up: no button, the looks go on
     const gone = new Set(); // looks whose photo the shop took away in its panel: no button there
+    const copies = {}; // look -> its photo as it came with the answer, while its address doesn't open yet
+    const making = new Map(); // looks whose photo is being made: look -> its preview, or null before that
+    const since = {}; // look -> when it was asked for, so the name goes on filling where it was
+    const waitName = String(cfg.waitName || (document.querySelector('meta[property="og:site_name"]') || {}).content || '').trim();
+    const here = key => looks[n].join('|') === key;
+    function forgetWorn(key) {
+      delete copies[key];
+      delete wornUrls[key];
+      store.set(`skystyle:worn:${location.host}`, wornUrls);
+      if (here(key)) showWorn(false);
+    }
+    // The photo made beforehand, when this is its look and every piece still shows the same colour.
+    const madeFor = key => made && [...made.items].sort().join('|') === key.split('|').sort().join('|')
+      && made.items.every((id, i) => !cards[id] || cards[id].at == null || cards[id].at === made.images[i]);
     function showWorn(make) {
       const key = looks[n].join('|');
+      if (make && !wornUrls[key] && madeFor(key)) { wornUrls[key] = made.image; made = null; }
       const box = $('.worn'), btn = $('.model');
-      const url = wornUrls[key];
+      const url = copies[key] || wornUrls[key];
       if (url) {
         box.hidden = false; btn.hidden = true;
-        box.innerHTML = `<img src="${esc(url)}" alt="${esc(T.model)}"><p>${esc(T.modelNote)}</p>`;
+        box.innerHTML = `<div class="mk"><img class="shot" src="${esc(url)}" alt="${esc(T.model)}"></div><p>${esc(T.modelNote)}</p>`;
         // The server no longer has this photo: forget the link, so it can be asked for again.
-        box.firstChild.onerror = () => {
-          delete wornUrls[key];
-          store.set(`skystyle:worn:${location.host}`, wornUrls);
-          if (looks[n].join('|') === key) showWorn(false);
-        };
+        box.querySelector('img').onerror = () => forgetWorn(key);
         return;
       }
-      box.hidden = true; box.innerHTML = ''; btn.hidden = noModel || gone.has(key); btn.disabled = false; btn.textContent = T.model;
-      if (make) makeWorn(key);
-    }
-    async function makeWorn(key) {
-      const btn = $('.model');
-      btn.disabled = true;
-      let left = 40, ticks = 0; // with the check about 40 seconds, up to 90 when something is repaired
-      btn.textContent = T.modelWait.replace('{s}', left);
-      const tick = setInterval(() => { if (left > 10 || ++ticks % 6 === 0) left = Math.max(3, left - 1); if (looks[n].join('|') === key) btn.textContent = T.modelWait.replace('{s}', left); }, 1000);
-      try {
-        const pieces = key.split('|').map(id => {
-          const i = catalog.find(x => x.id === id) || {};
-          const c = cards[id] || {};
-          const idx = c.at != null ? c.at : c.pk && c.imgs ? Math.max(0, c.imgs.indexOf(c.pk.src)) : 0;
-          return { handle: id, image: idx, slot: i.slot, kind: i.kind, silhouette: i.silhouette };
-        });
-        const r = await fetch(api('worn'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop: cfg.shop, fit: self.fit, pieces }) });
-        const j = await r.json().catch(() => ({}));
-        if (r.status === 402) { noModel = true; return; }
-        if (r.status === 410) { gone.add(key); return; }
-        if (!r.ok || !j.image) throw new Error(j.error || r.status);
-        wornUrls[key] = j.image;
-        store.set(`skystyle:worn:${location.host}`, wornUrls);
-        window.dispatchEvent(new CustomEvent('skystyle:model', { detail: { look: key.split('|') } }));
-      } catch (e) {
-        if (looks[n].join('|') === key) { $('.msg').textContent = T.modelFail; }
-      } finally {
-        clearInterval(tick);
-        if (looks[n].join('|') === key) showWorn(false);
+      if (make && !making.has(key)) { making.set(key, null); since[key] = Date.now(); $('.msg').textContent = ''; makeWorn(key); }
+      if (making.has(key)) {
+        box.hidden = false; btn.hidden = true;
+        const pieces = key.split('|').map(id => cards[id]).filter(Boolean).slice(0, 5);
+        box.innerHTML = `<div class="mk" aria-busy="true">${pieces.map((c, i) => `<img class="soft" style="animation-delay:${i * 1.6}s" src="${esc(sized(c.pk ? c.pk.src : c.img, 160))}" alt="">`).join('')}${waitName && waitName.length <= 30 ? `<div class="fill" aria-hidden="true" style="font-size:${Math.max(13, Math.min(34, Math.round(460 / waitName.length)))}px"><span><i>${esc(waitName)}</i><b style="animation-delay:${since[key] - Date.now()}ms">${esc(waitName)}</b></span></div>` : ''}</div><p role="status">${esc(T.modelWait)}</p>`;
+        showPreview(key);
+        return;
       }
+      box.hidden = true; box.innerHTML = ''; btn.hidden = noModel || gone.has(key); btn.textContent = T.model;
+    }
+    function showPreview(key) {
+      const mk = $('.mk'), src = making.get(key);
+      if (!src || !here(key) || !mk || mk.querySelector('.shot')) return;
+      const im = new Image();
+      im.className = 'shot veil'; im.alt = ''; im.src = src;
+      mk.insertBefore(im, mk.querySelector('.fill'));
+    }
+    // The finished photo comes in over its own preview; the page doesn't move.
+    async function reveal(key, url, same) {
+      const seen = making.get(key), load = async (src = url) => { const im = new Image(); im.className = 'shot now'; im.alt = T.model; im.src = src; await im.decode(); return im; };
+      let im;
+      try { im = await load(); } catch {
+        // Just stored: another corner of the network may need a moment to know it.
+        // (same: the preview is that very photo, so its copy here will do.)
+        if (seen) { await breath(1500); im = await load().catch(() => (same ? load(seen).then(x => { copies[key] = seen; return x; }, () => null) : null)); }
+      }
+      making.delete(key);
+      if (!im) { if (seen && here(key)) $('.msg').textContent = T.modelFail; forgetWorn(key); return; }
+      wornUrls[key] = url;
+      store.set(`skystyle:worn:${location.host}`, wornUrls);
+      window.dispatchEvent(new CustomEvent('skystyle:model', { detail: { look: key.split('|') } }));
+      const mk = $('.mk');
+      if (!here(key) || !mk) { if (here(key)) showWorn(false); tellReady(key); return; }
+      const name = mk.querySelector('.fill');
+      mk.insertBefore(im, name);
+      if (name) name.classList.add('gone');
+      mk.removeAttribute('aria-busy');
+      $('.worn p').textContent = T.modelNote;
+      $('.worn p').removeAttribute('role');
+      setTimeout(() => { for (const x of mk.querySelectorAll('img, .fill')) if (x !== im) x.remove(); }, 1200);
+      const b = mk.getBoundingClientRect();
+      if (b.bottom < 80 || b.top > innerHeight - 80) tellReady(key);
+    }
+    // The shopper went on looking around: one quiet line, and a way back to the photo.
+    function tellReady(key) {
+      if (!looks.some(l => l.join('|') === key)) return;
+      const el = $('.toast');
+      el.innerHTML = `<span>${esc(T.modelReady)}</span><button class="see" type="button">${esc(T.modelSee)}</button>`;
+      showToast(12000);
+      el.querySelector('.see').onclick = () => {
+        hideToast();
+        const at = looks.findIndex(l => l.join('|') === key);
+        if (at < 0 || busy || swapping) return;
+        if (at !== n) { n = at; waiting = false; $('.msg').textContent = ''; draw(); upgradePhotos(); }
+        const mk = $('.mk');
+        if (mk) bring(mk);
+      };
+    }
+    // The answer comes as lines of JSON (or as one, when there was nothing to wait for).
+    async function wornAnswer(r, key) {
+      if (!/ndjson/.test(r.headers.get('Content-Type') || '') || !r.body) return { ...(await r.json().catch(() => ({}))), status: r.status };
+      const reader = r.body.getReader(), text = new TextDecoder();
+      let rest = '', last = {};
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return last;
+        rest += text.decode(value, { stream: true });
+        const lines = rest.split('\n');
+        rest = lines.pop();
+        for (const l of lines) {
+          const x = JSON.parse(l);
+          if (x.preview) { making.set(key, x.preview); showPreview(key); } else last = x;
+        }
+      }
+    }
+    const piecesOf = key => key.split('|').map(id => {
+      const i = catalog.find(x => x.id === id) || {};
+      const c = cards[id] || {};
+      const idx = c.at != null ? c.at : c.pk && c.imgs ? Math.max(0, c.imgs.indexOf(c.pk.src)) : 0;
+      return { handle: id, image: idx, slot: i.slot, kind: i.kind, silhouette: i.silhouette };
+    });
+    async function makeWorn(key) {
+      const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 120000);
+      try {
+        const pieces = piecesOf(key);
+        let j;
+        do {
+          if (j) await breath(Math.min(8000, Number(j.again) || 4000)); // somebody else is having this look made
+          j = await wornAnswer(await fetch(api('worn'), { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop: cfg.shop, fit: self.fit, live: 1, pieces }) }), key);
+        } while (j.busy && !stop.signal.aborted);
+        if (j.status === 402) noModel = true;
+        else if (j.status === 410) gone.add(key);
+        else if (j.status !== 200 || !j.image) throw new Error(j.error || j.status);
+        else { await reveal(key, j.image, j.same); return; }
+        making.delete(key);
+      } catch {
+        making.delete(key);
+        if (here(key)) $('.msg').textContent = T.modelFail;
+      } finally { clearTimeout(limit); }
+      if (here(key)) showWorn(false);
     }
 
     drawMine();
@@ -1773,11 +1923,19 @@
     upgradePhotos();
     if (cfg.shop) {
       window.addEventListener('pagehide', sendCounts);
+      // For a shop with an agreement: which look comes first here for a shopper we know nothing
+      // about, so its photo can be made beforehand.
+      const firstLook = async () => {
+        if (!cfg.ready || own.length || kept.length || few || taste || Object.keys(mine).length || n) return null;
+        const key = looks[0].join('|');
+        await Promise.race([upgradePhotos(), breath(3000)]); // with the photos the drawing will use
+        return { product: self.id, fit: self.fit, pieces: piecesOf(key) };
+      };
       // A look counts as seen once half of its list has been on screen for a second.
       let seenTimer = 0;
       const io = new IntersectionObserver(es => {
         clearTimeout(seenTimer);
-        if (es[es.length - 1].isIntersecting) seenTimer = setTimeout(() => { io.disconnect(); count({ t: 'seen' }); }, 1000);
+        if (es[es.length - 1].isIntersecting) seenTimer = setTimeout(async () => { io.disconnect(); count({ t: 'seen' }); const look = await firstLook(); if (look) count({ t: 'first', look }); }, 1000);
       }, { threshold: 0.5 });
       io.observe($('ul'));
     }
@@ -1840,12 +1998,25 @@
     }
 
     let toastTimer = 0;
+    // On the browser's top layer: a theme that moves the product column with a transform would
+    // otherwise place this message at the bottom of that column, far off the screen.
+    function showToast(ms) {
+      const el = $('.toast');
+      el.hidden = false;
+      try { el.popover = 'manual'; if (el.showPopover && !el.matches(':popover-open')) el.showPopover(); } catch { el.removeAttribute('popover'); }
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, ms);
+    }
+    function hideToast() {
+      const el = $('.toast');
+      clearTimeout(toastTimer);
+      try { if (el.hidePopover && el.matches(':popover-open')) el.hidePopover(); } catch { /* it was never there */ }
+      el.hidden = true;
+    }
     function toast(text, link) {
       const el = $('.toast');
       el.innerHTML = `<span>${esc(text)}</span>${link ? `<a href="${esc(cartUrl)}">${esc(T.view)}</a>` : ''}`;
-      el.hidden = false;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { el.hidden = true; }, 8000);
+      showToast(8000);
     }
     const failText = err => (err && err.shop) || T.error;
 
@@ -2155,7 +2326,7 @@
     // A theme may rebuild its product column, while it starts up or when a colour is
     // picked: then the block goes back in (see the watch below).
     const back = () => { if (host.isConnected) return; const m = findMount(current); if (m) place(m); };
-    live = { host, back };
+    live = { host, back, off: fitColumn(host) };
     if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(back, 300), { once: true });
     syncCart(); // what is in the cart already
     await makeRest();
@@ -2177,7 +2348,7 @@
     const h = handleNow();
     if (h !== seenHandle) {
       seenHandle = h;
-      if (live) live.host.remove();
+      if (live) { live.off(); live.host.remove(); }
       live = null;
       tries = h ? 10 : 0;
     }
