@@ -431,6 +431,28 @@ async function photoServer() {
   window.fetch = real;
   return names.map((n, i) => [n, res[i]]);
 }
+// What Cloudflare's gate adds: the pages with buttons can't be shown inside another site, while the
+// files shops load stay open to every site.
+async function siteGate() {
+  const e = [];
+  try {
+    const { onRequest } = await import('/functions/_middleware.js?t=' + Date.now());
+    const page = () => new Response('sayfa', { status: 200, headers: { 'Access-Control-Allow-Origin': '*' } });
+    const ask = (url, next = page) => onRequest({ request: new Request(url), env: { ASSETS: { fetch: async () => page() } }, next: async () => next() });
+    const shut = r => /frame-ancestors 'self'/.test(r.headers.get('Content-Security-Policy') || '') && r.headers.get('X-Frame-Options') === 'SAMEORIGIN';
+    for (const u of ['https://veltita.com/', 'https://veltita.com/veltita', 'https://skystyle.pages.dev/stats', 'https://skystyle.pages.dev/stats.html', 'https://skystyle.pages.dev/stats/', 'https://skystyle.pages.dev/panel', 'https://veltita.com/panel', 'https://veltita.com/stats']) {
+      const r = await ask(u); if (!shut(r)) e.push('başka sitenin içine konabiliyor: ' + u); if (await r.text() !== 'sayfa') e.push('sayfa boş geliyor: ' + u);
+    }
+    for (const u of ['widget.js', 'engine_shop.js', 'pixel.js', 'worn.js', 'api/shop/butik', 'api/worn', 'demo']) { const r = await ask('https://skystyle.pages.dev/' + u); if (r.headers.has('Content-Security-Policy') || r.headers.has('X-Frame-Options') || r.headers.get('Access-Control-Allow-Origin') !== '*') e.push('mağazaların kullandığı dosyaya kural eklenmiş: ' + u); }
+    if (!/max-age=\d/.test((await ask('https://veltita.com/')).headers.get('Strict-Transport-Security') || '')) e.push('veltita.com yalnız https demiyor');
+    if ((await ask('https://skystyle.pages.dev/stats')).headers.has('Strict-Transport-Security')) e.push('https kuralı başka adrese yayılıyor');
+    const moved = await ask('https://veltita.com/veltita.html', () => new Response(null, { status: 308, headers: { Location: '/veltita' } }));
+    if (moved.status !== 308 || moved.headers.get('Location') !== '/veltita') e.push('yönlendirme bozuluyor');
+    if ((await ask('https://veltita.com/sw.js')).status !== 404) e.push('uygulamanın kopyası veltita.com önünde');
+    if ((await ask('https://skystyle.pages.dev/stats', () => new Response(null, { status: 304 }))).status !== 304) e.push('değişmedi cevabı bozuluyor');
+  } catch (x) { e.push('durdu: ' + (x && x.message || x)); }
+  return [['Site kapısı: Pano ve panel başka siteye gömülemez, widget her siteye açık', e]];
+}
 // The owner's page itself, with a made-up shop: closing asks twice, a date is only saved on purpose.
 async function ownerPage() {
   const e = [], f = document.createElement('iframe'), sent = [], shop = { id: 'ornek', name: 'Örnek', plan: 'demo', photos: 5, ai: 5, domains: ['ornek.example'], usage: {} };
@@ -2350,7 +2372,7 @@ const half = Q.get('half');
 if (half) list = half === 'rules' ? [] : list.filter((_, i) => i % 2 === Number(half) - 1);
 if (Q.has('swap')) { list = []; report('rules', ...swapRule(code)); }
 const exam = !!Q.get('plant');
-if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await ownerPage(), await shopName()).forEach(([n, e]) => report('rules', n, e));
+if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await ownerPage(), await siteGate(), await shopName()).forEach(([n, e]) => report('rules', n, e));
 if (!exam) await runShops(code, list, (x, e) => report('shops', x.name, e));
 if (exam) {
   const PART = Q.get('part'); // ?plant=1&part=late runs one of them by name

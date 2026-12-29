@@ -22,6 +22,19 @@ function passwordFrom(request) {
   }
 }
 
+// The pages with buttons of ours (the shop page, the owner's page, a shop's panel) can't be shown inside
+// another site, where a visitor could be made to press one unseen. Only for these pages: shops load the
+// widget and the API from here, and those stay open to every site.
+function shut(asset, httpsOnly) {
+  const response = new Response(asset.body, asset), h = response.headers;
+  h.append('Content-Security-Policy', "base-uri 'none'; object-src 'none'; frame-ancestors 'self'");
+  h.set('X-Frame-Options', 'SAMEORIGIN');
+  h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  // Short first rollout, without subdomains or preload.
+  if (httpsOnly) h.set('Strict-Transport-Security', 'max-age=300');
+  return response;
+}
+
 export async function onRequest({ request, env, next }) {
   const password = env.SITE_PASSWORD;
   if (password) {
@@ -37,8 +50,9 @@ export async function onRequest({ request, env, next }) {
   const url = new URL(request.url);
   if (url.hostname === 'www.veltita.com') return Response.redirect(`https://veltita.com${url.pathname}${url.search}`, 301);
   if (url.hostname === 'veltita.com') {
-    if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL('/veltita', url), request));
+    if (url.pathname === '/') return shut(await env.ASSETS.fetch(new Request(new URL('/veltita', url), request)), true);
     if (url.pathname === '/sw.js') return new Response('', { status: 404 }); // the app's offline copy must never sit in front of this page
   }
+  if (/^\/(stats|panel|veltita)(\.html)?\/?$/.test(url.pathname)) return shut(await next(), url.hostname === 'veltita.com');
   return next();
 }
