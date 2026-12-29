@@ -383,11 +383,14 @@ async function usageOf(env, id) {
   if (!env.DATA) return empty;
   return { ...empty, ...((await env.DATA.get(`usage/${id}/${monthKey()}`, 'json').catch(() => null)) || {}) };
 }
-async function addUsage(env, id, add) {
+// fault: what our check found on a photo ({ at, look, held, first, after }). The last eight are kept,
+// for the owner's page only.
+async function addUsage(env, id, add, fault) {
   if (!env.DATA) return;
   const u = await usageOf(env, id);
   for (const [k, v] of Object.entries(add)) u[k] = (u[k] || 0) + v;
   u.photoUsd = Math.round((u.photoUsd || 0) * 10000) / 10000; // what the photos really cost, checks and repairs included
+  if (fault) u.faults = [fault, ...(Array.isArray(u.faults) ? u.faults : [])].slice(0, 8);
   await env.DATA.put(`usage/${id}/${monthKey()}`, JSON.stringify(u), { expirationTtl: 400 * 24 * 3600 }).catch(() => {});
 }
 // The owner's switch (adminPower): closed by hand, or because its last day (until) is over. The
@@ -750,11 +753,12 @@ async function checkPhoto(env, photo, look, refs, portrait) {
     const said = (j.output || []).flatMap(x => (x && x.type === 'message' && x.content) || []).filter(c => c && c.type === 'output_text').map(c => c.text).join('');
     let answer = null;
     try { answer = JSON.parse(said); } catch { /* cut off or refused: not checked */ }
-    return { faults: faultsOf(answer, refs.length, !!portrait, look.barefoot), usd: usdOf(j.usage, CHECK_USD) };
+    return { faults: faultsOf(answer, refs.length, !!portrait, look.barefoot, look.tiny), usd: usdOf(j.usage, CHECK_USD) };
   } catch { return { faults: null, usd: 0 }; }
 }
 // Makes the photo, has it checked, has only the faults repaired (once) and checked again.
-// Returns { photo, held, usd, unchecked? }. held: it still isn't right, so shoppers must not see it.
+// Returns { photo, held, usd, unchecked?, saw? }. held: it still isn't right, so shoppers must not see it.
+// saw: { first, after }, the serious faults before and after the repair, in words.
 // When the check itself is out of order the photo is shown as it always was, and the stats page
 // counts it as unchecked.
 // quick: somebody is waiting (see OPENAI_QUICK_MODEL). drawn(photo) hears of the first drawing
@@ -770,15 +774,18 @@ async function checkedPhoto(env, look, refs, portrait, { quick = false, drawn } 
   // Only a serious fault is worth a repair, or keeps a photo back; the small ones are repaired along.
   const serious = faults => faults.filter(f => f.serious).length;
   if (!serious(seen.faults)) return { photo: first, held: false, usd };
+  const words = faults => faults.filter(f => f.serious).slice(0, 3).map(f => (look.pieces[f.image - 2] ? `${String(look.pieces[f.image - 2]).slice(0, 50)}: ` : '') + f.what).join('; ').slice(0, 300);
+  const saw = { first: words(seen.faults), after: '' };
   try {
     const all = [...refs, ...(portrait ? [portrait] : [])], fix = repairPrompt(seen.faults, look.pieces);
     const second = await wornOpenAI(env, fix.prompt, [first, ...fix.images.map(n => all[n - 2])], quick);
     usd += second.usd;
     const again = await checkPhoto(env, second, look, refs, portrait);
     usd += again.usd;
-    if (again.faults && !serious(again.faults)) return { photo: second, held: false, usd };
-    return { photo: again.faults && serious(again.faults) <= serious(seen.faults) ? second : first, held: true, usd };
-  } catch { return { photo: first, held: true, usd }; }
+    if (again.faults && !serious(again.faults)) return { photo: second, held: false, usd, saw };
+    saw.after = again.faults ? words(again.faults) : 'the second check gave no answer';
+    return { photo: again.faults && serious(again.faults) <= serious(seen.faults) ? second : first, held: true, usd, saw };
+  } catch { return { photo: first, held: true, usd, saw: { ...saw, after: 'the repair failed' } }; }
 }
 
 // The portraits of the invented models a shop can choose (worn.js), each made once and kept.
@@ -965,12 +972,13 @@ async function storeWorn(request, env, ip, body, later, early = false) {
     } catch (e) {
       return json(502, { error: 'could not make the worn look', detail: String(e && e.message || e).slice(0, 300) });
     }
-    const { photo, held, usd, unchecked } = result;
+    const { photo, held, usd, unchecked, saw } = result;
     // The record first: a photo that is held back must never be open for a moment.
     await kv.put(record, '1', photoRecord(new Date().toISOString(), handles, held, held)).catch(e => { if (held) throw e; });
     await kv.put(`worns/${hash}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type, shop: shop.id } });
     await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
-    await addUsage(env, shop.id, { [early ? 'ready' : 'photos']: 1, photoUsd: usd, ...(held ? { held: 1 } : {}), ...(unchecked ? { unchecked: 1 } : {}) });
+    await addUsage(env, shop.id, { [early ? 'ready' : 'photos']: 1, photoUsd: usd, ...(held ? { held: 1 } : {}), ...(unchecked ? { unchecked: 1 } : {}) },
+      saw && { at: new Date().toISOString(), look: handles.join(' + ').slice(0, 200), held, ...saw });
     end = held ? 'held' : 'done'; same = photo === first;
     return held ? json(410, { error: 'the photo was not good enough to show', removed: true }) : done();
   };

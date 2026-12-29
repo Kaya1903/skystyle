@@ -239,6 +239,17 @@ function photoRecipe() {
   const br = storeWornPrompt('woman', [{ ...P[0], brand: 'Acme' }, { ...P[1], brand: 'x"\nImage 9: y' }]);
   if (!/Acme/.test(br.refPrompt) || !br.pieces.some(x => /Acme/.test(x)) || !/spelled/i.test(br.refPrompt) || (br.refPrompt.match(/^Image \d+:/gm) || []).length !== 2) k.push('markanın yazılışı tarifte yok ya da satır ekliyor');
   if (/AW26/.test(storeWornPrompt('woman', [{ ...P[0], brand: 'AW26CAP' }, P[1]]).refPrompt)) k.push('sezon kodunu marka diye yazıyor');
+  // A real case: a good photo of five pieces was thrown away for the weave of a belt.
+  {
+    const belt = storeWornPrompt('woman', [{ name: 'Wool coat', slot: 'outer', kind: 'coat' }, { name: 'Woven belt', slot: 'accessory', kind: 'belt' }]);
+    const say = (n, list) => faultsOf({ pieces: [2, 3].map(image => ({ image, details: image === n ? list.map(d => ({ detail: d, state: 'different', weight: 'serious' })) : [{ detail: 'color', state: 'same', weight: 'none' }] })), extras: [], body: [], same_person: true }, 2, true, false, belt.tiny).filter(x => x.serious).length;
+    if (say(3, ['braided navy strap'])) k.push('tek başına satılan kemerin dokusu yüzünden iyi fotoğraf eleniyor');
+    if (!say(3, ['Navy color with a blue undertone'])) k.push('başka renkte kemer geçiyor');
+    if (!say(3, ['braided strap', 'round buckle'])) k.push('bambaşka bir kemer geçiyor');
+    { const gone = faultsOf({ pieces: [2, 3].map(image => ({ image, details: [{ detail: 'belt', state: image === 3 ? 'missing' : 'same', weight: image === 3 ? 'serious' : 'none' }] })), extras: [], body: [], same_person: true }, 2, true, false, belt.tiny); if (!gone.some(x => x.serious)) k.push('hiç olmayan kemer geçiyor'); }
+    if (!say(2, ['waist tie belt'])) k.push('kabanın kendi kuşağı artık önemsenmiyor');
+    if (storeWornPrompt('woman', [{ name: 'Leather bag', slot: 'accessory', kind: 'bag' }, { name: 'Wool coat', slot: 'outer', kind: 'coat' }]).tiny.some(Boolean)) k.push('çanta da küçük parça sayılıyor');
+  }
   if ((f(x => { x.extras = ['a gold necklace']; return x; }) || []).length !== 1) k.push('eklenen takıyı görmüyor');
   if ((f(x => { x.body = ['six fingers on the left hand']; return x; }) || []).length !== 1) k.push('bozuk eli görmüyor');
   if ((f(x => { x.same_person = false; return x; }) || []).length !== 1) k.push('değişen yüzü görmüyor');
@@ -333,6 +344,13 @@ async function photoServer() {
     d = desk({ checks: [{ bad: 1 }, { bad: 1 }, { bad: 1 }] }); got = await lines(await d.post('worn', ask()));
     if (d.drawn.length !== 2 || d.checked !== 2) C.push(`en çok bir onarım olmalı: ${d.drawn.length} çizim, ${d.checked} kontrol`);
     if (got[got.length - 1].image || got[got.length - 1].status !== 410) C.push('düzelmeyen fotoğraf gösteriliyor: ' + JSON.stringify(got[got.length - 1]));
+    // What was wrong is kept for the owner's page, not for the shopper or the shop.
+    { const w = (d.use().faults || [])[0]; if (!w || !w.held || !/renk/.test(w.first) || !/renk/.test(w.after) || !/kazak/.test(w.look)) C.push('gösterilmeyen fotoğrafın nedeni yazılmıyor: ' + JSON.stringify(d.use())); if (/renk/.test(JSON.stringify(got))) C.push('neden müşteriye de gidiyor'); }
+    d = desk({ checks: [{ bad: 1 }, {}] }); await (await d.post('worn', ask())).text();
+    { const w = (d.use().faults || [])[0]; if (!w || w.held || !/renk/.test(w.first) || w.after) C.push('onarılan kusur yazılmıyor: ' + JSON.stringify(d.use())); }
+    d = desk(); await (await d.post('worn', ask())).text(); if (d.use().faults) C.push('kusursuz fotoğrafa kusur yazılıyor');
+    d = desk({ photos: 99, checks: Array.from({ length: 60 }, () => ({ extras: ['x'.repeat(400)] })) }); for (let i = 0; i < 12; i++) await (await d.post('worn', ask({ pieces: ask().pieces.map((x, k) => (k ? x : { ...x, handle: 'kazak-' + i })) }))).text();
+    { const f = d.use().faults || []; if (f.length !== 8 || !/kazak-11/.test(f[0].look) || JSON.stringify(f).length > 9000) C.push(`neden listesi: ${f.length} kayıt, ${JSON.stringify(f).length} harf`); if (d.use().photos !== 12) C.push('neden yazılınca sayaç bozuluyor'); }
     // No shoes in the look: the plain black ones we ask for are no fault, a red pair still is.
     d = desk({ checks: [{ extras: ['Black shoes'] }] }); await (await d.post('worn', ask())).text();
     if (d.drawn.length !== 1) C.push('ayakkabısız kombinde kendi istediğimiz siyah ayakkabı için onarım parası gidiyor');
@@ -419,12 +437,13 @@ async function ownerPage() {
   f.style.cssText = 'position:absolute;left:-3000px;width:1000px;height:800px'; f.src = '/stats.html?t=' + Date.now(); document.body.append(f);
   await new Promise(r => { f.onload = r; });
   const W = f.contentWindow, D = f.contentDocument;
-  W.fetch = async (u, o) => { if (/admin-power/.test(u)) { const { key, ...b } = JSON.parse(o.body); sent.push(b); return Response.json({ ok: true, shop: { ...shop, closed: b.on === false, until: b.until } }); } return Response.json(/api\/stats/.test(u) ? { shops: [shop, { ...shop, id: 'az', name: 'Azkalan', photos: 40, usage: { photos: 32 } }, { ...shop, id: 'bitti', name: 'Biten', photos: 40, usage: { photos: 40 } }, { ...shop, id: 'rahat', name: 'Rahat', photos: 40, usage: { photos: 31 } }, { ...shop, id: 'kapali', name: 'Kapanan', closed: true, photos: 40, usage: { photos: 40 } }], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {}); };
+  W.fetch = async (u, o) => { if (/admin-power/.test(u)) { const { key, ...b } = JSON.parse(o.body); sent.push(b); return Response.json({ ok: true, shop: { ...shop, closed: b.on === false, until: b.until } }); } return Response.json(/api\/stats/.test(u) ? { shops: [shop, { ...shop, id: 'az', name: 'Azkalan', photos: 40, usage: { photos: 32, faults: [{ at: '2026-12-29T10:00:00Z', look: 'kazak + kot', held: true, first: '<img src=x>logo eksik', after: 'logo eksik' }] } }, { ...shop, id: 'bitti', name: 'Biten', photos: 40, usage: { photos: 40 } }, { ...shop, id: 'rahat', name: 'Rahat', photos: 40, usage: { photos: 31 } }, { ...shop, id: 'kapali', name: 'Kapanan', closed: true, photos: 40, usage: { photos: 40 } }], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {}); };
   D.getElementById('key').value = 'deneme'; D.getElementById('login').dispatchEvent(new W.Event('submit', { bubbles: true, cancelable: true }));
   await wait(400);
   const date = () => D.querySelector('[data-until]'), btn = () => D.querySelector('[data-power]');
   const near = (D.getElementById('near') || {}).textContent || '';
   if (!/Azkalan 32 \/ 40/.test(near) || !/Biten 40 \/ 40/.test(near) || /Rahat|Kapanan|Örnek/.test(near)) e.push('kotası azalan mağazalar yazmıyor: ' + near);
+  const why = D.querySelector('[data-faults]'); if (D.querySelectorAll('[data-faults]').length !== 1 || !/Gösterilmedi.*kazak \+ kot.*logo eksik.*Onarımdan sonra: logo eksik/s.test(why.textContent) || why.querySelector('img')) e.push('fotoğrafın neden gösterilmediği yazmıyor');
   if (!date() || !btn()) e.push('kapatma düğmesi ya da tarih yok'); else {
     date().value = '2027-02-02'; date().dispatchEvent(new W.Event('change', { bubbles: true })); await wait(100);
     if (sent.length) e.push('tarih yazılırken yarım tarih kaydediliyor');
@@ -1481,6 +1500,40 @@ add('Beden: kadın sayfasında erkek numaraları yok', { products: makeShop({ co
   if (!nums.length || Math.max(...men) <= top) return ['test boş'];
   return Math.max(...nums) > top ? [`erkek numarası gösteriliyor: ${Math.max(...nums)}`] : [];
 });
+// A real shop tags its men's clothes and leaves the women's without a word.
+const oneSided = (tag, own) => makeShop({ copies: 6 }).map((p, i) => ({ ...p, tags: Math.floor(i / LINE.length) % 3 === 1 ? [tag] : own }));
+const isMens = (S, h) => S.products.find(p => p.handle === h).tags.includes('men');
+const allLooks = async S => { const seen = new Set(); for (let k = 0; k < 4; k++) { S.r.querySelectorAll('li').forEach(li => seen.add(li.dataset.h)); const b = S.r.querySelector('.again'); if (!b || b.hidden) break; b.click(); await wait(250); } return [...seen]; };
+const clothesIn = async S => (await allLooks(S)).filter(h => !/bag|tote|scarf|beanie|belt|hat/.test(h));
+for (const [name, mens] of [['erkek kotunun yanına kadın parçası gelmez', true], ['etiketsiz kotun yanına erkek parçası gelmez', false]]) {
+  const products = oneSided('men', []);
+  add('Yalnız erkeği etiketleyen mağaza: ' + name, { products, self: products.find(p => /straight-jeans/.test(p.handle) && p.tags.includes('men') === mens).handle, cfg: { fit: undefined } }, async S => {
+    const all = (await clothesIn(S)), bad = all.filter(h => isMens(S, h) !== mens);
+    return all.length < 3 ? ['test boş: ' + all] : bad.length ? ['karıştı: ' + bad.join(', ')] : [];
+  });
+}
+{
+  const products = oneSided('men', ['unisex']);
+  const plain = oneSided('men', []);
+  const typed = oneSided('men', []).map(p => (p.tags.length ? p : { ...p, product_type: 'Unisex ' + p.product_type }));
+  add('Türünde herkes için yazan parçalar erkek sayfasında kalır', { products: typed, self: typed.find(p => /straight-jeans/.test(p.handle) && p.tags.includes('men')).handle, cfg: { fit: undefined } }, async S => ((await clothesIn(S)).some(h => !isMens(S, h)) ? [] : ['türdeki unisex duyulmuyor']));
+  add('Herkes için kurulan mağazada (fit: unisex) etiketsiz parçalar kalır', { products: plain, self: plain.find(p => /straight-jeans/.test(p.handle) && p.tags.includes('men')).handle, cfg: { fit: 'unisex' } }, async S => ((await clothesIn(S)).some(h => !isMens(S, h)) ? [] : ['mağazanın kendi seçimi dinlenmiyor']));
+  add('Herkes için diyen parçalar erkek sayfasında kalır', { products, self: products.find(p => /straight-jeans/.test(p.handle) && p.tags.includes('men')).handle, cfg: { fit: undefined } }, async S => ((await clothesIn(S)).some(h => !isMens(S, h)) ? [] : ['unisex parçalar da gitti']));
+}
+// Another real shop marks nearly everything, and a few new pieces came in without a mark.
+const marked = plan => makeShop({ copies: 6 }).map((p, i) => ({ ...p, tags: [plan[Math.floor(i / LINE.length)]].filter(Boolean) }));
+const markOf = (S, h) => S.products.find(p => p.handle === h).tags[0] || 'yok';
+for (const [name, plan, own, wrong] of [
+  ['erkek sayfasına girmez', [null, 'men', 'women', 'women', 'women', 'women'], 'men', ['yok', 'women']],
+  ['kendi sayfasında çoğunluğun tarafında', [null, 'men', 'women', 'women', 'women', 'women'], undefined, ['men']],
+  ['iki taraf da çoksa hiçbirine girmez', [null, 'men', 'men', 'women', 'women', 'women'], 'women', ['yok', 'men']],
+]) {
+  const products = marked(plan);
+  add('Etiketi unutulmuş birkaç parça: ' + name, { products, self: products.find(p => /straight-jeans/.test(p.handle) && p.tags[0] === own).handle, cfg: { fit: undefined } }, async S => {
+    const all = await clothesIn(S), bad = all.filter(h => h !== S.self.handle && wrong.includes(markOf(S, h)));
+    return all.length < 3 ? ['test boş: ' + all] : bad.length ? ['karıştı: ' + bad.join(', ')] : [];
+  });
+}
 add('Beden: kutuda olmayan kayıtlı beden kaldırılabilir', { mem: { [SIZE_KEY]: '{"w:top:uk":"14","w:top:abc":"XXL"}' } }, async S => { const e = []; S.r.querySelector('.mine').click(); await wait(60); for (const v of ['14', 'XXL']) { const b = [...S.r.querySelectorAll('.fs.on')].find(x => x.textContent === v); if (!b) e.push(v + ' kutuda yok'); else { b.click(); await wait(250); } } if (S.mem[SIZE_KEY] !== '{}') e.push('silinmedi: ' + S.mem[SIZE_KEY]); return e.concat(look(S)); });
 add('Beden: eklenen parçanın bedeni artık değişmez', { mem: MINE }, async S => {
   const e = [], li = [...S.r.querySelectorAll('li')].find(x => x.querySelector('.sizes')), h = li.dataset.h;
@@ -1732,7 +1785,7 @@ add('Model fotoğrafı: beğenilmeyen ya da yarıda kalan fotoğraf iz bırakmaz
   for (const what of ['hata', 'kopan bağlantı']) { btn().click(); await wait(700); if (!S.r.querySelector('.worn').hidden) e.push(what + ': bekleme ekranı kaldı'); if (!shotOf(S).btn || btn().disabled || !msg()) e.push(what + ': yeniden denenemiyor ya da söylenmiyor'); }
   btn().click(); await wait(700);
   if (!S.r.querySelector('.worn').hidden || shotOf(S).btn) e.push('beğenilmeyen fotoğrafın ekranı ya da düğmesi kaldı');
-  if (msg()) e.push('müşteriye hata yazısı çıkıyor: ' + msg());
+  if (!msg() || /try again/i.test(msg())) e.push('bekledikten sonra fotoğraf sebepsiz kayboluyor: ' + (msg() || 'yazı yok'));
   return e;
 });
 // Seen on a real shop: a long gallery beside a product column that sticks to the screen and is moved by a transform.
@@ -2271,6 +2324,10 @@ const PLANTS = [
   ['yenilenen sayfada bölüm kaybolur', "if (!live.host.isConnected) live.back();", ";", 'sonradan içeriği'],
   ['yeni ürüne geçince eski kombin kalır', "if (h !== seenHandle) {", "if (false) {", 'başka ürüne geçilince'],
   ['erkek numaraları kadın sayfasında', "['women', 'men'].includes(self.fit) && ['women', 'men'].includes(i.fit) && i.fit !== self.fit) continue;", "false) continue;", 'erkek numaraları yok'],
+  ['yalnız erkeği etiketleyen mağazada karışma', "if (men >= 8 && women <= men * 0.1", "if (false && women <= men * 0.1", 'Yalnız erkeği'],
+  ['etiketi unutulmuş parça karşı tarafa giriyor', "return women >= men * 3 ? 'women' : men >= women * 3 ? 'men' : 'skip';", "return null;", 'Etiketi unutulmuş'],
+  ['herkes için diyen parça kadına yazılıyor', "&& !tags.concat(title, type).some(t => /\\bunisex\\b/i.test(t))", "", 'Herkes için'],
+  ['bekletip sessizce vazgeçme', "$('.msg').textContent = T.modelNot;", "", 'beğenilmeyen'],
   ['beden düğmesi açıklamasız', "<small>${esc(T.setWhy)}</small>", "", 'ne işe'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
   ['soğukta ince üstün hırkasını atma', "const bareTop = (items, w) => w.feelsLike <= 8", "const bareTop = (items, w) => false", 'rules'],

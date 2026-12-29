@@ -160,8 +160,9 @@ export function storeWornPrompt(who, pieces, { model } = {}) {
   }));
   if (clean.some(x => !x.name || !x.slot)) return null;
   clean.sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot));
+  // tiny: which pieces are only a thin line in the photo (faultsOf).
   // order: which of the given pieces is image 1, 2, ... in the recipe (after the portrait, when there is one).
-  return { refPrompt: storeRecipe(who, clean, person), pieces: clean.map(called), order: clean.map(x => x.from), barefoot: !clean.some(x => x.slot === 'shoes') };
+  return { refPrompt: storeRecipe(who, clean, person), pieces: clean.map(called), order: clean.map(x => x.from), barefoot: !clean.some(x => x.slot === 'shoes'), tiny: clean.map(x => x.kind === 'belt') };
 }
 
 // ---- The check: every new photo is compared with the shop's own photos before a shopper
@@ -190,14 +191,20 @@ export const CHECK_SCHEMA = object({
 });
 // The faults in the check's answer: [{ image: a piece's number or null, what, serious }], empty when the
 // photo is right, or null when the answer doesn't cover every piece (then nothing is known).
-export function faultsOf(answer, count, hasModel, barefoot) {
+// tiny: a belt sold as a piece of its own. One thing that is different about it, such as its weave, is
+// a small fault: a good photo of five pieces was once thrown away for that. Its color, two things, or a
+// part that is missing, stay serious. A coat's own belt is part of the coat and not of this.
+const MAKE = /\b(weaves?|woven|braid(s|ed|ing)?|plait(s|ed)?|textures?|textured|grain|smooth|shin[ey]|sheen|matte?|buckles?|stitch(es|ing)?|keepers?|loops?|holes?|tips?)\b/i; // how it is made
+export function faultsOf(answer, count, hasModel, barefoot, tiny = []) {
   if (!answer || !Array.isArray(answer.pieces) || !Array.isArray(answer.extras) || !Array.isArray(answer.body) || typeof answer.same_person !== 'boolean') return null;
   const clean = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   const out = [];
   for (let image = 2; image < count + 2; image++) {
     const piece = answer.pieces.find(x => x && x.image === image);
     if (!piece || !Array.isArray(piece.details) || !piece.details.length) return null;
-    for (const d of piece.details) if (d && ['serious', 'small'].includes(d.weight) && ['different', 'missing'].includes(d.state)) out.push({ image, what: `${clean(d.detail)} (${d.state})`, serious: d.weight === 'serious' });
+    const wrong = piece.details.filter(d => d && ['serious', 'small'].includes(d.weight) && ['different', 'missing'].includes(d.state)), bad = wrong.filter(d => d.weight === 'serious');
+    const spared = tiny[image - 2] && bad.length === 1 && bad[0].state === 'different' && MAKE.test(bad[0].detail);
+    for (const d of wrong) out.push({ image, what: `${clean(d.detail)} (${d.state})`, serious: d.weight === 'serious' && !spared });
   }
   // A look without shoes gets plain black ones from the recipe: those are no fault.
   const ours = x => barefoot && /\bblack\b/i.test(x) && /\b(shoes?|flats?|loafers?|pumps?|ballerinas?)\b/i.test(x) && !/\b(bags?|belts?|hats?|scar(f|ves)|coats?|jackets?|jewell?e?ry)\b/i.test(x);
