@@ -35,7 +35,8 @@ Set them as `data-` attributes on the tag, or before the tag as
 | `exclude` | Product handles to keep out of looks, comma separated (gift cards, samples). |
 | `taste` | `off` to never learn from what a shopper looks at. |
 | `occasion` | Bias the looks toward an occasion (for example `work`). |
-| `shop` | The shop's Veltita id. Turns on the stylist's note and "See it on a model" (paid plans, counted against the monthly quota). |
+| `shop` | The shop's Veltita id. Turns on "See it on a model" (counted against the monthly quota) and lets us close the shop from our side. Always set it. |
+| `notes` | `1` turns on the stylist's note (paid per note, off by default). |
 
 To place the block by hand inside a theme section, add an empty
 `<div data-skystyle></div>` where it should go.
@@ -62,7 +63,7 @@ To place the block by hand inside a theme section, add an empty
 * "Choose your size once": a shopper picks their sizes once, and from then on looks use pieces in stock
   in those sizes, already selected. The sizes stay in the shopper's own browser and are never sent anywhere.
 * The whole stock takes part, up to 3,000 products, a different part of it on every page.
-* With a `shop` id: a one or two sentence note from the AI stylist on its favourite look, and a
+* With `notes`: a one or two sentence note from the AI stylist on its favourite look, and a
   "See it on a model" button that dresses a model in the look from the shop's own product photos.
   Every photo is first compared with the shop's product photos, and one that doesn't match isn't shown. Each look's photo is made once (40 to 90 seconds) and then opens at once for every shopper.
 

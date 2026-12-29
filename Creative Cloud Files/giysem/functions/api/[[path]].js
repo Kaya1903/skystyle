@@ -371,7 +371,7 @@ const monthKey = () => new Date().toISOString().slice(0, 7);
 const shopIdOf = v => (/^[a-z0-9-]{2,40}$/.test(String(v || '')) ? String(v) : null);
 async function shopInfo(env, id) {
   let cfg = env.DATA ? await env.DATA.get(`shop/${id}`, 'json').catch(() => null) : null;
-  if (!cfg && id === 'demo') cfg = { id: 'demo', name: 'Demo site', plan: 'demo' };
+  if (!cfg && id === 'demo') cfg = { id: 'demo', name: 'Demo site', plan: 'demo', photos: 150, ai: 300 };
   // The consumer app earns nothing yet: no model photos and a small monthly AI allowance.
   if (!cfg && id === 'app') cfg = { id: 'app', name: 'SkyStyle app', plan: 'boutique', photos: 0, ai: 300 };
   if (!cfg) return null;
@@ -938,7 +938,7 @@ async function storeWorn(request, env, ip, body, later, early = false) {
   }
   if (!env.OPENAI_API_KEY) return json(503, { error: 'no image service set on the server' });
   if (!kv) return json(503, { error: 'the DATA KV namespace is not set' });
-  if ((await usageOf(env, shop.id)).photos >= shop.photos) return quotaReply('photo');
+  if (!early && (await usageOf(env, shop.id)).photos >= shop.photos) return quotaReply('photo');
   // Somebody else is having this very look made (or the same shopper, after a reload): it is
   // paid for once, and whoever asks meanwhile looks again a little later.
   // The storage can go on saying "no such photo" for a minute after it was stored, so for that time
@@ -970,7 +970,7 @@ async function storeWorn(request, env, ip, body, later, early = false) {
     await kv.put(record, '1', photoRecord(new Date().toISOString(), handles, held, held)).catch(e => { if (held) throw e; });
     await kv.put(`worns/${hash}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type, shop: shop.id } });
     await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
-    await addUsage(env, shop.id, { photos: 1, photoUsd: usd, ...(held ? { held: 1 } : {}), ...(unchecked ? { unchecked: 1 } : {}) });
+    await addUsage(env, shop.id, { [early ? 'ready' : 'photos']: 1, photoUsd: usd, ...(held ? { held: 1 } : {}), ...(unchecked ? { unchecked: 1 } : {}) });
     end = held ? 'held' : 'done'; same = photo === first;
     return held ? json(410, { error: 'the photo was not good enough to show', removed: true }) : done();
   };

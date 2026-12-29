@@ -12,7 +12,10 @@
 // tokens, retries counted), at least about 55% of the price is left after costs (VAT on our
 // API credit and payment fees included).
 export const PLANS = {
-  demo: { name: 'Demo', photos: 150, ai: 300, price: null },
+  // The first shops: the same limits in the free month and in the months at 29 euros. The photos made
+  // beforehand for a shop (admin-ready) come on top of these.
+  // No stylist notes: they cost per note and no shop has asked for them (data-notes turns them on).
+  demo: { name: 'Start', photos: 40, ai: 0, price: null },
   boutique: { name: 'Boutique', photos: 250, ai: 420, price: '129 EUR' },
   growing: { name: 'Growing', photos: 700, ai: 810, price: '299 EUR' },
   traffic: { name: 'High traffic', photos: 1700, ai: 1500, price: '649 EUR' },

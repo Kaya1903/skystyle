@@ -24,6 +24,7 @@
 //   pins: { product handle: [handles] }, a look of the shop's own that comes first on that page
 //   ready: '1' for a shop with an agreement: the first look on its most viewed products has a photo
 //          made beforehand, and stays first
+//   notes: '1' for a sentence from the AI stylist above the look (paid per note, off for the first shops)
 //   waitName: the name that slowly fills in while a model photo is being made (default: the shop's)
 //   taste: 'off' to never learn from what a shopper looks at (default: only when the shop's
 //          own cookie choice allows preferences)
@@ -2344,7 +2345,7 @@
     window.dispatchEvent(new CustomEvent('skystyle:shown', { detail: { product: self.id, looks: looks.length, ms } }));
     startTaste();
     startAdded();
-    if (cfg.shop) { await fresh; askStylist(); } // it is asked once, about looks that will stay
+    if (cfg.shop && cfg.notes) { await fresh; askStylist(); } // it is asked once, about looks that will stay
   }
 
   // The look is a nice-to-have: wait for the page to settle and never break it.

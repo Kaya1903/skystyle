@@ -206,7 +206,7 @@ function draw() {
   const p = data.plan;
   $('t-plan').textContent = T.plan;
   $('plan').textContent = p.name;
-  $('uses').innerHTML = [[T.photos, p.usedPhotos, p.photos], [T.ai, p.usedAi, p.ai]].map(([t, a, b]) => `<div class="use">${esc(t)}: <b>${esc(T.of(num(a), num(b)))}</b><div><i class="${a >= b ? 'full' : ''}" style="width:${Math.min(100, (a / Math.max(1, b)) * 100)}%"></i></div></div>`).join('');
+  $('uses').innerHTML = [[T.photos, p.usedPhotos, p.photos], [T.ai, p.usedAi, p.ai]].filter(x => x[2] > 0).map(([t, a, b]) => `<div class="use">${esc(t)}: <b>${esc(T.of(num(a), num(b)))}</b><div><i class="${a >= b ? 'full' : ''}" style="width:${Math.min(100, (a / Math.max(1, b)) * 100)}%"></i></div></div>`).join('');
   $('foot').textContent = [sum.u + sum.m + sum.c ? T.more(sum) : '', T.foot, list.some(x => x.about) ? T.about : ''].filter(Boolean).join(' ');
 }
 const point = e => { const d = e.target.closest('.day'); if (d) $('read').textContent = d.getAttribute('aria-label'); };

@@ -374,7 +374,9 @@ async function photoServer() {
     const r = await boss(d, { product: 'kazak-7' });
     if (!r.ok || d.drawn.length !== 1 || !/sunburst/.test((d.drawn[0] || {}).model)) H.push('hazır fotoğrafı şimdiki model çizmiyor: ' + r.status + JSON.stringify(d.drawn));
     await boss(d, { product: 'kazak-7' }); if (d.drawn.length !== 1) H.push('aynı fotoğraf ikinci kez ödeniyor');
-    if (d.use().photos !== 1) H.push('hazır fotoğraf kotadan sayılmıyor');
+    { const x = JSON.parse(d.kv.get('shop/butik').value), was = d.kv.get('shop/butik'); d.kv.set('shop/butik', { value: JSON.stringify({ ...x, photos: 0 }) }); const f = await boss(d, { product: 'kazak-1' }); if (!f.ok) H.push('kota dolu olunca hazır fotoğraf yapılamıyor'); d.kv.set('shop/butik', was); d.drawn.length = 1; const u = [...d.kv.keys()].find(k => k.startsWith('usage/butik/')); d.kv.set(u, { value: JSON.stringify({ ...JSON.parse(d.kv.get(u).value), ready: 1 }) }); }
+    { const e = desk(); e.kv.set('shop/yeni', { value: JSON.stringify({ id: 'yeni', plan: 'demo' }) }); const r = (await (await e.post('admin-power', { key: 'patron', id: 'yeni', on: true })).json()).shop; if (r.photos !== 40 || r.ai !== 0) H.push(`ilk mağazaların sınırı 40 fotoğraf, notsuz değil: ${r.photos} / ${r.ai}`); }
+    if (d.use().photos || d.use().ready !== 1 || !(d.use().photoUsd > 0)) H.push('hazır fotoğraf mağazanın kotasını yiyor ya da parası sayılmıyor: ' + JSON.stringify(d.use()));
     const g = await get(d, 'kazak-7');
     if (!g.image || (g.items || []).join() !== 'kazak-7,pantolon' || (g.images || []).join() !== '0,2') H.push('widget hazır kombini alamıyor: ' + JSON.stringify(g));
     if (!((await (await boss(d)).json()).products.find(x => x.handle === 'kazak-7') || {}).done) H.push('Pano hazır olanı göstermiyor');
@@ -417,10 +419,12 @@ async function ownerPage() {
   f.style.cssText = 'position:absolute;left:-3000px;width:1000px;height:800px'; f.src = '/stats.html?t=' + Date.now(); document.body.append(f);
   await new Promise(r => { f.onload = r; });
   const W = f.contentWindow, D = f.contentDocument;
-  W.fetch = async (u, o) => { if (/admin-power/.test(u)) { const { key, ...b } = JSON.parse(o.body); sent.push(b); return Response.json({ ok: true, shop: { ...shop, closed: b.on === false, until: b.until } }); } return Response.json(/api\/stats/.test(u) ? { shops: [shop], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {}); };
+  W.fetch = async (u, o) => { if (/admin-power/.test(u)) { const { key, ...b } = JSON.parse(o.body); sent.push(b); return Response.json({ ok: true, shop: { ...shop, closed: b.on === false, until: b.until } }); } return Response.json(/api\/stats/.test(u) ? { shops: [shop, { ...shop, id: 'az', name: 'Azkalan', photos: 40, usage: { photos: 32 } }, { ...shop, id: 'bitti', name: 'Biten', photos: 40, usage: { photos: 40 } }, { ...shop, id: 'rahat', name: 'Rahat', photos: 40, usage: { photos: 31 } }, { ...shop, id: 'kapali', name: 'Kapanan', closed: true, photos: 40, usage: { photos: 40 } }], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {}); };
   D.getElementById('key').value = 'deneme'; D.getElementById('login').dispatchEvent(new W.Event('submit', { bubbles: true, cancelable: true }));
   await wait(400);
   const date = () => D.querySelector('[data-until]'), btn = () => D.querySelector('[data-power]');
+  const near = (D.getElementById('near') || {}).textContent || '';
+  if (!/Azkalan 32 \/ 40/.test(near) || !/Biten 40 \/ 40/.test(near) || /Rahat|Kapanan|Örnek/.test(near)) e.push('kotası azalan mağazalar yazmıyor: ' + near);
   if (!date() || !btn()) e.push('kapatma düğmesi ya da tarih yok'); else {
     date().value = '2027-02-02'; date().dispatchEvent(new W.Event('change', { bubbles: true })); await wait(100);
     if (sent.length) e.push('tarih yazılırken yarım tarih kaydediliyor');
@@ -2082,7 +2086,8 @@ add('Tek parça: bekleyen beden seçimi ve model fotoğrafı yeni kombine uyar',
   await swapAt(S, 1); if (S.r.querySelector('.worn img')) e.push('eski kombinin fotoğrafı duruyor');
   await addAll(S); return e.concat(wantAll(S));
 });
-add('Tek parça: geç gelen stilist notu değişen kombine yazılmaz', { mem: MINE, before: W => { const f = W.fetch; W.fetch = async (u, o) => (/\/api\/stylist$/.test(String(u)) ? (await wait(1500), new W.Response(JSON.stringify({ pick: 0, note: 'The boots keep it calm.' }), { status: 200 })) : f(u, o)); } }, async S => {
+add('Stilist notu: mağaza açıkça istemedikçe sorulmaz, yazılmaz', {}, async S => { await wait(1500); return S.reqs.some(p => /api\/stylist/.test(p)) ? ['kapalı özellik için sunucuya soruyor'] : S.r.querySelector('.note').hidden ? [] : ['boş not kutusu duruyor']; });
+add('Tek parça: geç gelen stilist notu değişen kombine yazılmaz', { cfg: { notes: '1' }, mem: MINE, before: W => { const f = W.fetch; W.fetch = async (u, o) => (/\/api\/stylist$/.test(String(u)) ? (await wait(1500), new W.Response(JSON.stringify({ pick: 0, note: 'The boots keep it calm.' }), { status: 200 })) : f(u, o)); } }, async S => {
   const e = look(S); if (!await swapAt(S, 1)) return ['düğme yok'];
   const was = rowIds(S).join(); await wait(1900);
   if (!S.r.querySelector('.note').hidden) e.push('not başka kombin için yazılmıştı');
