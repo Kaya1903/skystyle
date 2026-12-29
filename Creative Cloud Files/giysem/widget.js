@@ -1933,7 +1933,7 @@
         } while (j.busy && !stop.signal.aborted);
         if (j.status === 402) noModel = true;
         // Our own check kept it back, or the shop had taken it away. Whoever waited for it hears so.
-        else if (j.status === 410) { gone.add(key); if (making.get(key) && here(key)) $('.msg').textContent = T.modelNot; }
+        else if (j.status === 410) { gone.add(key); if ((making.get(key) || Date.now() - since[key] > 1500) && here(key)) $('.msg').textContent = T.modelNot; }
         else if (j.status !== 200 || !j.image) throw new Error(j.error || j.status);
         else { await reveal(key, j.image, j.same); return; }
         making.delete(key);

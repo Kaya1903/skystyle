@@ -36,7 +36,7 @@
 
 import { STYLIST_GUIDE } from '../../cloudflare/stylist_guide.js';
 import { buildOutfits, stylistCandidates, ENGINE_VERSION } from '../../engine.js';
-import { wornPrompt, storeWornPrompt, MODELS, modelPrompt, checkPrompt, CHECK_SCHEMA, faultsOf, repairPrompt } from '../../worn.js';
+import { wornPrompt, storeWornPrompt, MODELS, modelPrompt, checkPrompt, CHECK_SCHEMA, faultsOf, repairPrompt, pickPrompt, PICK_SCHEMA, picksOf } from '../../worn.js';
 import { PLANS, PHOTO_COST_USD } from '../../plans.js';
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
@@ -744,16 +744,16 @@ async function checkPhoto(env, photo, look, refs, portrait) {
       method: 'POST', headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: env.OPENAI_CHECK_MODEL || CHECK_MODEL, store: false, reasoning: { effort: 'low' }, max_output_tokens: 6000,
-        input: [{ role: 'user', content: [{ type: 'input_text', text: checkPrompt(look.pieces, !!portrait) }, ...images] }],
+        input: [{ role: 'user', content: [{ type: 'input_text', text: checkPrompt(look.pieces, !!portrait, look.shots, look.backs) }, ...images] }],
         text: { format: { type: 'json_schema', name: 'photo_check', strict: true, schema: CHECK_SCHEMA } },
       }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { faults: null, usd: 0 };
-    const said = (j.output || []).flatMap(x => (x && x.type === 'message' && x.content) || []).filter(c => c && c.type === 'output_text').map(c => c.text).join('');
+    const said = saidOf(j);
     let answer = null;
     try { answer = JSON.parse(said); } catch { /* cut off or refused: not checked */ }
-    return { faults: faultsOf(answer, refs.length, !!portrait, look.barefoot, look.tiny), usd: usdOf(j.usage, CHECK_USD) };
+    return { faults: faultsOf(answer, look.pieces.length, !!portrait, look.barefoot, look.tiny, look.shots), usd: usdOf(j.usage, CHECK_USD) };
   } catch { return { faults: null, usd: 0 }; }
 }
 // Makes the photo, has it checked, has only the faults repaired (once) and checked again.
@@ -777,8 +777,10 @@ async function checkedPhoto(env, look, refs, portrait, { quick = false, drawn } 
   const words = faults => faults.filter(f => f.serious).slice(0, 3).map(f => (look.pieces[f.image - 2] ? `${String(look.pieces[f.image - 2]).slice(0, 50)}: ` : '') + f.what).join('; ').slice(0, 300);
   const saw = { first: words(seen.faults), after: '' };
   try {
-    const all = [...refs, ...(portrait ? [portrait] : [])], fix = repairPrompt(seen.faults, look.pieces);
-    const second = await wornOpenAI(env, fix.prompt, [first, ...fix.images.map(n => all[n - 2])], quick);
+    // With every photo of a faulty piece: what is missing may be only in its second one.
+    let at = 0;
+    const all = [...look.shots.map(n => refs.slice(at, at += n)), portrait ? [portrait] : []], fix = repairPrompt(seen.faults, look.pieces, look.shots);
+    const second = await wornOpenAI(env, fix.prompt, [first, ...fix.images.flatMap(n => all[n - 2])], quick);
     usd += second.usd;
     const again = await checkPhoto(env, second, look, refs, portrait);
     usd += again.usd;
@@ -894,20 +896,77 @@ async function storeProduct(host, handle) {
   if (!r.ok) throw new Error(`product ${handle}: ${r.status}`);
   return r.json();
 }
-async function storePhoto(host, product, idx) {
+// Which photos of a product to work from: the shop's first one is often a mood shot or its back. Another
+// model looks at all of them once (about a third of a cent) and the answer is kept until the shop
+// changes them. { photos, back, usd }, photos null when none shows the front, or null when the question
+// got no answer: then the one the widget named is used, as before.
+const PICK_MOST = 12;
+const PICK_KEEP_SECONDS = 90 * 24 * 3600;
+const COLOR_NAME = /^(colou?rs?|kleur(en)?|farben?|couleurs?|colore?s?|kolor|renk)$/i;
+// Which color of the product the page shows, in words. Only a color's first photo says its name; for
+// the others the photo itself is the best description. at: that photo's number in the question.
+function colorOf(product, idx, at) {
+  const nth = (product.options || []).findIndex(o => COLOR_NAME.test(String((o && o.name) || o || '').trim()));
+  if (nth < 0) return '';
+  const value = v => String((v.options || [])[nth] ?? v[`option${nth + 1}`] ?? '').trim(), all = product.variants || [];
+  if (new Set(all.map(value)).size < 2) return '';
+  const v = all.find(x => x.featured_image && x.featured_image.position === idx + 1);
+  return v ? `, in the color "${value(v).replace(/[^\p{L}\p{N} '&/-]/gu, ' ').slice(0, 40)}"` : `, in the color it has in image ${at}`;
+}
+async function pickPhotos(env, host, product, piece, named) {
+  // Of a product with many photos the ones around the page's own: its other colors hang elsewhere.
+  const every = (product.images || []).map(String), idx = every[piece.image] ? piece.image : 0, from = Math.max(0, Math.min(idx - 2, every.length - PICK_MOST));
+  const all = every.slice(from, from + PICK_MOST), urls = all.map(src => photoUrl(host, src, 512));
+  if (!urls.length || urls.some(u => !u)) return null;
+  const what = `${named}${colorOf(product, idx, idx - from + 1)}`;
+  const key = `wpick/${(await sha256(JSON.stringify([4, host, product.handle, what, all]))).slice(0, 40)}`, most = ['shoes', 'accessory'].includes(piece.slot) ? 2 : 3;
+  // When the model took every photo for another product, the name misled it: then the page's own photo
+  // is used, if that shows the front (loose: the ones that do).
+  const use = (got, usd) => ({ ...got, photos: got.photos ? got.photos.map(n => n + from) : (got.loose || []).includes(idx - from) ? [idx] : null, usd });
+  const kept = await env.DATA.get(key, 'json').catch(() => null);
+  if (kept) return use(kept, 0);
+  let usd = 0;
+  try {
+    const r = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST', headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: env.OPENAI_CHECK_MODEL || CHECK_MODEL, store: false, reasoning: { effort: 'low' }, max_output_tokens: 3000,
+        input: [{ role: 'user', content: [{ type: 'input_text', text: pickPrompt(what, urls.length) }, ...urls.map(u => ({ type: 'input_image', image_url: u, detail: 'low' }))] }],
+        text: { format: { type: 'json_schema', name: 'photos', strict: true, schema: PICK_SCHEMA } },
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return null;
+    usd = usdOf(j.usage, CHECK_USD);
+    const answer = JSON.parse(saidOf(j));
+    if (!Array.isArray(answer.photos) || !answer.photos.length) return { photos: [idx], back: '', usd };
+    const got = picksOf(answer, urls.length, most) || { photos: null, back: '', loose: answer.photos.every(x => x.product === 'other') ? answer.photos.filter(x => x.side === 'front').map(x => x.image - 1) : [] };
+    await env.DATA.put(key, JSON.stringify(got), { expirationTtl: PICK_KEEP_SECONDS }).catch(() => {});
+    return use(got, usd);
+  } catch { return usd ? { photos: [idx], back: '', usd } : null; }
+}
+const saidOf = j => (j.output || []).flatMap(x => (x && x.type === 'message' && x.content) || []).filter(c => c && c.type === 'output_text').map(c => c.text).join('');
+// The address of a shop's own photo at this width, or '' when it lives on another site.
+function photoUrl(host, src, width) {
+  try {
+    const u = new URL(src.startsWith('//') ? `https:${src}` : src);
+    if (u.protocol !== 'https:' || !(u.hostname === 'cdn.shopify.com' || u.hostname === host || u.hostname === `www.${host.replace(/^www\./, '')}`)) return '';
+    u.searchParams.set('width', String(width));
+    return u.href;
+  } catch { return ''; }
+}
+async function storePhoto(host, product, idx, width = 1024) {
   const imgs = (product.images || []).map(String);
-  let src = imgs[idx] || imgs[0];
+  const src = imgs[idx] || imgs[0];
   if (!src) throw new Error(`no photo for ${product.handle}`);
-  if (src.startsWith('//')) src = `https:${src}`;
-  const u = new URL(src);
-  if (u.protocol !== 'https:' || !(u.hostname === 'cdn.shopify.com' || u.hostname === host || u.hostname === `www.${host.replace(/^www\./, '')}`)) throw new Error('photo from another site');
-  u.searchParams.set('width', '1024');
-  const r = await fetch(u.href);
+  const href = photoUrl(host, src, width);
+  if (!href) throw new Error('photo from another site');
+  const r = await fetch(href);
   const type = (r.headers.get('Content-Type') || '').split(';')[0];
   if (!r.ok || !['image/jpeg', 'image/png', 'image/webp'].includes(type)) throw new Error(`photo ${product.handle}: ${r.status} ${type}`);
   const bytes = await r.arrayBuffer();
   if (bytes.byteLength > STORE_PHOTO_MAX) throw new Error('photo too large');
-  return { name: `${product.handle}.${type.split('/')[1]}`, type, bytes, url: u.href };
+  return { name: `${product.handle}.${type.split('/')[1]}`, type, bytes, url: href };
 }
 // The widget sends live: 1 and gets lines of JSON as things happen: { preview } once the photo is
 // drawn (shown out of focus while it is being checked), then { status, image } or { status, error }.
@@ -933,11 +992,16 @@ async function storeWorn(request, env, ip, body, later, early = false) {
   const kv = env.DATA;
   // The shop's own model, once its portrait is there. Another model means other photos.
   const model = shop.models && shop.models[who], portrait = await portraitOf(env, model, new URL(request.url).origin);
-  const hash = (await sha256(JSON.stringify({ recipe: 2, shop: shop.id, who, sorted, ...(portrait ? { model } : {}) }))).slice(0, 40);
+  const hashOf = async recipe => (await sha256(JSON.stringify({ recipe, shop: shop.id, who, sorted, ...(portrait ? { model } : {}) }))).slice(0, 40), hash = await hashOf(3);
   const done = () => json(200, { image: new URL(`/api/worn/s/${hash}`, request.url).href });
   const record = `wornx/${shop.id}/${hash}`, handles = pieces.map(x => x.handle);
   const known = kv ? await kv.getWithMetadata(record).catch(() => null) : null;
   if (known && known.metadata && known.metadata.off) return json(410, { error: 'the shop removed this photo', removed: true });
+  // What the shop itself took away under the previous recipe stays away; what our check held gets a new try.
+  if (kv && !known?.metadata) {
+    const before = await kv.getWithMetadata(`wornx/${shop.id}/${await hashOf(2)}`).catch(() => null), m = before && before.metadata;
+    if (m && m.off && !m.held) return json(410, { error: 'the shop removed this photo', removed: true });
+  }
   if (kv && await hasKey(kv, `worns/${hash}`)) {
     // Photos from before the panel showed them get their record here.
     if (known && !known.value) await kv.put(record, '1', photoRecord(new Date().toISOString(), handles)).catch(() => {});
@@ -961,18 +1025,32 @@ async function storeWorn(request, env, ip, body, later, early = false) {
   await kv.put(busy, '1', { expirationTtl: 120 }).catch(() => {});
   let end = '', first = null, same = false; // same: the final photo is the one drawn first, not a repaired one
   const make = async drawn => {
-    let result;
+    let result, picking = 0;
     try {
       const products = await Promise.all(pieces.map(x => storeProduct(host, x.handle)));
       if (products.some(p => !p || p.available === false)) return json(409, { error: 'a piece is sold out' });
-      const look = storeWornPrompt(who, products.map((p, i) => ({ ...pieces[i], name: stripVendor(String(p.title || ''), String(p.vendor || '')), brand: String(p.vendor || '') })), portrait ? { model } : {});
-      if (!look) return json(400, { error: 'unknown look' });
-      const photos = await Promise.all(look.order.map(i => storePhoto(host, products[i], pieces[i].image))); // image 1, 2, ... of the recipe
+      const plan = products.map((p, i) => ({ ...pieces[i], name: stripVendor(String(p.title || ''), String(p.vendor || '')), brand: String(p.vendor || '') })), own = portrait ? { model } : {};
+      const names = storeWornPrompt(who, plan, own);
+      if (!names) return json(400, { error: 'unknown look' });
+      const picks = await Promise.all(products.map((p, i) => pickPhotos(env, host, p, pieces[i], names.pieces[names.order.indexOf(i)])));
+      picking = picks.reduce((a, x) => a + ((x && x.usd) || 0), 0);
+      // Nobody can draw a front that no photo shows, and a made-up one would mislead.
+      if (picks.some(x => x && !x.photos)) {
+        const blind = handles.filter((_, i) => picks[i] && !picks[i].photos).join(', ').slice(0, 200);
+        // Told once, when the photos were looked at; asking again costs nothing.
+        if (picking) await addUsage(env, shop.id, { photoUsd: picking }, { at: new Date().toISOString(), look: handles.join(' + ').slice(0, 200), held: true, first: `no photo shows the front of: ${blind}`, after: '' });
+        end = 'held';
+        return json(410, { error: 'no photo of the front of every piece', removed: true });
+      }
+      const from = picks.map((x, i) => (x ? x.photos : [pieces[i].image]));
+      const look = storeWornPrompt(who, plan.map((x, i) => ({ ...x, shots: from[i].length, back: (picks[i] && picks[i].back) || '', belt: !!(picks[i] && picks[i].belt) })), own);
+      const photos = await Promise.all(look.order.flatMap(i => from[i].map((n, k) => storePhoto(host, products[i], n, k ? 640 : 1024)))); // image 1, 2, ... of the recipe
       result = await checkedPhoto(env, look, photos, portrait, { quick: !early, drawn: p => { first = p; if (drawn) drawn(p); } });
     } catch (e) {
+      if (picking) await addUsage(env, shop.id, { photoUsd: picking });
       return json(502, { error: 'could not make the worn look', detail: String(e && e.message || e).slice(0, 300) });
     }
-    const { photo, held, usd, unchecked, saw } = result;
+    const { photo, held, unchecked, saw } = result, usd = result.usd + picking;
     // The record first: a photo that is held back must never be open for a moment.
     await kv.put(record, '1', photoRecord(new Date().toISOString(), handles, held, held)).catch(e => { if (held) throw e; });
     await kv.put(`worns/${hash}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type, shop: shop.id } });
