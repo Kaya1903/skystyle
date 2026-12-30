@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Privacy · Veltita</title>
+<meta name="description" content="What Veltita keeps, why, for how long, and how to have it deleted.">
+<link rel="canonical" href="https://veltita.com/privacy">
+<meta name="theme-color" content="#5ab7ff">
+<link rel="icon" href="/site/icon.svg?2" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,400..900&display=swap" rel="stylesheet">
+<style>
+/* The care label from the inside of a garment, for data instead of wool. */
+:root{color-scheme:light;--ink:#111;--f:"Anybody","Arial Narrow",system-ui,sans-serif;--spring:cubic-bezier(.2,1.5,.35,1)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{scroll-behavior:smooth;background:#5ab7ff}
+body{margin:0;color:var(--ink);font:500 18px/1.5 var(--f);font-stretch:95%;-webkit-font-smoothing:antialiased;overflow-x:clip;padding:0 0 90px}
+a{color:inherit;text-underline-offset:3px}:focus-visible{outline:4px solid var(--ink);outline-offset:4px}
+.seam{height:64px;background:var(--ink);position:relative}.seam::after{content:"";position:absolute;left:0;right:0;bottom:12px;border-top:3px dashed #5ab7ff}
+main{position:relative;width:min(720px,100% - 2*max(16px,env(safe-area-inset-left),env(safe-area-inset-right)));margin:-26px auto 0;background:#fff;padding:52px clamp(20px,7vw,64px) 48px;transform-origin:50% 0;box-shadow:0 0 0 3px var(--ink)}
+main::before{content:"";position:absolute;left:14px;right:14px;top:14px;border-top:3px dashed var(--ink)}
+main.sw{animation:sw 1.5s ease-out}@keyframes sw{0%{transform:none}18%{transform:rotate(1.6deg)}42%{transform:rotate(-1.1deg)}66%{transform:rotate(.6deg)}84%{transform:rotate(-.25deg)}}
+.logo{display:block;width:148px;padding:10px 0}.logo svg{display:block;width:100%;fill:var(--ink)}
+h1{margin:18px 0 0;font-weight:900;font-size:clamp(54px,14vw,112px);line-height:.9;letter-spacing:-.03em;font-stretch:66%}
+h2{margin:0 0 10px;font-weight:900;font-size:clamp(25px,5vw,32px);line-height:1.08;letter-spacing:-.01em;font-stretch:80%;text-wrap:balance}
+.care{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:30px 0 0;padding:22px 0;border:solid var(--ink);border-width:3px 0}
+.care a{display:grid;justify-items:center;align-content:start;gap:10px;text-align:center;text-decoration:none;font-weight:800;font-size:15px;line-height:1.2;transition:transform .35s var(--spring)}.care a:hover{transform:translateY(-5px)}.care a:active{transform:scale(.92)}
+.care svg{width:64px;height:64px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linejoin:round;stroke-linecap:round}.care text{font:900 17px var(--f)}
+section{padding:30px 0 28px;border-bottom:3px dashed var(--ink);scroll-margin-top:20px}section p{margin:0 0 12px}section>:last-child{margin-bottom:0}
+section:target h2{background:#c6ff3d;box-shadow:0 0 0 8px #c6ff3d}
+ul{margin:0 0 12px;padding:0;list-style:none}li{padding:0 0 10px 22px;position:relative}li::before{content:"";position:absolute;left:0;top:.55em;width:9px;height:9px;background:var(--ink)}
+.end{margin:26px 0 0;font-size:16px}
+@media(max-width:560px){body{font-size:17px}.care{grid-template-columns:1fr 1fr;gap:22px 12px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="seam" aria-hidden="true"></div>
+<main id="label">
+<a class="logo" href="/" aria-label="Veltita, home page"><svg viewBox="0 0 567 100" aria-hidden="true"><path d="M9.0 0.0 L30.3 0.0 L56.5 87.0 L52.0 100.0 L50.0 100.0ZM84.0 0.0 L87.1 0.0 L52.0 100.0 L50.0 100.0ZM0.0 0.0 L39.0 0.0 L39.0 2.6 L0.0 2.6ZM70.0 0.0 L98.0 0.0 L98.0 2.6 L70.0 2.6Z"/><path d="M106.0 0.0 L143.0 0.0 L143.0 2.6 L106.0 2.6ZM106.0 97.4 L143.0 97.4 L143.0 100.0 L106.0 100.0ZM115.0 0.0 L134.0 0.0 L134.0 100.0 L115.0 100.0ZM115.0 0.0 L173.0 0.0 L173.0 2.6 L115.0 2.6ZM115.0 97.4 L175.0 97.4 L175.0 100.0 L115.0 100.0ZM115.0 48.7 L157.0 48.7 L157.0 51.3 L115.0 51.3ZM173.0 0.0 L173.0 25.0 L160.0 0.0ZM162.0 100.0 L175.0 73.0 L175.0 100.0ZM157.0 37.0 L157.0 63.0 L149.0 50.0Z"/><path d="M190.0 0.0 L227.0 0.0 L227.0 2.6 L190.0 2.6ZM190.0 97.4 L227.0 97.4 L227.0 100.0 L190.0 100.0ZM199.0 0.0 L218.0 0.0 L218.0 100.0 L199.0 100.0ZM199.0 97.4 L255.0 97.4 L255.0 100.0 L199.0 100.0ZM242.0 100.0 L255.0 68.0 L255.0 100.0Z"/><path d="M260.0 0.0 L336.0 0.0 L336.0 2.6 L260.0 2.6ZM288.5 0.0 L307.5 0.0 L307.5 100.0 L288.5 100.0ZM279.5 97.4 L316.5 97.4 L316.5 100.0 L279.5 100.0ZM336.0 0.0 L336.0 29.0 L323.0 0.0ZM273.0 0.0 L260.0 29.0 L260.0 0.0Z"/><path d="M347.0 0.0 L384.0 0.0 L384.0 2.6 L347.0 2.6ZM347.0 97.4 L384.0 97.4 L384.0 100.0 L347.0 100.0ZM356.0 0.0 L375.0 0.0 L375.0 100.0 L356.0 100.0Z"/><path d="M395.0 0.0 L471.0 0.0 L471.0 2.6 L395.0 2.6ZM423.5 0.0 L442.5 0.0 L442.5 100.0 L423.5 100.0ZM414.5 97.4 L451.5 97.4 L451.5 100.0 L414.5 100.0ZM471.0 0.0 L471.0 29.0 L458.0 0.0ZM408.0 0.0 L395.0 29.0 L395.0 0.0Z"/><path d="M558.0 100.0 L536.7 100.0 L510.5 13.0 L515.0 0.0 L517.0 0.0ZM483.0 100.0 L479.9 100.0 L515.0 0.0 L517.0 0.0ZM567.0 100.0 L528.0 100.0 L528.0 97.4 L567.0 97.4ZM497.0 100.0 L469.0 100.0 L469.0 97.4 L497.0 97.4Z"/></svg></a>
+<h1>Privacy</h1>
+<nav class="care" aria-label="In short"><a href="#shoppers"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="22" r="10"/><path d="M12 54q0-17 20-17t20 17Z"/><path d="M8 8 56 56M56 8 8 56"/></svg><span>Shoppers stay unknown</span></a><a href="#shoppers"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22"/><g fill="currentColor" stroke="none"><circle cx="25" cy="24" r="3"/><circle cx="40" cy="27" r="3"/><circle cx="29" cy="40" r="3"/><circle cx="42" cy="41" r="3"/></g><path d="M8 8 56 56M56 8 8 56"/></svg><span>No cookies</span></a><a href="#form"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 18 11 52H53L59 18"/><path d="M5 22q6.7-7 13.5 0t13.5 0 13.5 0 13.5 0"/><text x="32" y="46" text-anchor="middle" fill="currentColor" stroke="none">365</text></svg><span>Form gone after a year</span></a><a href="#rights"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 14H52V54H12Z"/><circle cx="32" cy="34" r="14"/><path d="M26 34l5 5 8-10"/></svg><span>Deleted when you ask</span></a></nav>
+
+<section id="who"><h2>Who we are</h2>
+<p>Veltita is made and run by Doruk Kaya Uslu in Warsaw, Poland. For anything about your data, write to <a href="mailto:doruk@veltita.com">doruk@veltita.com</a>.</p></section>
+
+<section id="form"><h2>If you fill in the form</h2>
+<p>We keep your name, your store, its website, your e-mail and your message. We use them only to answer you, because you asked us to. The form is deleted after a year, or sooner if you ask.</p>
+<p>If we write to each other, our messages stay in the mailbox until they are no longer needed, or until you ask us to delete them.</p></section>
+
+<section id="shoppers"><h2>If you shop in a store that uses Veltita</h2>
+<p>We don’t know who you are. We receive no name, e-mail, address or order number, and we set no cookies.</p>
+<ul><li>Your sizes and your taste stay in your own browser. Your taste is kept only if you allow it in the store’s cookie choice.</li>
+<li>We count totals for the store, such as how often an outfit was seen and how many pieces were added. This shows the store what the outfits bring. We keep these totals for 400 days.</li>
+<li>If you allow analytics, your browser remembers for 30 days which pieces you added from an outfit. When you order, we receive the day, those pieces and what was paid for them. Nothing says who bought them. We keep this for 400 days too.</li></ul></section>
+
+<section id="stores"><h2>If you own a store that uses Veltita</h2>
+<p>We read the products, photos, prices and stock that are public on your website. Photos on a model are made with AI from your product photos and texts. You can remove any photo in your panel.</p></section>
+
+<section id="helpers"><h2>Who helps us run it</h2>
+<ul><li><b>Cloudflare</b> runs our website and stores the data.</li>
+<li><b>OpenAI</b> makes and checks the photos on a model. It gets product photos and product texts, nothing about who is shopping.</li>
+<li><b>Resend</b> sends us a short note when someone fills in the form. It gets only the name of the store.</li>
+<li><b>Apple</b> runs our mailbox.</li>
+<li><b>Open-Meteo</b> gives the weather for the store’s city.</li>
+<li><b>Google Fonts</b> delivers the letters on this website.</li></ul>
+<p>Some of these companies are in the United States. Like every website, the services your browser connects to see your IP address. We use it for a short time to stop misuse, and we don’t store it.</p></section>
+
+<section id="rights"><h2>Your rights</h2>
+<p>You can ask what we have about you, get a copy, have it corrected or deleted, and object to its use or limit it. Write to <a href="mailto:doruk@veltita.com">doruk@veltita.com</a>.</p>
+<p>You can also complain to the data protection authority in your country. In Poland that is UODO, <a href="https://uodo.gov.pl">uodo.gov.pl</a>.</p></section>
+
+<p class="end">Last changed on 30 December 2026. <a href="/">Back to Veltita</a></p>
+</main>
+<script>
+/* Press a sign and the label swings on its seam while the page goes to that part. */
+const L=document.getElementById('label');document.querySelector('.care').addEventListener('click',e=>{if(!e.target.closest('a'))return;L.classList.remove('sw');void L.offsetWidth;L.classList.add('sw')});L.addEventListener('animationend',()=>L.classList.remove('sw'));
+</script>
+</body>
+</html>

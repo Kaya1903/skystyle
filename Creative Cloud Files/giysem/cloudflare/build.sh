@@ -17,6 +17,8 @@ cp review.html dist/
 cp demo.html dist/
 # The page for shops (veltita.com) with its film, catalogue and pictures.
 cp veltita.html dist/
+# What we keep, why and for how long (veltita.com/privacy).
+cp privacy.html dist/
 mkdir -p dist/site && cp site/* dist/site/
 # The 30-second film page (plays the story for a screen recording).
 cp film.html dist/

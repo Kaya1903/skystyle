@@ -36,7 +36,7 @@ function shut(asset, httpsOnly) {
 }
 
 // What veltita.com says for an address it doesn't have: Pages would answer with the weather app.
-const OURS = /^\/(veltita|panel|stats|demo|film)(\.html)?\/?$/;
+const OURS = /^\/(veltita|panel|stats|demo|film|privacy)(\.html)?\/?$/;
 const LOST = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found · Veltita</title><link rel="icon" href="/site/icon.svg" type="image/svg+xml">
 <style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:18px;padding:24px;background:#ff7ac6;color:#111;font:18px/1.45 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif}h1{margin:0;font-size:clamp(34px,8vw,72px);line-height:1;letter-spacing:-.02em}p{margin:0}a{justify-self:start;background:#111;color:#fff;padding:14px 20px;border-radius:6px;text-decoration:none;font-weight:600}a:focus-visible{outline:3px solid #fff;outline-offset:3px}</style>
 <h1>This page isn’t here.</h1><p>The address may have a typo in it.</p><a href="/">Go to Veltita</a></html>`;
