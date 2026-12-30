@@ -109,7 +109,7 @@ const COPY = {
     seen: 'looks seen', rate: 'of them led to an add', added: 'pieces added to cart', value: 'added to cart from looks',
     chart: 'Day by day', kSeen: 'Look seen', kAdd: 'Something added from it', hover: 'Point at a day to see its numbers',
     day: (d, x) => `${d}: ${x.v} looks seen, ${x.s} with an add, ${x.a} pieces`,
-    top: 'Added most this month', topNone: 'Nothing added yet this month.', plan: 'Your plan this month', photos: 'New model photos', ai: 'Stylist notes', of: (a, b) => `${a} of ${b}`,
+    top: 'Added most this month', topNone: 'Nothing added yet this month.', plan: 'Your plan this month', planOf: (a, b) => `Your plan, ${a} to ${b}`, photos: 'New model photos', ai: 'Stylist notes', of: (a, b) => `${a} of ${b}`,
     more: x => `Shoppers also asked for another idea ${x.u} times, opened a model photo ${x.m} times and clicked through to a product ${x.c} times.`,
     foot: 'The value leaves out the product the shopper was already looking at. We store totals only, and for an order just the day, the pieces and the amount. Nothing about who bought it.',
     sales: 'Bought after a look', orders: 'orders with a piece from a look', pieces: 'pieces bought', paid: 'paid for those pieces', sold: 'Bought most this month',
@@ -126,7 +126,7 @@ const COPY = {
     seen: 'looks bekeken', rate: 'daarvan leidde tot een toevoeging', added: 'items in de winkelmand', value: 'in de winkelmand via looks',
     chart: 'Per dag', kSeen: 'Look bekeken', kAdd: 'Iets toegevoegd', hover: 'Wijs een dag aan om de cijfers te zien',
     day: (d, x) => `${d}: ${x.v} looks bekeken, ${x.s} met een toevoeging, ${x.a} items`,
-    top: 'Deze maand het vaakst toegevoegd', topNone: 'Deze maand is nog niets toegevoegd.', plan: 'Je pakket deze maand', photos: 'Nieuwe modelfoto’s', ai: 'Stylistnotities', of: (a, b) => `${a} van ${b}`,
+    top: 'Deze maand het vaakst toegevoegd', topNone: 'Deze maand is nog niets toegevoegd.', plan: 'Je pakket deze maand', planOf: (a, b) => `Je pakket, ${a} t/m ${b}`, photos: 'Nieuwe modelfoto’s', ai: 'Stylistnotities', of: (a, b) => `${a} van ${b}`,
     more: x => `Klanten vroegen ook ${x.u} keer om een ander idee, openden ${x.m} keer een modelfoto en klikten ${x.c} keer door naar een product.`,
     foot: 'Het product dat de klant al bekeek telt niet mee in het bedrag. We bewaren alleen totalen, en van een bestelling alleen de dag, de items en het bedrag. Niets over wie het kocht.',
     sales: 'Gekocht na een look', orders: 'bestellingen met een item uit een look', pieces: 'items gekocht', paid: 'betaald voor die items', sold: 'Deze maand het vaakst gekocht',
@@ -143,7 +143,7 @@ const COPY = {
     seen: 'kombin görüldü', rate: 'kadarında sepete bir şey eklendi', added: 'parça sepete eklendi', value: 'kombinlerden sepete eklenen',
     chart: 'Gün gün', kSeen: 'Kombin görüldü', kAdd: 'Kombinden bir şey eklendi', hover: 'Rakamları görmek için bir günün üstüne gel',
     day: (d, x) => `${d}: ${x.v} kombin görüldü, ${x.s} tanesinde ekleme var, ${x.a} parça`,
-    top: 'Bu ay en çok eklenenler', topNone: 'Bu ay henüz bir şey eklenmedi.', plan: 'Bu ayki paketin', photos: 'Yeni model fotoğrafı', ai: 'Stilist notu', of: (a, b) => `${a} / ${b}`,
+    top: 'Bu ay en çok eklenenler', topNone: 'Bu ay henüz bir şey eklenmedi.', plan: 'Bu ayki paketin', planOf: (a, b) => `Paketin, ${a} ile ${b} arası`, photos: 'Yeni model fotoğrafı', ai: 'Stilist notu', of: (a, b) => `${a} / ${b}`,
     more: x => `Müşteriler ayrıca ${x.u} kez başka bir fikir istedi, ${x.m} kez model fotoğrafı açtı ve ${x.c} kez ürüne tıkladı.`,
     foot: 'Tutara, müşterinin zaten baktığı ürün dahil değil. Sadece toplamları saklarız, siparişte de yalnız günü, parçaları ve tutarı. Kimin aldığına dair hiçbir şey tutmayız.',
     sales: 'Kombinden satın alınanlar', orders: 'siparişte kombinden parça var', pieces: 'parça satıldı', paid: 'bu parçalara ödendi', sold: 'Bu ay en çok satılanlar',
@@ -204,7 +204,7 @@ function draw() {
   const top = data.products[data.today.slice(0, 7)] || [];
   $('top').innerHTML = top.length ? ranked(top, num) : `<li class="soft">${esc(T.topNone)}</li>`;
   const p = data.plan;
-  $('t-plan').textContent = T.plan;
+  $('t-plan').textContent = p.to ? T.planOf(date(p.from), date(p.to)) : T.plan;
   $('plan').textContent = p.name;
   $('uses').innerHTML = [[T.photos, p.usedPhotos, p.photos], [T.ai, p.usedAi, p.ai]].filter(x => x[2] > 0).map(([t, a, b]) => `<div class="use">${esc(t)}: <b>${esc(T.of(num(a), num(b)))}</b><div><i class="${a >= b ? 'full' : ''}" style="width:${Math.min(100, (a / Math.max(1, b)) * 100)}%"></i></div></div>`).join('');
   $('foot').textContent = [sum.u + sum.m + sum.c ? T.more(sum) : '', T.foot, list.some(x => x.about) ? T.about : ''].filter(Boolean).join(' ');

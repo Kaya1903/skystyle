@@ -383,12 +383,32 @@ async function usageOf(env, id) {
   if (!env.DATA) return empty;
   return { ...empty, ...((await env.DATA.get(`usage/${id}/${monthKey()}`, 'json').catch(() => null)) || {}) };
 }
+// A shop's photo quota runs in its own 30 days from its first day (start), so a free month over two
+// calendar months gives 40 photos and not 80, and a shop that starts paying gets its new 40 that very
+// day. Without a start: calendar months, as before. extra: photos added for the period they were bought in.
+const PERIOD_DAYS = 30, EXTRA_PHOTOS = 40;
+const plusDays = (date, n) => new Date(Date.parse(date) + n * 864e5).toISOString().slice(0, 10);
+function periodOf(shop) {
+  if (!shop.start) return { at: monthKey() };
+  const from = plusDays(shop.start, PERIOD_DAYS * Math.max(0, Math.floor((Date.parse(today()) - Date.parse(shop.start)) / 864e5 / PERIOD_DAYS)));
+  return { at: from, from, to: plusDays(from, PERIOD_DAYS - 1) };
+}
+async function photosOf(env, shop) {
+  const p = periodOf(shop), limit = shop.photos + (shop.extra && shop.extra.at === p.at ? shop.extra.n : 0);
+  if (!p.from) return { used: (await usageOf(env, shop.id)).photos, limit };
+  const months = [...new Set(Array.from({ length: PERIOD_DAYS }, (_, i) => plusDays(p.from, i).slice(0, 7)))]; // 31 January to 1 March touches three
+  const recs = await Promise.all(months.map(m => (env.DATA ? env.DATA.get(`usage/${shop.id}/${m}`, 'json').catch(() => null) : null)));
+  let used = 0;
+  months.forEach((m, i) => { for (const [d, n] of Object.entries((recs[i] && recs[i].pd) || {})) if (`${m}-${d}` >= p.from) used += n; });
+  return { used, limit, from: p.from, to: p.to };
+}
 // fault: what our check found on a photo ({ at, look, held, first, after }). The last eight are kept,
 // for the owner's page only.
 async function addUsage(env, id, add, fault) {
   if (!env.DATA) return;
   const u = await usageOf(env, id);
   for (const [k, v] of Object.entries(add)) u[k] = (u[k] || 0) + v;
+  if (add.photos) { const d = today().slice(8); u.pd = { ...u.pd, [d]: ((u.pd || {})[d] || 0) + add.photos }; } // per day, for photosOf
   u.photoUsd = Math.round((u.photoUsd || 0) * 10000) / 10000; // what the photos really cost, checks and repairs included
   if (fault) u.faults = [fault, ...(Array.isArray(u.faults) ? u.faults : [])].slice(0, 8);
   await env.DATA.put(`usage/${id}/${monthKey()}`, JSON.stringify(u), { expirationTtl: 400 * 24 * 3600 }).catch(() => {});
@@ -412,14 +432,19 @@ async function adminPower(request, env, ip) {
   if (b.until !== undefined) {
     if (b.until !== '' && (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.until)) || Number.isNaN(Date.parse(b.until)) || b.until < '2026')) return json(400, { error: 'until: YYYY-MM-DD' });
     if (b.until) cfg.until = b.until; else delete cfg.until;
+    // The last day of the free month tells its first day; a shop that pays keeps its own.
+    if (b.until && !cfg.paid) { const first = plusDays(b.until, 1 - PERIOD_DAYS); cfg.start = first < today() ? first : today(); }
   }
   if (b.on === false) cfg.off = true;
   if (b.on === true) { delete cfg.off; if (isOff(cfg)) delete cfg.until; } // its last day was over: open again, without one
+  if (b.monthly === true) { cfg.paid = cfg.start = today(); delete cfg.until; delete cfg.extra; } // it goes on by the month from today
+  if (b.extra === true) { const { at } = periodOf(cfg); cfg.extra = { at, n: (cfg.extra && cfg.extra.at === at ? cfg.extra.n : 0) + EXTRA_PHOTOS }; }
   await env.DATA.put(`shop/${id}`, JSON.stringify(cfg));
-  return json(200, { ok: true, shop: publicShop(await shopInfo(env, id)) });
+  return json(200, { ok: true, shop: await shopView(env, id) });
 }
 // What the stats page sees of a shop: the panel key's hash stays on the server.
 const publicShop = ({ panel, ...rest }) => ({ ...rest, hasPanel: !!panel, closed: isOff(rest) });
+const shopView = async (env, id) => { const shop = (await shopInfo(env, id)) || {}; return { ...publicShop(shop), ...(shop.id ? await photosOf(env, shop) : {}) }; };
 const quotaReply = what => json(402, { error: `this store's monthly ${what} quota is used up`, quota: what });
 
 // What shoppers do with the widget, counted per shop: anonymous totals only (no
@@ -561,10 +586,10 @@ async function shopStats(request, env, ip) {
     products[m] = Object.entries(recs[i].products || {}).sort((x, y) => y[1] - x[1]).slice(0, 10);
   });
   const shop = await shopInfo(env, id);
-  const use = await usageOf(env, id);
+  const use = await usageOf(env, id), ph = await photosOf(env, shop);
   return json(200, {
     name: shop.name, site: (shop.domains || [])[0] || null, today: now.toISOString().slice(0, 10), currency: (recs.find(r => r && r.cur) || {}).cur || 'EUR',
-    days, products, orders: await ordersOf(env, id, months), plan: { name: (PLANS[shop.plan] || PLANS.demo).name, photos: shop.photos, ai: shop.ai, usedPhotos: use.photos, usedAi: use.ai },
+    days, products, orders: await ordersOf(env, id, months), plan: { name: (PLANS[shop.plan] || PLANS.demo).name, photos: ph.limit, ai: shop.ai, usedPhotos: ph.used, from: ph.from, to: ph.to, usedAi: use.ai },
   });
 }
 const PANEL_HOURLY_LIMIT = 60;
@@ -643,7 +668,7 @@ async function adminShop(request, env, ip) {
   if (domains.length) cfg.domains = domains;
   else if (before && before.domains) cfg.domains = before.domains;
   if (before && before.panel) cfg.panel = before.panel; // the shop's panel link keeps working
-  for (const k of ['off', 'until']) if (before && before[k]) cfg[k] = before[k]; // only adminPower opens and closes
+  for (const k of ['off', 'until', 'start', 'extra', 'paid']) if (before && before[k]) cfg[k] = before[k]; // only adminPower opens and closes
   // Its own models: { woman, man }. Empty keeps what it had, or picks a face no other shop has;
   // 'none' takes it away and stays that way (noModel). A face chosen for the first time gets its
   // portrait made (paid, about 4 cents, once for all shops together).
@@ -673,7 +698,7 @@ async function adminShop(request, env, ip) {
   if (off.size) cfg.noModel = [...off];
   if (b.ready ? b.ready === 'yes' : before && before.ready) cfg.ready = true;
   await env.DATA.put(`shop/${id}`, JSON.stringify(cfg));
-  return json(200, { ok: true, shop: publicShop(await shopInfo(env, id)) });
+  return json(200, { ok: true, shop: await shopView(env, id) });
 }
 
 // "See it worn" for the demo store: a photo of a model wearing a look, made from the
@@ -864,7 +889,7 @@ async function worn(request, env, ip, later) {
   if (kv && await hasKey(kv, `worn3/${key}`)) return json(200, { image: `/api/worn/${key}?v=3` });
   if (kv && !useOpenAI && await hasKey(kv, `worn2/${key}`)) return json(200, { image: `/api/worn/${key}?v=2` });
   if (!useOpenAI && !backup) return json(503, { error: 'no image service set on the server' });
-  if ((await usageOf(env, shop.id)).photos >= shop.photos) return quotaReply('photo');
+  { const { used, limit } = await photosOf(env, shop); if (used >= limit) return quotaReply('photo'); }
   if (overLimit('worn', ip, WORN_HOURLY_LIMIT)) return json(429, { error: 'too many requests, try again in a while' });
   const day = `worn-count/${new Date().toISOString().slice(0, 10)}`;
   const made = kv ? Number(await kv.get(day).catch(() => 0)) || 0 : 0;
@@ -1027,7 +1052,7 @@ async function storeWorn(request, env, ip, body, later, early = false) {
   }
   if (!env.OPENAI_API_KEY) return json(503, { error: 'no image service set on the server' });
   if (!kv) return json(503, { error: 'the DATA KV namespace is not set' });
-  if (!early && (await usageOf(env, shop.id)).photos >= shop.photos) return quotaReply('photo');
+  if (!early) { const { used, limit } = await photosOf(env, shop); if (used >= limit) return quotaReply('photo'); }
   // Somebody else is having this very look made (or the same shopper, after a reload): it is
   // paid for once, and whoever asks meanwhile looks again a little later.
   // The storage can go on saying "no such photo" for a minute after it was stored, so for that time
@@ -1393,7 +1418,7 @@ async function stats(request, env, ip) {
   const leads = (await Promise.all(leadKeys.map(x => kv.get(x.key, 'json').catch(() => null)))).filter(Boolean);
   const shopKeys = await listAll(kv, 'shop/');
   const ids = [...new Set(['demo', 'app', ...shopKeys.map(x => x.key.slice(5))])];
-  const shops = await Promise.all(ids.map(async id => ({ ...publicShop((await shopInfo(env, id)) || {}), usage: await usageOf(env, id) })));
+  const shops = await Promise.all(ids.map(async id => ({ ...(await shopView(env, id)), usage: await usageOf(env, id) })));
   return json(200, { signals, errors, examples, leads, shops: shops.filter(x => x.id), month: monthKey(), plans: PLANS, photoCost: PHOTO_COST_USD, models: Object.fromEntries(Object.entries(MODELS).map(([k, m]) => [k, { who: m.who, look: m.look }])) });
 }
 

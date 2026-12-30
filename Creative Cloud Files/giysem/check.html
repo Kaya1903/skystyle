@@ -659,6 +659,29 @@ async function photoServer() {
     if ((await set({ until: '0002-01-05' })).status !== 400 || await on() !== true) K.push('yıl yazılırken (0002) mağaza kapanıyor');
     if (await on('olmayan') !== true) K.push('kayıtsız mağaza kapalı görünüyor');
     if (JSON.stringify(await (await mod.onRequestGet({ request: new Request(location.origin + '/api/shop/butik'), env: d.env, params: { path: ['shop', 'butik'] } })).json()) !== '{"on":true}') K.push('herkese açık cevapta açık/kapalıdan fazlası var');
+    // The photo quota runs in the shop's own 30 days, not in calendar months: a free month over two months gave 80 instead of 40.
+    {
+      const P = (kv, l) => { [...kv.keys()].filter(k => k.startsWith('usage/')).forEach(k => kv.delete(k)); const m = {}; for (const [n, c] of l) { const x = day(n); (m[x.slice(0, 7)] ||= { photos: 0, pd: {} }).photos += c; m[x.slice(0, 7)].pd[x.slice(8)] = (m[x.slice(0, 7)].pd[x.slice(8)] || 0) + c; } for (const [k, v] of Object.entries(m)) kv.set('usage/butik/' + k, { value: JSON.stringify(v) }); };
+      const fresh = async (cfg, used, first = []) => { const x = desk({ photos: 5 }), was = JSON.parse(x.kv.get('shop/butik').value); x.kv.set('shop/butik', { value: JSON.stringify({ ...was, ...cfg }) }); P(x.kv, used); for (const b of first) { const r = await x.post('admin-power', { key: 'patron', id: 'butik', ...b }); if (r.status !== 200) K.push('Pano isteği olmadı: ' + JSON.stringify(b)); } const r = await x.post('worn', ask()); await r.text(); return { x, open: x.drawn.length === 1, status: r.status, cfg: JSON.parse(x.kv.get('shop/butik').value) }; };
+      let r = await fresh({}, [], [{ until: day(29) }]); if (r.cfg.start !== day(0)) K.push('denemenin başı yanlış: ' + r.cfg.start);
+      r = await fresh({}, [[-25, 9], [-15, 2], [-1, 3]], [{ until: day(9) }]); if (r.cfg.start !== day(-20) || r.open || r.status !== 402) K.push(`iki aya yayılan denemede hak yenileniyor (${r.cfg.start}, ${r.status})`);
+      r = await fresh({}, [[-25, 9], [-15, 2], [-1, 2]], [{ until: day(9) }]); if (!r.open) K.push('denemeden önceki fotoğraflar haktan düşülüyor');
+      r = await fresh({}, [[-15, 2], [-1, 3]], [{ until: day(9) }, { extra: true }]); if (!r.open) K.push('ek hak verilince fotoğraf çizilmiyor');
+      r = await fresh({ start: day(-20) }, [[-15, 5], [-1, 40]], [{ extra: true }]); if (r.open) K.push('ek hak 40 değil');
+      r = await fresh({ start: day(-40), extra: { at: day(-40), n: 40 } }, [[-20, 45], [-1, 5]]); if (r.open) K.push('ek hak sonraki 30 günde de sürüyor');
+      r = await fresh({ start: day(-40) }, [[-20, 5], [-1, 4]]); if (!r.open) K.push('30 gün dolunca hak yenilenmiyor');
+      r = await fresh({}, [[-15, 2], [-1, 3]], [{ until: day(9) }, { monthly: true }]); if (!r.open || r.cfg.start !== day(0) || r.cfg.until || !r.cfg.paid) K.push('aylığa geçince yeni hak başlamıyor: ' + JSON.stringify(r.cfg));
+      r = await fresh({}, [], [{ until: day(9) }, { monthly: true }, { until: day(3) }]); if (r.cfg.start !== day(0)) K.push('aylık mağazaya son gün yazınca hakkının başı kayıyor');
+      const x = r.x; await x.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo' }); const c = JSON.parse(x.kv.get('shop/butik').value); if (!c.start || !c.paid) K.push('yeniden kaydedince 30 günlük hak siliniyor');
+      { // 30 days from 31 January end on 1 March: February lies in between and counts too
+        const Real = Date, now = Real.parse('2027-03-01T12:00:00Z'); class Then extends Real { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } }
+        const y = desk({ photos: 5 }), was = JSON.parse(y.kv.get('shop/butik').value); y.kv.set('shop/butik', { value: JSON.stringify({ ...was, start: '2027-01-31' }) }); y.kv.set('usage/butik/2027-02', { value: JSON.stringify({ photos: 5, pd: { 10: 5 } }) });
+        window.Date = Then; try { const q = await y.post('worn', ask()); await q.text(); if (q.status !== 402) K.push('31 Ocakta başlayan 30 günde şubat sayılmıyor: ' + q.status); } finally { window.Date = Real; }
+      }
+      r = await fresh({}, [[0, 4]]); if (!r.open) K.push('eski mağazalar çalışmıyor'); const u = r.x.use(); if (u.photos !== 5 || u.pd[day(0).slice(8)] !== 5) K.push('fotoğrafın günü yazılmıyor: ' + JSON.stringify(u));
+      if ((await r.x.post('admin-power', { key: 'yanlış', id: 'butik', extra: true })).status !== 401) K.push('yanlış anahtar ek hak veriyor');
+      const st = await (await r.x.post('stats', { key: 'patron' })).json().catch(() => ({})), me = (st.shops || []).find(q => q.id === 'butik') || {}; if (me.used !== 5 || me.limit !== 5) K.push('Pano kullanılan hakkı bilmiyor: ' + JSON.stringify([me.used, me.limit]));
+    }
   });
   window.fetch = real;
   return names.map((n, i) => [n, res[i]]);
@@ -691,13 +714,19 @@ async function ownerPage() {
   f.style.cssText = 'position:absolute;left:-3000px;width:1000px;height:800px'; f.src = '/stats.html?t=' + Date.now(); document.body.append(f);
   await new Promise(r => { f.onload = r; });
   const W = f.contentWindow, D = f.contentDocument;
-  W.fetch = async (u, o) => { if (/admin-power/.test(u)) { const { key, ...b } = JSON.parse(o.body); sent.push(b); return Response.json({ ok: true, shop: { ...shop, closed: b.on === false, until: b.until } }); } return Response.json(/api\/stats/.test(u) ? { shops: [shop, { ...shop, id: 'az', name: 'Azkalan', photos: 40, usage: { photos: 32, faults: [{ at: '2026-12-29T10:00:00Z', look: 'kazak + kot', held: true, first: '<img src=x>logo eksik', after: 'logo eksik' }] } }, { ...shop, id: 'bitti', name: 'Biten', photos: 40, usage: { photos: 40 } }, { ...shop, id: 'rahat', name: 'Rahat', photos: 40, usage: { photos: 31 } }, { ...shop, id: 'kapali', name: 'Kapanan', closed: true, photos: 40, usage: { photos: 40 } }], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {}); };
+  W.fetch = async (u, o) => { if (/admin-power/.test(u)) { const { key, ...b } = JSON.parse(o.body); sent.push(b); return Response.json({ ok: true, shop: { ...shop, closed: b.on === false, until: b.until } }); } return Response.json(/api\/stats/.test(u) ? { shops: [shop, { ...shop, id: 'deneme', name: 'Denemede', photos: 40, used: 33, limit: 40, start: '2027-01-20', to: '2027-02-18', until: '2027-02-18' }, { ...shop, id: 'odeyen', name: 'Ödeyen', photos: 40, used: 72, limit: 80, start: '2027-01-20', to: '2027-02-18', paid: '2027-01-20' }, { ...shop, id: 'az', name: 'Azkalan', photos: 40, usage: { photos: 32, faults: [{ at: '2026-12-29T10:00:00Z', look: 'kazak + kot', held: true, first: '<img src=x>logo eksik', after: 'logo eksik' }] } }, { ...shop, id: 'bitti', name: 'Biten', photos: 40, usage: { photos: 40 } }, { ...shop, id: 'rahat', name: 'Rahat', photos: 40, usage: { photos: 31 } }, { ...shop, id: 'kapali', name: 'Kapanan', closed: true, photos: 40, usage: { photos: 40 } }], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {}); };
   D.getElementById('key').value = 'deneme'; D.getElementById('login').dispatchEvent(new W.Event('submit', { bubbles: true, cancelable: true }));
   await wait(400);
   const date = () => D.querySelector('[data-until]'), btn = () => D.querySelector('[data-power]');
   const near = (D.getElementById('near') || {}).textContent || '';
   if (!/Azkalan 32 \/ 40/.test(near) || !/Biten 40 \/ 40/.test(near) || /Rahat|Kapanan|Örnek/.test(near)) e.push('kotası azalan mağazalar yazmıyor: ' + near);
   const why = D.querySelector('[data-faults]'); if (D.querySelectorAll('[data-faults]').length !== 1 || !/Gösterilmedi.*kazak \+ kot.*logo eksik.*Onarımdan sonra: logo eksik/s.test(why.textContent) || why.querySelector('img')) e.push('fotoğrafın neden gösterilmediği yazmıyor');
+  // In the free month the yellow line names both ways on; a paying shop only gets the extra photos.
+  const line = n => [...D.querySelectorAll('#near [data-near]')].map(x => x.textContent).find(x => x.includes(n)) || '';
+  if (!/33 \/ 40.*15 €.*aylığa/s.test(line('Denemede'))) e.push('denemedeki mağazaya iki seçenek yazmıyor: ' + line('Denemede'));
+  if (!/72 \/ 80.*15 €/s.test(line('Ödeyen')) || /aylığa/.test(line('Ödeyen'))) e.push('ödeyen mağazaya yanlış seçenek yazıyor: ' + line('Ödeyen'));
+  if (!D.querySelector('[data-monthly="deneme"]') || D.querySelector('[data-monthly="odeyen"]')) e.push('aylığa geçti düğmesi yanlış mağazada');
+  { const b = D.querySelector('[data-extra="deneme"]'); if (!b) e.push('ek hak düğmesi yok'); else { sent.length = 0; b.click(); await wait(50); if (sent.length) e.push('ek hakkı sormadan veriyor'); b.click(); await wait(100); if (JSON.stringify(sent) !== '[{"id":"deneme","extra":true}]') e.push('ek hak yanlış gidiyor: ' + JSON.stringify(sent)); }  sent.length = 0; }
   if (!date() || !btn()) e.push('kapatma düğmesi ya da tarih yok'); else {
     date().value = '2027-02-02'; date().dispatchEvent(new W.Event('change', { bubbles: true })); await wait(100);
     if (sent.length) e.push('tarih yazılırken yarım tarih kaydediliyor');
