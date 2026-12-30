@@ -707,14 +707,30 @@ async function siteGate() {
     // A mistyped address on veltita.com opened our weather app, in Turkish.
     const app = () => new Response('<title>SkyStyle</title>', { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Access-Control-Allow-Origin': '*' } });
     for (const u of ['yok-boyle-sayfa', 'app/x', 'index.html', 'favicon.ico', 'robots.txt']) { const r = await ask('https://veltita.com/' + u, app), t = await r.text(); if (r.status !== 404 || /skystyle/i.test(t) || !/Veltita/.test(t) || !/href="\/"/.test(t)) e.push('veltita.com içinde hava uygulaması açılıyor: ' + u); if (!/text\/html/.test(r.headers.get('Content-Type') || '')) e.push('bulunamadı sayfası düz yazı geliyor: ' + u); }
-    for (const u of ['panel', 'veltita', 'demo', 'film', 'stats', 'privacy', 'panel.html']) if ((await ask('https://veltita.com/' + u, app)).status !== 200) e.push('kendi sayfamız kapandı: ' + u);
+    for (const u of ['panel', 'veltita', 'demo', 'film', 'stats', 'privacy', 'setup', 'panel.html']) if ((await ask('https://veltita.com/' + u, app)).status !== 200) e.push('kendi sayfamız kapandı: ' + u);
     if ((await ask('https://skystyle.pages.dev/yok', app)).status !== 200) e.push('uygulamanın kendi adresi bozuldu');
     for (const u of ['widget.js', 'pixel.js', 'api/worn']) if ((await ask('https://veltita.com/' + u)).status !== 200) e.push('mağazanın kodu veltita.com adresinden gelmiyor: ' + u);
+    // The setup guide a store gets by link: its line has to be the very one that installs the widget, and a link that isn't whole gives none.
+    for (const [what, hash, steps] of [['siparişsiz', 's=ornek-butik&n=%C3%96rnek%20%26%20Co&c=Den%20Haag&la=52.08&lo=4.31&v=a', 10], ['siparişli', 's=ornek-butik&n=Ornek&c=Den%20Haag&la=52.08&lo=4.31&v=b', 16], ['eksik', 's=ornek-butik&c=Den%20Haag', 0], ['bozuk', 's=ornek-butik&c=x%22%20onload%3Dy&la=1&lo=1', 0]]) {
+      const f = document.createElement('iframe'); f.style.cssText = 'position:absolute;left:-3000px;width:1200px;height:800px'; try { for (const v of 'ab') { localStorage.removeItem('veltita:setup:ornek-butik:' + v); localStorage.removeItem('veltita:setup:ornek-butik:' + v + ':left'); } } catch { /* blocked: nothing to forget */ }
+      f.src = '/setup.html?t=' + Math.random() + '#' + hash; document.body.append(f); await new Promise(r => { f.onload = r; }); const D = f.contentDocument, next = () => D.getElementById('next'); let n = 0, code = '', broken = 0;
+      while (next() && n < 40) { next().click(); if (D.querySelector('.t em')) n++; code = (D.getElementById('line') || {}).textContent || code; broken += [...D.querySelectorAll('.sh i')].filter(x => { const a = x.getBoundingClientRect(), p = x.parentElement.getBoundingClientRect(); return a.left < p.left - 1 || a.right > p.right + 1 || a.top < p.top - 1 || a.bottom > p.bottom + 1; }).length; }
+      if (what === 'siparişli' && n === 16) { // Skipping the counting and going back lands on the step that was left; a copy that fails shows the code.
+        const no = () => (D.querySelector('.t em') || {}).textContent, back = k => { while (k--) D.getElementById('back').click(); };
+        back(6); if (no() !== '11' || !D.getElementById('skip')) e.push('kılavuzda geri tuşu yanlış: ' + no()); else { D.getElementById('skip').click(); if (no() !== '16') e.push('sayma geçilmiyor: ' + no()); back(1); if (no() !== '11') e.push('geçilen adıma dönülmüyor: ' + no()); }
+        while (no() !== '14') next().click(); Object.defineProperty(f.contentWindow.navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) }, configurable: true }); D.execCommand = () => false; for (let k = 0; k < 40 && !(D.getElementById('line') || {}).textContent; k++) { D.getElementById('copy').click(); await new Promise(r => setTimeout(r, 50)); }
+        if (!/analytics\.subscribe/.test((D.getElementById('line') || {}).textContent || '')) e.push('kopyalama olmayınca sayma kodu görünmüyor');
+      }
+      if (n !== steps) e.push(`kılavuz (${what}) ${n} adım, ${steps} olmalı`); if (broken) e.push(`kılavuz (${what}) işaret resmin dışında`);
+      if (steps && code !== '<script src="https://veltita.com/widget.js" data-city="Den Haag" data-lat="52.08" data-lon="4.31" data-shop="ornek-butik" defer></' + 'script>') e.push(`kılavuz (${what}) yanlış kod veriyor: ` + code);
+      if (!steps && /<script/.test(D.querySelector('main').textContent)) e.push(`kılavuz (${what}) linkle kod veriyor`);
+      try { for (const v of 'ab') { localStorage.removeItem('veltita:setup:ornek-butik:' + v); localStorage.removeItem('veltita:setup:ornek-butik:' + v + ':left'); } } catch { /* blocked */ } f.remove();
+    }
     // The privacy page exists, and the form and the foot of the page for shops lead to it.
     const own = await fetch('/privacy.html'), said = own.ok ? await own.text() : '', front = await (await fetch('/veltita.html')).text();
     if (!/<h1[^>]*>Privacy</.test(said) || !/doruk@veltita\.com/.test(said) || !/href="\/"/.test(said)) e.push('gizlilik sayfası yok ya da eksik');
     if (!/<small>[^<]*<a href="\/privacy"/.test(front) || !/<footer>[\s\S]*href="\/privacy"/.test(front)) e.push('formdan ya da sayfanın altından gizlilik sayfasına gidilmiyor');
-    for (const f of ['panel.html', 'demo.html', 'film.html', 'stats.html', 'veltita.html', 'privacy.html']) { const h = await (await fetch('/' + f)).text(); if (!/rel="icon"[^>]*site\/icon\.svg/.test(h)) e.push(f + ' eski uygulamanın simgesini gösteriyor'); }
+    for (const f of ['panel.html', 'demo.html', 'film.html', 'stats.html', 'veltita.html', 'privacy.html', 'setup.html']) { const h = await (await fetch('/' + f)).text(); if (!/rel="icon"[^>]*site\/icon\.svg/.test(h)) e.push(f + ' eski uygulamanın simgesini gösteriyor'); }
     if (!/https:\/\/veltita\.com\/api\/widget-event/.test(await (await fetch('/pixel.js')).text()) || !/src="https:\/\/veltita\.com\/widget\.js"/.test(await (await fetch('/widget.js')).text())) e.push('mağazaya verilen kodda eski adres var');
     if (!/max-age=\d/.test((await ask('https://veltita.com/')).headers.get('Strict-Transport-Security') || '')) e.push('veltita.com yalnız https demiyor');
     if ((await ask('https://skystyle.pages.dev/stats')).headers.has('Strict-Transport-Security')) e.push('https kuralı başka adrese yayılıyor');

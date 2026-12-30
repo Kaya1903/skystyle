@@ -19,6 +19,8 @@ cp demo.html dist/
 cp veltita.html dist/
 # What we keep, why and for how long (veltita.com/privacy).
 cp privacy.html dist/
+# The setup guide a store gets by link (veltita.com/setup#...).
+cp setup.html dist/
 mkdir -p dist/site && cp site/* dist/site/
 # The 30-second film page (plays the story for a screen recording).
 cp film.html dist/
