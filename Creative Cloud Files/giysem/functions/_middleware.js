@@ -60,7 +60,7 @@ export async function onRequest({ request, env, next }) {
     if (url.pathname === '/sw.js') return new Response('', { status: 404 }); // the app's offline copy must never sit in front of this page
     if (!OURS.test(url.pathname) && !url.pathname.startsWith('/api/')) {
       const r = await next();
-      return r.status === 200 && /text\/html/.test(r.headers.get('Content-Type') || '') ? new Response(LOST, { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } }) : r;
+      return r.status === 200 && /text\/html/.test(r.headers.get('Content-Type') || '') ? new Response(LOST, { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }) : r;
     }
   }
   if (/^\/(stats|panel|veltita)(\.html)?\/?$/.test(url.pathname)) return shut(await next(), url.hostname === 'veltita.com');
