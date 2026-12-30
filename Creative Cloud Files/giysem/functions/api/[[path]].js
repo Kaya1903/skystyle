@@ -393,14 +393,18 @@ function periodOf(shop) {
   const from = plusDays(shop.start, PERIOD_DAYS * Math.max(0, Math.floor((Date.parse(today()) - Date.parse(shop.start)) / 864e5 / PERIOD_DAYS)));
   return { at: from, from, to: plusDays(from, PERIOD_DAYS - 1) };
 }
+// A photo our check held back was paid for but never shown, so it doesn't use the quota up. Not without
+// end: a quarter of the shop's quota per period (10 of 40), or whoever keeps asking for new looks could
+// have us draw for ever. What a shop takes away itself, in its panel, gives nothing back.
+const sparedOf = (shop, held) => Math.min(held, Math.ceil(shop.photos / 4));
 async function photosOf(env, shop) {
   const p = periodOf(shop), limit = shop.photos + (shop.extra && shop.extra.at === p.at ? shop.extra.n : 0);
-  if (!p.from) return { used: (await usageOf(env, shop.id)).photos, limit };
+  if (!p.from) { const u = await usageOf(env, shop.id), spared = sparedOf(shop, Object.values(u.hd || {}).reduce((a, n) => a + n, 0)); return { used: Math.max(0, u.photos - spared), limit, spared }; }
   const months = [...new Set(Array.from({ length: PERIOD_DAYS }, (_, i) => plusDays(p.from, i).slice(0, 7)))]; // 31 January to 1 March touches three
   const recs = await Promise.all(months.map(m => (env.DATA ? env.DATA.get(`usage/${shop.id}/${m}`, 'json').catch(() => null) : null)));
-  let used = 0;
-  months.forEach((m, i) => { for (const [d, n] of Object.entries((recs[i] && recs[i].pd) || {})) if (`${m}-${d}` >= p.from) used += n; });
-  return { used, limit, from: p.from, to: p.to };
+  const sum = what => months.reduce((all, m, i) => all + Object.entries((recs[i] && recs[i][what]) || {}).reduce((a, [d, n]) => a + (`${m}-${d}` >= p.from ? n : 0), 0), 0);
+  const spared = sparedOf(shop, sum('hd'));
+  return { used: Math.max(0, sum('pd') - spared), limit, spared, from: p.from, to: p.to };
 }
 // fault: what our check found on a photo ({ at, look, held, first, after }). The last eight are kept,
 // for the owner's page only.
@@ -408,7 +412,7 @@ async function addUsage(env, id, add, fault) {
   if (!env.DATA) return;
   const u = await usageOf(env, id);
   for (const [k, v] of Object.entries(add)) u[k] = (u[k] || 0) + v;
-  if (add.photos) { const d = today().slice(8); u.pd = { ...u.pd, [d]: ((u.pd || {})[d] || 0) + add.photos }; } // per day, for photosOf
+  if (add.photos) for (const [k, n] of [['pd', add.photos], ['hd', add.held]]) if (n) { const d = today().slice(8); u[k] = { ...u[k], [d]: ((u[k] || {})[d] || 0) + n }; } // per day, for photosOf: made, and held back
   u.photoUsd = Math.round((u.photoUsd || 0) * 10000) / 10000; // what the photos really cost, checks and repairs included
   if (fault) u.faults = [fault, ...(Array.isArray(u.faults) ? u.faults : [])].slice(0, 8);
   await env.DATA.put(`usage/${id}/${monthKey()}`, JSON.stringify(u), { expirationTtl: 400 * 24 * 3600 }).catch(() => {});
