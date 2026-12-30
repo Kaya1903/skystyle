@@ -1159,8 +1159,20 @@ async function wornImage(env, key) {
   return new Response(hit.value, { headers: { 'Content-Type': (hit.metadata && hit.metadata.type) || 'image/webp', 'Cache-Control': 'public, max-age=86400' } });
 }
 
+// A mail to the owner that a request came in. Only the shop's name goes to the mail service (Resend); who
+// wrote and what they wrote stays in Pano. Without RESEND_API_KEY and LEAD_MAIL there is no mail, and a
+// mail that fails changes nothing for the form.
+async function tellOwner(env, brand) {
+  if (!env.RESEND_API_KEY || !env.LEAD_MAIL) return;
+  const shop = brand.replace(/\s+/g, ' ').slice(0, 80);
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000),
+    body: JSON.stringify({ from: 'Veltita <onboarding@resend.dev>', to: env.LEAD_MAIL, subject: `Yeni talep: ${shop}`, text: `${shop} sitedeki formu doldurdu.\n\nYazdıkları Pano'da, "Pilot talepleri" başlığının altında.` }),
+  });
+  if (!r.ok) console.log('lead mail', r.status);
+}
 // A pilot request from the marketing page (demo.html): kept in KV under leads/ for a year.
-async function lead(request, env, ip) {
+async function lead(request, env, ip, later) {
   if (overLimit('lead', ip, 5)) return json(429, { error: 'too many requests, try again in a while' });
   const raw = await request.text();
   if (raw.length > 6000) return json(413, { error: 'request too large' });
@@ -1174,6 +1186,7 @@ async function lead(request, env, ip) {
   const kv = env.DATA;
   if (!kv) return json(503, { error: 'storage not set up' });
   await kv.put(`leads/${entry.at}-${Math.random().toString(36).slice(2, 8)}`, JSON.stringify(entry), { expirationTtl: 365 * 24 * 3600, metadata: { b: entry.brand.slice(0, 60), e: entry.email.slice(0, 80) } });
+  if (later) later(tellOwner(env, entry.brand));
   return json(200, { ok: true });
 }
 
@@ -1416,7 +1429,7 @@ async function handlePost({ request, env, params }, later) {
   if (route === 'stats') return stats(request, env, ip);
   if (route === 'engine') return engine(request, env, ip);
   if (route === 'worn') return worn(request, env, ip, later);
-  if (route === 'lead') return lead(request, env, ip);
+  if (route === 'lead') return lead(request, env, ip, later);
   if (route === 'admin-shop') return adminShop(request, env, ip);
   if (route === 'widget-event') return widgetEvent(request, env, ip);
   if (route === 'shop-stats') return shopStats(request, env, ip);

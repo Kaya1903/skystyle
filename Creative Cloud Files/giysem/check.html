@@ -373,7 +373,7 @@ function photoRecipe() {
 // The server's photo desk (functions/api) with a make-believe shop, storage and image service:
 // which model draws, what is paid for, and what a shopper gets to see. Nothing leaves this page.
 async function photoServer() {
-  const real = window.fetch, names = ['Model fotoğrafı sunucusu: bekleyene hızlı model, kendi mankenimizle', 'Model fotoğrafı sunucusu: aynı fotoğrafa iki kez para gitmez', 'Model fotoğrafı sunucusu: kusurlu fotoğraf bir kez onarılır, düzelmezse gösterilmez', 'Mağazanın mankeni: boş bırakılırsa kimsede olmayan bir yüz seçilir', 'Hazır fotoğraf: yalnız anlaşılan mağazada, en çok bakılan 20 ürün, bir kez ödenir', 'Mağazayı kapatma: Pano kapatır, bitiş tarihi gelince kendisi kapanır', 'Model fotoğrafı: önden ve net resim seçilir, sırt öne çizilmez'];
+  const real = window.fetch, names = ['Model fotoğrafı sunucusu: bekleyene hızlı model, kendi mankenimizle', 'Model fotoğrafı sunucusu: aynı fotoğrafa iki kez para gitmez', 'Model fotoğrafı sunucusu: kusurlu fotoğraf bir kez onarılır, düzelmezse gösterilmez', 'Mağazanın mankeni: boş bırakılırsa kimsede olmayan bir yüz seçilir', 'Hazır fotoğraf: yalnız anlaşılan mağazada, en çok bakılan 20 ürün, bir kez ödenir', 'Mağazayı kapatma: Pano kapatır, bitiş tarihi gelince kendisi kapanır', 'Model fotoğrafı: önden ve net resim seçilir, sırt öne çizilmez', 'Site formu: talep Panoya yazılır, sahibine bildirim gider'];
   let mod;
   try { mod = await import('/functions/api/[[path]].js?t=' + Date.now()); } catch (x) { return names.map(n => [n, ['sunucu dosyası açılmadı: ' + x.message]]); }
   const bytes = 'QUJD', tail = [];
@@ -386,6 +386,7 @@ async function photoServer() {
     if (portrait) for (const id of Object.values(models || {})) put('wmodel/' + id, 'yüz', { metadata: { type: 'image/jpeg' } });
     window.fetch = async (url, o = {}) => {
       const u = new URL(String(url), location.href);
+      if (u.hostname === 'api.resend.com') { (D.mails ||= []).push({ ...JSON.parse(o.body), key: o.headers.Authorization }); if (D.mailDown) throw new TypeError('posta yok'); return Response.json({ id: 'x' }); }
       if (u.hostname === 'butik.example') { const h = decodeURIComponent(u.pathname.split('/').pop().replace(/\.js$/, '')); if (h === 'silinmis') return new Response('yok', { status: 404 }); return Response.json({ handle: h, title: h, vendor: 'Butik', available: true, images: shots[h] || [`https://cdn.shopify.com/${h}.jpg`], ...more[h] }); }
       if (u.hostname === 'cdn.shopify.com') { D.got.push(u.pathname.slice(1)); (D.wide = D.wide || {})[u.pathname.slice(1)] = Number(u.searchParams.get('width')); }
       if (u.hostname === 'cdn.shopify.com') return new Response('resim', { headers: { 'Content-Type': 'image/jpeg' } });
@@ -419,8 +420,21 @@ async function photoServer() {
   }
   const ask = (more = {}) => ({ shop: 'butik', fit: 'women', live: 1, pieces: [{ handle: 'kazak', image: 0, slot: 'top', kind: 'sweater' }, { handle: 'pantolon', image: 0, slot: 'bottom', kind: 'trousers' }], ...more });
   const lines = async r => (await r.text()).trim().split('\n').map(l => JSON.parse(l));
-  const res = [[], [], [], [], [], [], []], [A, B, C, M, H, K, R] = res;
+  const res = [[], [], [], [], [], [], [], []], [A, B, C, M, H, K, R, L] = res;
   const part = async (e, f) => { try { await f(); } catch (x) { e.push('durdu: ' + (x && x.message || x)); } };
+  await part(L, async () => {
+    const form = { brand: 'Test Butik\r\nBcc: x@y.z', name: 'Ada', email: 'ada@butik.example', site: 'butik.example', message: 'Merhaba' }, saved = d => [...d.kv.keys()].filter(k => k.startsWith('leads/')).length;
+    const run = async (env, body = form, down) => { const d = desk(); Object.assign(d.env, env); d.mailDown = down; const r = await d.post('lead', body); await Promise.all(tail.splice(0)); return { d, r, mails: d.mails || [] }; };
+    const on = { RESEND_API_KEY: 'gizli', LEAD_MAIL: 'sahip@ornek.example' };
+    let x = await run(on), m = x.mails[0];
+    if (x.r.status !== 200 || saved(x.d) !== 1) L.push('talep Panoya yazılmıyor');
+    if (x.mails.length !== 1 || m.to !== on.LEAD_MAIL || m.key !== 'Bearer gizli') L.push('sahibine bildirim gitmiyor: ' + JSON.stringify(x.mails));
+    else { if (!/Test Butik/.test(m.subject) || /[\r\n]/.test(m.subject)) L.push('konu satırı bozuk: ' + JSON.stringify(m.subject)); if (/ada@|Ada|Merhaba/.test(JSON.stringify(m))) L.push('yazan kişinin bilgisi posta servisine gidiyor'); if (m.html) L.push('bildirim düz yazı değil'); }
+    x = await run({}); if (x.r.status !== 200 || x.mails.length) L.push('anahtar yokken form çalışmıyor ya da posta deniyor');
+    x = await run(on, form, true); if (x.r.status !== 200 || saved(x.d) !== 1) L.push('posta gitmeyince form da bozuluyor');
+    x = await run(on, { ...form, company_url: 'bot' }); if (x.mails.length || saved(x.d)) L.push('robotun formu için posta gidiyor');
+    x = await run(on, { ...form, email: 'yok' }); if (x.r.status !== 400 || x.mails.length) L.push('eksik form için posta gidiyor');
+  });
   await part(A, async () => {
     let d = desk(), got = await lines(await d.post('worn', ask()));
     if (d.drawn[0].size !== '1024x1536') A.push('müşterinin fotoğrafı küçük boyda: ' + d.drawn[0].size);
