@@ -397,25 +397,54 @@ function periodOf(shop) {
 // end: a quarter of the shop's quota per period (10 of 40), or whoever keeps asking for new looks could
 // have us draw for ever. What a shop takes away itself, in its panel, gives nothing back.
 const sparedOf = (shop, held) => Math.min(held, Math.ceil(shop.photos / 4));
+// Every photo leaves a small record of its own (photoMark), so none is lost when two are done at once or
+// the month's totals can't be read. The totals (usage: pd made and hd held back, per day) also know how many
+// of theirs left such a record (pm, hm); the others, from before the records or whose record failed, come on
+// top. A new record can take a minute to be listed, so the totals are the least there is. When they can't be
+// read, twice, nothing is drawn: unknown is not zero.
+const MARK_KEEP_SECONDS = 45 * 24 * 3600; // longer than any period
+const photoMark = (env, id, day, held) => env.DATA.put(`wused/${id}/${day}/${crypto.randomUUID()}`, '1', { expirationTtl: MARK_KEEP_SECONDS, metadata: held ? { h: 1 } : {} }).then(() => 1, () => 0);
+async function marksOf(env, id) {
+  const keys = [];
+  for (let cursor, page = 0; page < 10; page++) {
+    const l = await env.DATA.list({ prefix: `wused/${id}/`, ...(cursor ? { cursor } : {}) });
+    keys.push(...l.keys);
+    if (l.list_complete !== false || !l.cursor) break;
+    cursor = l.cursor;
+  }
+  return keys;
+}
 async function photosOf(env, shop) {
-  const p = periodOf(shop), limit = shop.photos + (shop.extra && shop.extra.at === p.at ? shop.extra.n : 0);
-  if (!p.from) { const u = await usageOf(env, shop.id), spared = sparedOf(shop, Object.values(u.hd || {}).reduce((a, n) => a + n, 0)); return { used: Math.max(0, u.photos - spared), limit, spared }; }
-  const months = [...new Set(Array.from({ length: PERIOD_DAYS }, (_, i) => plusDays(p.from, i).slice(0, 7)))]; // 31 January to 1 March touches three
-  const recs = await Promise.all(months.map(m => (env.DATA ? env.DATA.get(`usage/${shop.id}/${m}`, 'json').catch(() => null) : null)));
-  const sum = what => months.reduce((all, m, i) => all + Object.entries((recs[i] && recs[i][what]) || {}).reduce((a, [d, n]) => a + (`${m}-${d}` >= p.from ? n : 0), 0), 0);
-  const spared = sparedOf(shop, sum('hd'));
-  return { used: Math.max(0, sum('pd') - spared), limit, spared, from: p.from, to: p.to };
+  const p = periodOf(shop), limit = shop.photos + (shop.extra && shop.extra.at === p.at ? shop.extra.n : 0), from = p.from || `${p.at}-01`;
+  const about = { limit, ...(p.from ? { from: p.from, to: p.to } : {}) };
+  if (!env.DATA) return { used: 0, spared: 0, ...about };
+  const months = p.from ? [...new Set(Array.from({ length: PERIOD_DAYS }, (_, i) => plusDays(p.from, i).slice(0, 7)))] : [p.at]; // 31 January to 1 March touches three
+  let known = true;
+  const read = m => env.DATA.get(`usage/${shop.id}/${m}`, 'json');
+  const recs = await Promise.all(months.map(m => read(m).catch(() => read(m)).catch(() => { known = false; return null; })));
+  const sum = what => months.reduce((all, m, i) => all + Object.entries((recs[i] && recs[i][what]) || {}).reduce((a, [d, n]) => a + (`${m}-${d}` >= from ? n : 0), 0), 0);
+  // Without days of its own (a month from before they were kept) the month's total stands.
+  const total = p.from ? sum('pd') : Math.max(sum('pd'), (recs[0] && recs[0].photos) || 0), marks = await marksOf(env, shop.id).catch(() => null);
+  if (!known) return { used: limit, spared: 0, unknown: true, ...about };
+  const mine = (marks || []).filter(k => k.name.split('/')[2] >= from), count = (all, marked, n) => Math.max(all, marks ? n + all - marked : 0);
+  const made = count(total, sum('pm'), mine.length), held = count(sum('hd'), sum('hm'), mine.filter(k => k.metadata && k.metadata.h).length);
+  const spared = sparedOf(shop, held);
+  return { used: Math.max(0, made - spared), spared, ...about };
 }
 // fault: what our check found on a photo ({ at, look, held, first, after }). The last eight are kept,
-// for the owner's page only.
-async function addUsage(env, id, add, fault) {
+// for the owner's page only. day: the day the photo was asked for, so it counts in the period whose quota
+// was looked at, also when the month ends meanwhile. Totals that can't be read are left as they are.
+async function addUsage(env, id, add, fault, day = today()) {
   if (!env.DATA) return;
-  const u = await usageOf(env, id);
+  const marked = add.photos ? await photoMark(env, id, day, add.held) : 0;
+  const key = `usage/${id}/${day.slice(0, 7)}`, read = () => env.DATA.get(key, 'json').then(v => ({ photos: 0, ai: 0, saved: 0, ...(v || {}) }));
+  const u = await read().catch(() => read()).catch(() => null);
+  if (!u) return console.log('usage could not be read, left as it is:', id);
   for (const [k, v] of Object.entries(add)) u[k] = (u[k] || 0) + v;
-  if (add.photos) for (const [k, n] of [['pd', add.photos], ['hd', add.held]]) if (n) { const d = today().slice(8); u[k] = { ...u[k], [d]: ((u[k] || {})[d] || 0) + n }; } // per day, for photosOf: made, and held back
+  if (add.photos) for (const [k, n] of [['pd', add.photos], ['hd', add.held], ['pm', marked], ['hm', add.held && marked]]) if (n) { const d = day.slice(8); u[k] = { ...u[k], [d]: ((u[k] || {})[d] || 0) + n }; } // per day, for photosOf: made, and held back
   u.photoUsd = Math.round((u.photoUsd || 0) * 10000) / 10000; // what the photos really cost, checks and repairs included
   if (fault) u.faults = [fault, ...(Array.isArray(u.faults) ? u.faults : [])].slice(0, 8);
-  await env.DATA.put(`usage/${id}/${monthKey()}`, JSON.stringify(u), { expirationTtl: 400 * 24 * 3600 }).catch(() => {});
+  await env.DATA.put(key, JSON.stringify(u), { expirationTtl: 400 * 24 * 3600 }).catch(() => {});
 }
 // The owner's switch (adminPower): closed by hand, or because its last day (until) is over. The
 // widget asks shopPower on every visit and shows nothing for a closed shop, whatever is still in
@@ -894,6 +923,7 @@ async function worn(request, env, ip, later) {
   if (kv && await hasKey(kv, `worn3/${key}`)) return json(200, { image: `/api/worn/${key}?v=3` });
   if (kv && !useOpenAI && await hasKey(kv, `worn2/${key}`)) return json(200, { image: `/api/worn/${key}?v=2` });
   if (!useOpenAI && !backup) return json(503, { error: 'no image service set on the server' });
+  const asked = today(); // the day this photo counts for
   { const { used, limit } = await photosOf(env, shop); if (used >= limit) return quotaReply('photo'); }
   if (overLimit('worn', ip, WORN_HOURLY_LIMIT)) return json(429, { error: 'too many requests, try again in a while' });
   const day = `worn-count/${new Date().toISOString().slice(0, 10)}`;
@@ -910,7 +940,7 @@ async function worn(request, env, ip, later) {
   if (kv) {
     await kv.put(`${via}/${key}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type } });
     await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
-    if (via === 'worn3') await addUsage(env, shop.id, { photos: 1, photoUsd: photo.usd });
+    if (via === 'worn3') await addUsage(env, shop.id, { photos: 1, photoUsd: photo.usd }, null, asked);
     return json(200, { image: `/api/worn/${key}?v=${via === 'worn3' ? 3 : 2}` });
   }
   let bin = '';
@@ -1057,7 +1087,8 @@ async function storeWorn(request, env, ip, body, later, early = false) {
   }
   if (!env.OPENAI_API_KEY) return json(503, { error: 'no image service set on the server' });
   if (!kv) return json(503, { error: 'the DATA KV namespace is not set' });
-  if (!early) { const { used, limit } = await photosOf(env, shop); if (used >= limit) return quotaReply('photo'); }
+  const asked = today(); // the day this photo counts for
+  if (!early) { const { used, limit, unknown } = await photosOf(env, shop); if (unknown) return json(503, { error: 'the photo count can\'t be read, try again in a while' }); if (used >= limit) return quotaReply('photo'); }
   // Somebody else is having this very look made (or the same shopper, after a reload): it is
   // paid for once, and whoever asks meanwhile looks again a little later.
   // The storage can go on saying "no such photo" for a minute after it was stored, so for that time
@@ -1106,7 +1137,7 @@ async function storeWorn(request, env, ip, body, later, early = false) {
     if (!unchecked) await kv.put(`worns/${hash}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type, shop: shop.id, ...(near.length ? { near } : {}) } });
     await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
     await addUsage(env, shop.id, { [early ? 'ready' : 'photos']: 1, photoUsd: usd, ...(held ? { held: 1 } : {}), ...(near.length ? { near: 1 } : {}), ...(unchecked ? { unchecked: 1 } : {}) },
-      saw && { at: new Date().toISOString(), look: handles.join(' + ').slice(0, 200), held, ...(near.length ? { near: 1 } : {}), ...saw });
+      saw && { at: new Date().toISOString(), look: handles.join(' + ').slice(0, 200), held, ...(near.length ? { near: 1 } : {}), ...saw }, asked);
     end = held ? 'held' : ['done', ...near].join(' '); same = photo === first;
     return held ? json(410, { error: 'the photo was not good enough to show', removed: true }) : done(near);
   };
