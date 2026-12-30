@@ -641,7 +641,7 @@ async function adminPanelLink(request, env, ip) {
   const secret = [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
   await env.DATA.put(`shop/${id}`, JSON.stringify({ ...cfg, panel: await sha256(secret) }));
   // After the #, so the key never reaches a server log.
-  return json(200, { link: `${new URL(request.url).origin}/panel.html#${id}.${secret}` });
+  return json(200, { link: `https://veltita.com/panel#${id}.${secret}` });
 }
 
 async function havePortrait(env, shop, id) {

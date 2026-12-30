@@ -39,7 +39,7 @@ analytics.subscribe('checkout_completed', async event => {
     }
     const items = Object.entries(bought).slice(0, 30);
     if (!items.length) return;
-    fetch('https://skystyle.pages.dev/api/widget-event', {
+    fetch('https://veltita.com/api/widget-event', {
       method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify({ shop: kept.shop, events: [{ t: 'order', cur: checkout.currencyCode, items, value: Math.round(value * 100) / 100 }] }),
     }).catch(() => {});

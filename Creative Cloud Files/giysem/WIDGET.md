@@ -12,7 +12,7 @@ from pieces that are in stock.
 3. Paste this just before `</body>`, with the shop's own city:
 
 ```html
-<script src="https://skystyle.pages.dev/widget.js"
+<script src="https://veltita.com/widget.js"
         data-city="Eindhoven" data-lat="51.44" data-lon="5.48" defer></script>
 ```
 
@@ -94,7 +94,7 @@ The theme's scripts don't run at the Shopify checkout, so orders need one more p
 1. In Shopify admin open **Settings > Customer events > Add custom pixel** and name it Veltita.
 2. Under customer privacy choose **Required** with only **Analytics** ticked (Shopify ticks Marketing too: untick it),
    and under data sale **Data collected does not qualify as data sale**.
-3. Replace the code with all of [pixel.js](pixel.js) (also at `https://skystyle.pages.dev/pixel.js`),
+3. Replace the code with all of [pixel.js](pixel.js) (also at `https://veltita.com/pixel.js`),
    save, and press **Connect**.
 
 While a shopper allows analytics, the widget notes in their own browser which pieces a look put in the

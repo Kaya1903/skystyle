@@ -679,6 +679,7 @@ async function photoServer() {
         window.Date = Then; try { const q = await y.post('worn', ask()); await q.text(); if (q.status !== 402) K.push('31 Ocakta başlayan 30 günde şubat sayılmıyor: ' + q.status); } finally { window.Date = Real; }
       }
       r = await fresh({}, [[0, 4]]); if (!r.open) K.push('eski mağazalar çalışmıyor'); const u = r.x.use(); if (u.photos !== 5 || u.pd[day(0).slice(8)] !== 5) K.push('fotoğrafın günü yazılmıyor: ' + JSON.stringify(u));
+      { const l = await (await r.x.post('admin-panel', { key: 'patron', id: 'butik' })).json(); if (!/^https:\/\/veltita\.com\/panel#butik\.[0-9a-f]{48}$/.test(l.link || '')) K.push('panel linki veltita.com değil: ' + String(l.link).slice(0, 40)); }
       if ((await r.x.post('admin-power', { key: 'yanlış', id: 'butik', extra: true })).status !== 401) K.push('yanlış anahtar ek hak veriyor');
       const st = await (await r.x.post('stats', { key: 'patron' })).json().catch(() => ({})), me = (st.shops || []).find(q => q.id === 'butik') || {}; if (me.used !== 5 || me.limit !== 5) K.push('Pano kullanılan hakkı bilmiyor: ' + JSON.stringify([me.used, me.limit]));
     }
@@ -699,6 +700,14 @@ async function siteGate() {
       const r = await ask(u); if (!shut(r)) e.push('başka sitenin içine konabiliyor: ' + u); if (await r.text() !== 'sayfa') e.push('sayfa boş geliyor: ' + u);
     }
     for (const u of ['widget.js', 'engine_shop.js', 'pixel.js', 'worn.js', 'api/shop/butik', 'api/worn', 'demo']) { const r = await ask('https://skystyle.pages.dev/' + u); if (r.headers.has('Content-Security-Policy') || r.headers.has('X-Frame-Options') || r.headers.get('Access-Control-Allow-Origin') !== '*') e.push('mağazaların kullandığı dosyaya kural eklenmiş: ' + u); }
+    // A mistyped address on veltita.com opened our weather app, in Turkish.
+    const app = () => new Response('<title>SkyStyle</title>', { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Access-Control-Allow-Origin': '*' } });
+    for (const u of ['privacy', 'yok-boyle-sayfa', 'app/x', 'index.html', 'favicon.ico', 'robots.txt']) { const r = await ask('https://veltita.com/' + u, app), t = await r.text(); if (r.status !== 404 || /skystyle/i.test(t) || !/Veltita/.test(t) || !/href="\/"/.test(t)) e.push('veltita.com içinde hava uygulaması açılıyor: ' + u); if (!/text\/html/.test(r.headers.get('Content-Type') || '')) e.push('bulunamadı sayfası düz yazı geliyor: ' + u); }
+    for (const u of ['panel', 'veltita', 'demo', 'film', 'stats', 'panel.html']) if ((await ask('https://veltita.com/' + u, app)).status !== 200) e.push('kendi sayfamız kapandı: ' + u);
+    if ((await ask('https://skystyle.pages.dev/yok', app)).status !== 200) e.push('uygulamanın kendi adresi bozuldu');
+    for (const u of ['widget.js', 'pixel.js', 'api/worn']) if ((await ask('https://veltita.com/' + u)).status !== 200) e.push('mağazanın kodu veltita.com adresinden gelmiyor: ' + u);
+    for (const f of ['panel.html', 'demo.html', 'film.html', 'stats.html', 'veltita.html']) { const h = await (await fetch('/' + f)).text(); if (!/rel="icon"[^>]*site\/icon\.svg/.test(h)) e.push(f + ' eski uygulamanın simgesini gösteriyor'); }
+    if (!/https:\/\/veltita\.com\/api\/widget-event/.test(await (await fetch('/pixel.js')).text()) || !/src="https:\/\/veltita\.com\/widget\.js"/.test(await (await fetch('/widget.js')).text())) e.push('mağazaya verilen kodda eski adres var');
     if (!/max-age=\d/.test((await ask('https://veltita.com/')).headers.get('Strict-Transport-Security') || '')) e.push('veltita.com yalnız https demiyor');
     if ((await ask('https://skystyle.pages.dev/stats')).headers.has('Strict-Transport-Security')) e.push('https kuralı başka adrese yayılıyor');
     const moved = await ask('https://veltita.com/veltita.html', () => new Response(null, { status: 308, headers: { Location: '/veltita' } }));

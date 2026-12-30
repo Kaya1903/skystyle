@@ -1,6 +1,6 @@
 // Veltita store widget: one script tag on a Shopify store.
 //
-//   <script src="https://skystyle.pages.dev/widget.js" data-city="Eindhoven"
+//   <script src="https://veltita.com/widget.js" data-city="Eindhoven"
 //           data-lat="51.44" data-lon="5.48" defer></script>
 //
 // On a product page it adds a "Complete the look" block under the add to cart
@@ -12,7 +12,7 @@
 //   1. the store's public catalog (/products.json) is read and labelled with
 //      simple word rules (slot, kind, colour, warmth, formality, pattern),
 //   2. the next two weeks' weather for the store's city comes from Open-Meteo,
-//   3. the SkyStyle engine (engine_shop.js, same rules as the app) builds looks around the
+//   3. our engine (engine_shop.js, same rules as the app) builds looks around the
 //      product on the page, from pieces that are in stock right now.
 // Sold-out pieces never reach the engine, so they leave the look by themselves.
 //
@@ -38,7 +38,7 @@
   const script = document.currentScript;
   const data = (script && script.dataset) || {};
   const cfg = Object.assign({}, data, window.SkyStyleConfig || {});
-  const BASE = cfg.base || (script && script.src ? new URL('.', script.src).href : 'https://skystyle.pages.dev/');
+  const BASE = cfg.base || (script && script.src ? new URL('.', script.src).href : 'https://veltita.com/');
   // The engine in one small file, made by build_engine.py (which also fills in this version).
   const ENGINE_BUILD = 'b6656ea0f8';
   const CATALOG_TTL = 20 * 60 * 1000; // after this the catalog is read again, behind the looks
