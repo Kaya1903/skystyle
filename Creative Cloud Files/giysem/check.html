@@ -668,6 +668,10 @@ async function photoServer() {
       r = await fresh({}, [[-25, 9], [-15, 2], [-1, 2]], [{ until: day(9) }]); if (!r.open) K.push('denemeden önceki fotoğraflar haktan düşülüyor');
       r = await fresh({}, [[-15, 2], [-1, 3]], [{ until: day(9) }, { extra: true }]); if (!r.open) K.push('ek hak verilince fotoğraf çizilmiyor');
       r = await fresh({ start: day(-20) }, [[-15, 5], [-1, 40]], [{ extra: true }]); if (r.open) K.push('ek hak 40 değil');
+      // A photo that came out wrong is our mistake: the owner gives its place back, one at a time, on top of what was bought.
+      r = await fresh({ start: day(-20) }, [[-15, 2], [-1, 3]], [{ back: true }]); if (!r.open) K.push('geri verilen hakla fotoğraf çizilmiyor');
+      r = await fresh({ start: day(-20) }, [[-15, 2], [-1, 5]], [{ back: true }, { back: true }]); if (r.open || r.cfg.extra.n !== 2) K.push('iki kez geri verince 2 hak eklenmiyor: ' + JSON.stringify(r.cfg.extra));
+      r = await fresh({ start: day(-20) }, [], [{ extra: true }, { back: true }]); if ((r.cfg.extra || {}).n !== 41) K.push('geri verilen hak alınan 40 üstüne eklenmiyor');
       r = await fresh({ start: day(-40), extra: { at: day(-40), n: 40 } }, [[-20, 45], [-1, 5]]); if (r.open) K.push('ek hak sonraki 30 günde de sürüyor');
       r = await fresh({ start: day(-40) }, [[-20, 5], [-1, 4]]); if (!r.open) K.push('30 gün dolunca hak yenilenmiyor');
       r = await fresh({}, [[-15, 2], [-1, 3]], [{ until: day(9) }, { monthly: true }]); if (!r.open || r.cfg.start !== day(0) || r.cfg.until || !r.cfg.paid) K.push('aylığa geçince yeni hak başlamıyor: ' + JSON.stringify(r.cfg));
@@ -740,6 +744,7 @@ async function ownerPage() {
   if (!/72 \/ 80.*15 €/s.test(line('Ödeyen')) || /aylığa/.test(line('Ödeyen'))) e.push('ödeyen mağazaya yanlış seçenek yazıyor: ' + line('Ödeyen'));
   if (!D.querySelector('[data-monthly="deneme"]') || D.querySelector('[data-monthly="odeyen"]')) e.push('aylığa geçti düğmesi yanlış mağazada');
   { const b = D.querySelector('[data-extra="deneme"]'); if (!b) e.push('ek hak düğmesi yok'); else { sent.length = 0; b.click(); await wait(50); if (sent.length) e.push('ek hakkı sormadan veriyor'); b.click(); await wait(100); if (JSON.stringify(sent) !== '[{"id":"deneme","extra":true}]') e.push('ek hak yanlış gidiyor: ' + JSON.stringify(sent)); }  sent.length = 0; }
+  { const b = D.querySelector('[data-back="odeyen"]'); if (!b) e.push('tek hak geri verme düğmesi yok'); else { sent.length = 0; b.click(); b.click(); await wait(100); if (JSON.stringify(sent) !== '[{"id":"odeyen","back":true}]') e.push('tek hak yanlış gidiyor: ' + JSON.stringify(sent)); } sent.length = 0; }
   if (!date() || !btn()) e.push('kapatma düğmesi ya da tarih yok'); else {
     date().value = '2027-02-02'; date().dispatchEvent(new W.Event('change', { bubbles: true })); await wait(100);
     if (sent.length) e.push('tarih yazılırken yarım tarih kaydediliyor');

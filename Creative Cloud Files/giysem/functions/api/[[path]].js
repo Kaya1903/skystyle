@@ -438,7 +438,8 @@ async function adminPower(request, env, ip) {
   if (b.on === false) cfg.off = true;
   if (b.on === true) { delete cfg.off; if (isOff(cfg)) delete cfg.until; } // its last day was over: open again, without one
   if (b.monthly === true) { cfg.paid = cfg.start = today(); delete cfg.until; delete cfg.extra; } // it goes on by the month from today
-  if (b.extra === true) { const { at } = periodOf(cfg); cfg.extra = { at, n: (cfg.extra && cfg.extra.at === at ? cfg.extra.n : 0) + EXTRA_PHOTOS }; }
+  // extra: a bought package. back: one photo came out wrong, so its place in the quota goes back to the shop.
+  if (b.extra === true || b.back === true) { const { at } = periodOf(cfg); cfg.extra = { at, n: (cfg.extra && cfg.extra.at === at ? cfg.extra.n : 0) + (b.extra === true ? EXTRA_PHOTOS : 1) }; }
   await env.DATA.put(`shop/${id}`, JSON.stringify(cfg));
   return json(200, { ok: true, shop: await shopView(env, id) });
 }
