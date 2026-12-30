@@ -36,7 +36,7 @@
 
 import { STYLIST_GUIDE } from '../../cloudflare/stylist_guide.js';
 import { buildOutfits, stylistCandidates, ENGINE_VERSION } from '../../engine.js';
-import { wornPrompt, storeWornPrompt, MODELS, modelPrompt, checkPrompt, CHECK_SCHEMA, faultsOf, repairPrompt, pickPrompt, aboutOf, PICK_SCHEMA, picksOf, hasFall, nearOf } from '../../worn.js';
+import { wornPrompt, storeWornPrompt, MODELS, modelPrompt, checkPrompt, CHECK_SCHEMA, faultsOf, repairPrompt, pickPrompt, aboutOf, PICK_SCHEMA, picksOf, hasFall, nearOf, afterRepair } from '../../worn.js';
 import { PLANS, PHOTO_COST_USD } from '../../plans.js';
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
@@ -822,7 +822,7 @@ async function askCheck(env, photo, look, refs, portrait) {
     const said = saidOf(j);
     let answer = null;
     try { answer = JSON.parse(said); } catch { /* cut off or refused: not checked */ }
-    return { faults: faultsOf(answer, look.pieces.length, !!portrait, look.barefoot, look.tiny, look.shots, look.shaped), usd: usdOf(j.usage, CHECK_USD) };
+    return { faults: faultsOf(answer, look.pieces.length, !!portrait, look.barefoot, look.tiny, look.shots, look.shaped, look.legless), usd: usdOf(j.usage, CHECK_USD) };
   } catch { return { faults: null, usd: 0 }; }
 }
 // Makes the photo, has it checked, has only the faults repaired (once) and checked again.
@@ -853,6 +853,7 @@ async function checkedPhoto(env, look, refs, portrait, { quick = false, drawn } 
     usd += second.usd;
     const again = await checkPhoto(env, second, look, refs, portrait);
     usd += again.usd;
+    again.faults = afterRepair(seen.faults, again.faults);
     if (again.faults && !serious(again.faults)) return { photo: second, held: false, usd, saw };
     saw.after = again.faults ? words(again.faults) : 'the second check gave no answer';
     // Alike but not exact is shown with a note: no photo at all is worse for whoever waited for it.
@@ -994,7 +995,7 @@ async function pickPhotos(env, host, product, piece, named) {
   const all = every.slice(from, from + PICK_MOST), urls = all.map(src => photoUrl(host, src, 512));
   if (!urls.length || urls.some(u => !u)) return null;
   const what = `${named}${colorOf(product, idx, idx - from + 1)}`, about = aboutOf(product.description);
-  const key = `wpick/${(await sha256(JSON.stringify([8, host, product.handle, what, all, about]))).slice(0, 40)}`, most = ['shoes', 'accessory'].includes(piece.slot) ? 2 : 3;
+  const key = `wpick/${(await sha256(JSON.stringify([9, host, product.handle, what, all, about]))).slice(0, 40)}`, most = ['shoes', 'accessory'].includes(piece.slot) ? 2 : 3;
   // When the model took every photo for another product, the name misled it: then the page's own photo
   // is used, if that shows the front (loose: the ones that do).
   const use = (got, usd) => ({ ...got, photos: got.photos ? got.photos.map(n => n + from) : (got.loose || []).includes(idx - from) ? [idx] : null, usd });
@@ -1015,7 +1016,7 @@ async function pickPhotos(env, host, product, piece, named) {
     usd = usdOf(j.usage, CHECK_USD);
     const answer = JSON.parse(saidOf(j));
     if (!Array.isArray(answer.photos) || !answer.photos.length) return { photos: [idx], back: '', usd };
-    const got = picksOf(answer, urls.length, most, hasFall(piece)) || { photos: null, back: '', loose: answer.photos.every(x => x.product === 'other') ? answer.photos.filter(x => x.side === 'front').map(x => x.image - 1) : [] };
+    const got = picksOf(answer, urls.length, most, hasFall(piece), piece.slot === 'shoes') || { photos: null, back: '', loose: answer.photos.every(x => x.product === 'other') ? answer.photos.filter(x => x.side === 'front').map(x => x.image - 1) : [] };
     await env.DATA.put(key, JSON.stringify(got), { expirationTtl: PICK_KEEP_SECONDS }).catch(() => {});
     return use(got, usd);
   } catch { return usd ? { photos: [idx], back: '', usd } : null; }

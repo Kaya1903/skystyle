@@ -120,6 +120,8 @@ const typeOf = it => (it.kind === 'longsleeve' && !/long|lang|lunga|larga|uzun|h
 const hooded = it => it.kind === 'scarf' && /\b(hood(ed)?|balaclava|(part|half) (hat|hood|beanie)|(on|over|around|round) (the |your |her |his )?(neck and )?head)\b/i.test(it.facts || '');
 const called = it => `the ${hooded(it) ? 'hood with scarf ends' : typeOf(it)} "${it.name}"${it.brand ? ` (brand: ${it.brand})` : ''}`;
 const span = (from, n) => (n === 1 ? `Image ${from}` : `Images ${Array.from({ length: n - 1 }, (_, k) => from + k).join(', ')} and ${from + n - 1}`);
+// A look without anything for the legs (a shop that sells none): the model needs something plain there.
+const noLegs = pieces => !pieces.some(it => it.slot === 'bottom');
 function storeRecipe(who, pieces, model) {
   const [she, her] = who === 'woman' ? ['She', 'her'] : ['He', 'his'];
   const wear = it => {
@@ -146,7 +148,7 @@ function storeRecipe(who, pieces, model) {
     if (it.fall) return `${span(from, it.shots)}: one single piece, ${called(it)}, in ${it.shots} photos${wear(it)}. Image ${from} shows it best and decides its shape, color, fastening and details. Image ${from + 1} is there for its length ${it.fit ? 'and looseness ' : ''}alone: it reaches as far down the body as it does there, measured by the knees and the feet${it.fit ? ', and stands as far away from the body' : ''}; take nothing else from it, not the clothes worn with it.${it.shots > 2 ? ` Image ${from + 2} only shows one part up close.` : ''}${ends}`;
     return `${span(from, it.shots)}: one single piece, ${called(it)}, in ${it.shots} photos${wear(it)}. Image ${from} shows it best and decides its shape, color, fastening and details; the other${it.shots > 2 ? 's' : ''} only show${it.shots > 2 ? '' : 's'} how it hangs when worn or one part up close.${ends}`;
   });
-  const barefoot = !pieces.some(it => it.slot === 'shoes');
+  const barefoot = !pieces.some(it => it.slot === 'shoes'), legless = noLegs(pieces);
   const intro = model
     ? `Make one full-length fashion catalog photo of the person in image 1 wearing exactly the pieces listed here, all together.\nImage 1: the person, an adult ${who}, ${model.look}. Keep this person's face, skin, hair and hairstyle, age and build the same, so that anyone sees it is the same person. Do not copy the clothes, pose or framing of image 1.\nEvery other image is there for ONE piece only:\n`
     : `Make one full-length fashion catalog photo of a young ${who} wearing exactly the pieces listed here, all together. Each reference image is there for ONE piece only:\n`;
@@ -159,7 +161,7 @@ function storeRecipe(who, pieces, model) {
     + 'Match every shade to its photo, undertone included (a greenish grey stays greenish). Shades stay as photographed; only when a piece\'s name says a clearly different color than its photo shows for that part (the name says green, the photo shows blue), follow the name.\n'
     + others
     + 'Whatever belongs to a listed piece stays on it: its own belt or tie belt (left hanging in its loops when the piece is worn open), hood, collar, buckles, straps, trims and labels.\n'
-    + `Add nothing that is not on the list: no jewellery, separate belt, hat or extra layer that isn't listed.${barefoot ? ' No shoes are on the list: use plain flat black shoes that stay in the background.' : ''}\n`
+    + `Add nothing that is not on the list: no jewellery, separate belt, hat or extra layer that isn't listed.${barefoot ? ' No shoes are on the list: use plain flat black shoes that stay in the background.' : ''}${legless ? ' No trousers, skirt or dress are on the list: use plain dark straight trousers that stay in the background.' : ''}\n`
     + `An ordinary person, not a giant or a fashion drawing: average height (about ${who === 'woman' ? '1.66' : '1.78'} m), about seven heads tall, so the head is not small for the body, with a neck, shoulders and limbs of normal size. Every piece sits on the body as loose or as close as in its own photos: a roomy one stays roomy.\n`
     + `${she} faces the camera in a relaxed, natural stance: weight on one leg, shoulders loose, arms slightly bent, seen from chest height at a distance of about four metres. The whole person, from hair to shoes, takes up about four fifths of the height of the picture, with clear empty space above the head and below the shoes. Every listed piece stays in full view. Plain light grey studio background, soft even light, sharp focus, natural skin, realistic face and hands.`;
 }
@@ -187,7 +189,7 @@ export function storeWornPrompt(who, pieces, { model } = {}) {
   // shaped: which pieces have a length that counts (not trousers, a finger more over the shoe is no fault).
   // tiny: which pieces are only a thin line in the photo (faultsOf).
   // order: which of the given pieces is image 1, 2, ... in the recipe (after the portrait, when there is one).
-  return { refPrompt: storeRecipe(who, clean, person), pieces: clean.map(called), order: clean.map(x => x.from), barefoot: !clean.some(x => x.slot === 'shoes'), tiny: clean.map(x => x.kind === 'belt'), shots: clean.map(x => x.shots), backs: clean.map(x => x.back), ends: clean.map(x => x.ends), falls: clean.map(x => x.fall), shaped: clean.map(x => x.slot !== 'accessory' && (x.slot !== 'bottom' || (NO_LEGS.includes(x.kind) && !/shorts/.test(x.kind)))) };
+  return { refPrompt: storeRecipe(who, clean, person), pieces: clean.map(called), order: clean.map(x => x.from), barefoot: !clean.some(x => x.slot === 'shoes'), ...(noLegs(clean) ? { legless: true } : {}), tiny: clean.map(x => x.kind === 'belt'), shots: clean.map(x => x.shots), backs: clean.map(x => x.back), ends: clean.map(x => x.ends), falls: clean.map(x => x.fall), shaped: clean.map(x => x.slot !== 'accessory' && (x.slot !== 'bottom' || (NO_LEGS.includes(x.kind) && !/shorts/.test(x.kind)))) };
 }
 
 const text = { type: 'string' }, yes = { type: 'boolean' };
@@ -214,11 +216,12 @@ export function pickPrompt(piece, count, about = '') {
     + 'ends: where the product ends on the body of the people who wear it in these photos, as exactly as you can: waist, hip, mid-thigh, just above the knee, below the knee, mid-calf, ankle or floor; for shoes how high the shaft comes. Add the form of the hem when it is special: gathered inwards like a bubble, ruffled, uneven, cut off raw. When nobody wears it in a photo, take it from the shop\'s text; leave it empty when that says nothing either and its hem is plain.\n'
     + 'fit: how the product sits on the people who wear it, in a few words: close to the body, regular, loose, boxy, or oversized, and where it is widest. When nobody wears it, take it from the shop\'s text or leave it empty. Empty for shoes and accessories too.\n'
     + 'facts: from the shop\'s text, at most 15 words, only what helps to draw the product and what no photo contradicts: the material and whether it is thin or thick, how it closes, the strap or handle of a bag, how an unusual piece is worn. No numbers of buttons or pockets, no sizes, no praise. Leave it empty when there is no text or it adds nothing.\n'
-    + 'back_design: what a customer sees only on the back of this product, such as a print or lettering. Leave it empty when the back is plain or not shown.';
+    + 'back_design: what a customer sees only on the back of this product, such as a print or lettering. Leave it empty when the back is plain or not shown.\n'
+    + 'front_too: true when the front of the product shows that same print, pattern, motif or lettering as well, whole or in part; false when the front is without it or nothing is on the back.';
 }
 export const PICK_SCHEMA = object({
   photos: list(object({ image: { type: 'integer' }, product: { type: 'string', enum: ['yes', 'other', 'unsure'] }, side: { type: 'string', enum: ['front', 'back', 'side', 'detail'] }, alone: yes, whole: yes, clear: { type: 'integer', enum: [1, 2, 3] }, adds: text })),
-  best: { type: 'integer' }, own_belt: yes, ends: text, fit: text, facts: text, back_design: text,
+  best: { type: 'integer' }, own_belt: yes, ends: text, fit: text, facts: text, back_design: text, front_too: yes,
 });
 const UNSEEN = /\b(back|rear|behind|inside|interior|inner|lining|lined)\b/i; // told about those, the drawer puts them on the front
 // { photos: up to three places in the shop's list (from 0), the main one first, back }, or null when no
@@ -229,12 +232,14 @@ const LONG = /\b(knees?|calf|calves|shins?|ankles?|floor|midi|maxi)\b/i;
 export const hasFall = it => ['outer', 'mid', 'top'].includes(it.slot) || (it.slot === 'bottom' && ['dress', 'skirt', 'jumpsuit'].includes(it.kind));
 // So does a piece that stands far away from the body: from a photo of it lying flat it came out narrow.
 const ROOMY = /\b(over-?sized|(very|extra|extremely) (loose|wide|roomy|baggy|full)|boxy|cocoon\w*|voluminous)\b/i;
-export function picksOf(answer, count, most = 3, long = false) {
+// sides: shoes, which are photographed from their side: that is their front.
+export function picksOf(answer, count, most = 3, long = false, sides = false) {
   if (!answer || !Array.isArray(answer.photos)) return null;
   const seen = new Set(), all = answer.photos.filter(x => x && x.image >= 1 && x.image <= count && !seen.has(x.image) && seen.add(x.image) && x.product !== 'other');
   const worth = x => (x.product === 'yes' ? 8 : 0) + (x.alone && x.whole ? 6 : 0) + (x.whole ? 3 : 0) + x.clear + (x.image === answer.best ? 1.5 : 0);
   const best = l => [...l].sort((a, b) => worth(b) - worth(a) || a.image - b.image);
-  const fronts = best(all.filter(x => x.side === 'front'));
+  let fronts = best(all.filter(x => x.side === 'front'));
+  if (sides && !fronts.length) fronts = best(all.filter(x => x.side === 'side' && x.product === 'yes' && x.whole && x.clear >= 2));
   if (!fronts.length) return null;
   const main = fronts[0], out = [main];
   // One clear photo of the whole piece by itself is enough: every other one brings clothes that are not for
@@ -247,7 +252,7 @@ export function picksOf(answer, count, most = 3, long = false) {
   // A detail the front does not show, such as a stripe down the side; not for small pieces that are clear already.
   const extra = enough && most < 3 ? null : best(all.filter(x => x !== tall && ['side', 'detail'].includes(x.side) && String(x.adds || '').trim() && x.clear >= 2))[0];
   if (extra) out.push(extra);
-  return { photos: out.slice(0, most).map(x => x.image - 1), back: String(answer.back_design || '').replace(/\s+/g, ' ').trim().slice(0, 160).replace(/[. ]+$/, ''), belt: answer.own_belt === true, ...(tall ? { fall: true } : {}), facts: String(answer.facts || '').replace(/\s+/g, ' ').replace(/ and (?:(?! and )[^;,])*/g, m => (UNSEEN.test(m) ? '' : m)).split(/([;,])\s*/).reduce((l, x, i, all) => (i % 2 || !x.trim() || UNSEEN.test(x) ? l : l + (l ? `${all[i - 1]} ` : '') + x.trim()), '').slice(0, 140).replace(/[. ]+$/, ''), fit: String(answer.fit || '').replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[. ]+$/, ''), ends: String(answer.ends || '').replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '') };
+  return { photos: out.slice(0, most).map(x => x.image - 1), back: answer.front_too === true ? '' : String(answer.back_design || '').replace(/\s+/g, ' ').trim().slice(0, 160).replace(/[. ]+$/, ''), belt: answer.own_belt === true, ...(tall ? { fall: true } : {}), facts: String(answer.facts || '').replace(/\s+/g, ' ').replace(/ and (?:(?! and )[^;,])*/g, m => (UNSEEN.test(m) ? '' : m)).split(/([;,])\s*/).reduce((l, x, i, all) => (i % 2 || !x.trim() || UNSEEN.test(x) ? l : l + (l ? `${all[i - 1]} ` : '') + x.trim()), '').slice(0, 140).replace(/[. ]+$/, ''), fit: String(answer.fit || '').replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[. ]+$/, ''), ends: String(answer.ends || '').replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '') };
 }
 
 // ---- The check: every new photo is compared with the shop's own photos before a shopper
@@ -257,7 +262,7 @@ export function picksOf(answer, count, most = 3, long = false) {
 const starts = (count, shots = []) => Array.from({ length: count }).reduce((l, _, i) => [...l, l[i] + (shots[i] || 1)], [2]);
 export function checkPrompt(pieces, hasModel, shots = [], backs = [], ends = [], falls = []) {
   const first = starts(pieces.length, shots);
-  const list = pieces.map((p, i) => `${span(first[i], shots[i] || 1)}: ${p}${shots[i] > 1 ? `, the same single piece in ${shots[i]} photos; where they differ, image ${first[i]} counts. ${falls[i] ? `Only for its length, look at image ${first[i] + 1}. ` : ''}Answer for it once, as image ${first[i]}` : ''}.${backs[i] ? ` Only on its back: ${backs[i]}. When that shows on its front in image 1, it is a serious difference.` : ''}${ends[i] ? ` On the body it ends here: ${ends[i]}.` : ''}`);
+  const list = pieces.map((p, i) => `${span(first[i], shots[i] || 1)}: ${p}${shots[i] > 1 ? `, the same single piece in ${shots[i]} photos; where they differ, image ${first[i]} counts. ${falls[i] ? `Only for its length, look at image ${first[i] + 1}. ` : ''}Answer for it once, as image ${first[i]}` : ''}.${backs[i] ? ` Only on its back: ${backs[i]}. When that shows on its front in image 1, it is a serious difference; but when image ${first[i]} itself shows it on the front as well, forget this note.` : ''}${ends[i] ? ` On the body it ends here: ${ends[i]}.` : ''}`);
   if (hasModel) list.push(`Image ${first[pieces.length]}: the portrait of the model who should be in image 1.`);
   return `Image 1 is a new catalog photo of a model wearing ${pieces.length} pieces of a shop. The other images are the shop's own photos, each there for one piece only (ignore the people and other clothes in them):\n${list.join('\n')}\n\n`
     + 'You are the last check before customers see image 1. A customer must get exactly what image 1 shows.\n'
@@ -282,7 +287,8 @@ export const CHECK_SCHEMA = object({
 // a small fault: a good photo of five pieces was once thrown away for that. Its color, two things, or a
 // part that is missing, stay serious. A coat's own belt is part of the coat and not of this.
 const MAKE = /\b(weaves?|woven|braid(s|ed|ing)?|plait(s|ed)?|textures?|textured|grain|smooth|shin[ey]|sheen|matte?|buckles?|stitch(es|ing)?|keepers?|loops?|holes?|tips?)\b/i; // how it is made
-export function faultsOf(answer, count, hasModel, barefoot, tiny = [], shots = [], shaped = []) {
+// legless: the look has nothing for the legs, so the recipe asked for plain trousers.
+export function faultsOf(answer, count, hasModel, barefoot, tiny = [], shots = [], shaped = [], legless = false) {
   const first = starts(count, shots); // from here on a piece is its place in the look + 2 again, as in repairPrompt
   if (!answer || !Array.isArray(answer.pieces) || !Array.isArray(answer.extras) || !Array.isArray(answer.body) || typeof answer.same_person !== 'boolean') return null;
   const clean = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -299,11 +305,15 @@ export function faultsOf(answer, count, hasModel, barefoot, tiny = [], shots = [
   }
   // A look without shoes gets plain black ones from the recipe: those are no fault.
   const ours = x => barefoot && /\bblack\b/i.test(x) && /\b(shoes?|flats?|loafers?|pumps?|ballerinas?)\b/i.test(x) && !/\b(bags?|belts?|hats?|scar(f|ves)|coats?|jackets?|jewell?e?ry)\b/i.test(x);
-  answer.extras.map(clean).filter(x => x && !ours(x)).forEach(x => out.push({ image: null, what: `remove what is not part of the look: ${x}`, serious: true }));
+  const plain = x => legless && /\b(trousers|pants|jeans|leggings)\b/i.test(x) && !/\b(bags?|belts?|hats?|scar(f|ves)|coats?|jackets?|tops?|shirts?|sweaters?|jewell?e?ry|prints?|printed|pattern(ed)?|logos?|lettering|strip(es?|ed|y)|check(s|ed|ered)?|plaid|tartan|leopard|zebra|animal|snake\w*|floral|flowers?|dots?|dotted|sequin(s|ed)?|studs?|studded|embroider\w*|camo\w*|metallic|glitter\w*|lace)\b/i.test(x);
+  answer.extras.map(clean).filter(x => x && !ours(x) && !plain(x)).forEach(x => out.push({ image: null, what: `remove what is not part of the look: ${x}`, serious: true }));
   answer.body.map(clean).filter(Boolean).forEach(x => out.push({ image: null, what: `correct the anatomy: ${x}`, serious: true }));
-  if (hasModel && !answer.same_person) out.push({ image: count + 2, what: 'the face, skin and hair are not those of this person', serious: true });
+  if (hasModel && !answer.same_person) out.push({ image: count + 2, what: 'the face, skin and hair are not those of this person', serious: true, face: true });
   return out;
 }
+// After a repair. When the first look at the photo knew the face and the repair had nothing to do with it, a
+// second look that doubts it, with nothing else serious to say, is a slip: two good photos were hidden for that alone.
+export const afterRepair = (before, after) => (after && before && !before.some(f => f.face) && after.filter(f => f.serious).every(f => f.face) ? after.filter(f => !f.face) : after);
 // The pieces (places in the look) that came out alike but not exact, when that is all that is wrong: such
 // a photo is shown, with a note that names them. null: something a note can't make good, or more than two.
 export function nearOf(faults) {
