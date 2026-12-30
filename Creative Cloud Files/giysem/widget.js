@@ -73,7 +73,7 @@
   // ---------- labelling a store product ----------
   // Rules run over the title and product type first (they name the garment),
   // then the description and tags for material, pattern and fit.
-  const SKIP = /\b(mystery box|cadeauverpakking|socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens?|wanten|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|pyjamas?|pajamas?|bra|bralettes?|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit|stickers?|nails?|nail polish|tanning|sunscreen|lotion|shampoo|conditioner|serum|deodorant|mascara|lipstick|soap|diffuser|body (cream|wash|oil|butter|scrub|milk|mist))\b/i;
+  const SKIP = /\b((?:beauty|make-?up|cosmetics?|toiletry|laundry|lunch) ?(?:bags?|cases?|pouch|pouches|tas|tasje)|toilettas(?:je)?|toiletry|trousse de (?:toilette|maquillage)|kulturtasche|kosmetiktasche|neceser|mystery box|cadeauverpakking|socks?|sokken|chaussettes|gift ?card|cadeaukaart|cards?|posters?|flowers?|candles?|necklaces?|earrings?|bracelets?|rings?|charms?|pendants?|jewel(le)?ry|sieraden|reading glasses|leesbril|kids|baby|gloves?|handschoenen|mittens?|wanten|headband|hair ?clip|scrunchie|keychain|sleutelhanger|mug|book|perfume|parfum|candle|lingerie|pyjamas?|pajamas?|bra|bralettes?|briefs?|underwear|bikini|swim|straps?|extra|gift ?wrap|gift ?box|vouchers?|samples?|hangers?|keyrings?|spray|care kit|stickers?|nails?|nail polish|tanning|sunscreen|lotion|shampoo|conditioner|serum|deodorant|mascara|lipstick|soap|diffuser|body (cream|wash|oil|butter|scrub|milk|mist))\b/i;
   // Shelves with no clothes on them, whatever a title there sounds like ("top coat", "Es Cap").
   const OTHER_SHELF = /\b(beauty|cosmetics?|make-?up|skin ?care|hair ?care|body ?care|nail \w+|home|living|interior|kitchen|garden|electronics?|stationery|food|toys?|verzorging|wonen)\b/i;
   // Shops without product types mark their hair and skin care in the tags.
@@ -229,6 +229,7 @@
     if (small) return null;
     const calm = title.replace(/\blingerie (?=detail)|\bbaby (?=alpaca|cashmere|cotton|merino|cord|llama|blue|pink|yellow|green|lilac|(ringer )?tee|t\b)|\bextra (?=white|black)|\bstraps? (?=top|dress|salopette)/gi, ' ');
     if (tags.some(t => CARE_TAG.test(t)) || (p.options || []).some(o => ((o && o.values) || []).some(v => /^\d+ ?ml$/i.test(String(v).trim())))) return null;
+    if (/\bwash ?bags?\b/i.test(title) && !/\b(stone|acid|enzyme|garment|vintage|light|mid|medium|dark|black|blue|grey|gr[ae]y)[- ]?wash ?bags?\b/i.test(title)) return null; // a stone wash bag is a bag
     if (SKIP.test(garment ? calm.replace(/\b(flowers?|spray|charms?|stickers?)\b/gi, ' ') : title) || OTHER_SHELF.test(type) || (SKIP.test(type) && !KINDS.some(([re]) => re.test(title)))) return null;
     // "Knit beanie", "sweater hat", "boot bag": the last word says what it is, and the
     // shop's own product type settles it when the two disagree.
@@ -308,7 +309,7 @@
     if (fit === 'women' && kind === 'puffer') kind = 'pufferw';
     if (kind === 'jacket' && /\bcropped\b/i.test(head)) kind = 'cropjacket';
     if (kind === 'longsleeve' && /\b(knit|wool|cashmere|merino|alpaca|mohair|gebreid|tricot)\b/i.test(all)) kind = 'sweater';
-    if (kind === 'longsleeve' && /\b(sleeveless|mouwloos|strap)\b/i.test(all)) kind = 'tank';
+    if (kind === 'longsleeve' && /\b(sleeveless|mouwloos|straps?|spaghetti\w*|camisole|cami)\b/i.test(all) && !/\blong[- ]?sleeve[ds]?\b|\blang[aä]rm|\blange mouw|\bmanches longues\b|\bmangas? largas?\b|\bmaniche lunghe\b|uzun kol|dług\w* rękaw/i.test(all)) kind = 'tank';
     if (kind === 'longsleeve' && /\bshort sleeves?|korte mouw/i.test(all)) kind = 'tee';
 
     let warmth = BASE_WARMTH[kind] || 3;
@@ -345,6 +346,10 @@
       : /\b(dots?|dotted|polka|stip|stippen|gestipte?|pois)\b/i.test(head) ? 'dots'
       : /\b(floral|flowers?|bloemen|fleurs?|fleuri)\b/i.test(head) ? 'floral'
       : /\b(print|printed|paisley|leopard|luipaard|animal|graphic|motif|zebra|snake|slang)\b/i.test(head) ? 'print' : 'solid';
+    // Made for the gym or the rain, not for an everyday look: only worn with its own page, or when the shop has little else.
+    const gym = (kind === 'leggings' && /\b(compressi\w+|sport\w*|yoga|gym|work-?outs?|running|training|fitness|hardloop\w*)\b/i.test(all))
+      || (slot === 'bottom' && /\b(rain ?(pants|trousers)|regenbroek\w*|regenhose\w*|pantalon de pluie|ski ?(pants|broek|hose|trousers)|skibroek\w*|skihose\w*)\b/i.test(head))
+      || (slot === 'top' && /\b(bh|sport-?bh|(sports? ?)?bras?)\b/i.test(type));
     const silhouette = /\b(barrel|balloon|wide|wijde|flared?|palazzo|large)\b/i.test(head) ? 'wide'
       : /\b(oversized?)\b/i.test(head) ? 'oversized'
       : /\b(relaxed|loose|baggy|slouchy)\b/i.test(head) ? 'relaxed'
@@ -364,6 +369,9 @@
       color: colors[0], color2: pattern !== 'solid' ? colors[1] : undefined,
       rainproof: /\b(waterproof|water-?repellent|waterdicht|waterafstotend|imperm[eé]able|rain ?proof)\b/i.test(all) && (slot === 'outer' || slot === 'shoes'),
       windproof: /\b(windproof|wind-?resistant|winddicht)\b/i.test(all) && slot === 'outer',
+      gym: gym || undefined,
+      whole: (kind === 'jumpsuit' && WHOLE.test(all) && !STRAPS.test(all)) || undefined,
+      fussy: (slot === 'accessory' && ['bag', 'tote', 'crossbody'].includes(kind) && FUSSY.test(all)) || undefined,
     };
   }
 
@@ -414,7 +422,8 @@
 
   // A dress is a look of its own: no blouse or shirt with it, at most a jumper over a thin
   // one in the cold. Overalls are the exception, they need something underneath.
-  const isDress = i => ['dress', 'jumpsuit'].includes(i.kind) && !/\b(overalls?|dungarees?|salopette|tuinbroek|latzhose|pinafore)\b/i.test(i.name || '');
+  // Some shops call a boilersuit with sleeves "overalls" (whole): a sweater over that one makes it look like trousers.
+  const isDress = i => ['dress', 'jumpsuit'].includes(i.kind) && (i.whole || !/\b(overalls?|dungarees?|salopette|tuinbroek|latzhose|pinafore)\b/i.test(i.name || ''));
   function dressAlone(items, self, chilly) {
     const dress = items.find(isDress);
     const alone = dress && self.slot !== 'top';
@@ -430,11 +439,18 @@
   // up to 50 pieces a slot, every kind in turn, a different part on every page. That
   // way a shop of 3,000 is as quick as one of 300 and all of its stock gets shown.
   const SHELF = 50;
+  // Overalls with sleeves or a shirt front (WHOLE) are a boilersuit; with a bib and straps they need a top.
+  const WHOLE = /\b(long sleeves?|lange mouw(en)?|(shirt )?collar|kraag|knoopsluiting|button(ed)?[- ](through|front))\b/i;
+  const STRAPS = /\b((shoulder )?straps?|bib|dungarees?|salopette|bretels?|schouderband(en|jes)?|sleeveless|mouwloos|buckles?|gespen?|tr[aä]gern?|latz|bretelles?|bavette|tirantes|peto|szelk\w*)\b/i;
+  // Studs, beads or fringe all over a bag: a model photo never gets them right.
+  const FUSSY = /(^|[^\p{L}])(studs|studded|rivets|bead(s|ed)|fring(e|es|ed)|sequin\p{L}*|rhinestones?|crystals|embroider\p{L}*|nieten|kralen|franjes?|fransen|pailletten|perlen|geborduurd\p{L}*|bestickt\p{L}*|strass|clous|clouté\p{L}*|perles|franges|brodé\p{L}*|tachuelas|flecos|bordad\p{L}*|borchie|frange|perline|ricamat\p{L}*|ćwiek\p{L}*|cekin\p{L}*|haftowan\p{L}*|frędzl\p{L}*|zımba\p{L}*|boncuk\p{L}*|püskül\p{L}*)(?![\p{L}])/iu;
   function shelves(all, self, date, turn, chilly) {
     const mix = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; };
     const out = [self];
     for (const slot of ORDER) {
       let pool = all.filter(i => i.slot === slot && i.id !== self.id);
+      // The first look is the one most photos are asked of: a plain bag there, when the shop has a few.
+      if (slot === 'accessory' && !turn && pool.filter(i => ['bag', 'tote', 'crossbody'].includes(i.kind) && !i.fussy).length >= 2) pool = pool.filter(i => !i.fussy);
       // Rain, and hardly anything waterproof in the shop: that one parka would be on every
       // page. Two pages out of three look at the rest of the shelf first.
       const few = ['outer', 'shoes'].includes(slot) ? pool.filter(i => i.rainproof) : [];
@@ -640,6 +656,16 @@
       // With only one or two waterproof pieces in the shop, every second look would show them.
       if (w.rain >= 50 && (slot === 'shoes' || slot === 'outer') && pool.filter(i => i.rainproof).length >= 4) pool = some(pool, i => i.rainproof && (used.get(i.id) || 0) < 2);
       pool = some(pool, i => !used.has(i.id) || (i.rainproof && w.rain >= 50 && used.get(i.id) < 2));
+      // The shop's only warm coat was in all four looks: unless it freezes, a later one may take a jacket over its knit.
+      // Not in the rain, and with nothing but warm tops under it.
+      if (slot === 'outer' && want >= 4 && w.feelsLike > 2 && w.rain < 50 && pool.length && pool.every(i => used.has(i.id))) {
+        const jackets = all.filter(i => i.slot === 'outer' && !used.has(i.id) && i.warmth >= 3 && i.kind !== 'vest' && !isLight(i));
+        const thin = i => i.slot === 'top' && i.warmth < 3, tops = out.filter(i => i.slot === 'top');
+        if (jackets.length && (self.slot === 'top' ? !thin(self) : !tops.length || !tops.every(thin))) {
+          pool = jackets;
+          for (let k = out.length - 1; k >= 0; k--) if (thin(out[k])) out.splice(k, 1);
+        }
+      }
       if (role === 'smart' && slot === 'outer' && want < 4) pool = some(pool, isSmart);
       if (role === 'smart' && body({ slot })) pool = some(some(pool, i => !isEasy(i)), isSmart);
       if (role === 'day' && body({ slot })) pool = some(pool, i => !isSmart(i));
@@ -672,7 +698,9 @@
       // Nor a blazer or denim jacket instead of a coat, when the shop has one.
       const coats = w.feelsLike <= 6 && all.some(i => i.id !== self.id && i.slot === 'outer' && i.kind !== 'vest' && i.warmth >= 4 && !isLight(i));
       const out = i => cold(i) || (coats && isLight(i)) || (noThin && isThin(i)) || (roomy && i.slot === 'outer' && !ROOMY.includes(i.kind)) || (self.slot === 'top' && isDress(i));
-      const stock = all.filter(i => i.id === self.id || !out(i));
+      const others = (i, test) => all.filter(x => x.slot === i.slot && !test(x)).length >= 3, bare = i => ['shorts', 'minishorts'].includes(i.kind);
+      const odd = i => (i.gym && !self.gym && others(i, x => x.gym)) || (chilly && bare(i) && others(i, x => bare(x) || x.gym));
+      const stock = all.filter(i => i.id === self.id || !(out(i) || odd(i)));
       const byId = new Map(stock.map(i => [i.id, i]));
       const looks = [], made = [], used = new Map(), seen = new Set();
       let knit = 0;
@@ -716,7 +744,7 @@
       // weather than what hangs there now, and nothing the rest of the look can't be worn with.
       const options = (items, old, pool) => {
         const knit = items.some(i => i.slot === 'mid'), gown = items.some(isDress);
-        return pool.filter(i => i.slot === old.slot && !items.some(x => x.id === i.id) && forThem(i) && !out(i) && isDress(i) === isDress(old)
+        return pool.filter(i => i.slot === old.slot && !items.some(x => x.id === i.id) && forThem(i) && !out(i) && !odd(i) && isDress(i) === isDress(old)
           && (i.slot === 'accessory' ? sort(i) === sort(old) || (chilly && ['bag', 'warm'].includes(sort(i)) && ['bag', 'warm'].includes(sort(old))) : off(i) <= Math.max(1, off(old)))
           && !(i.slot === 'top' && gown && i.kind !== 'sweater') && !(chilly && isThin(i) && !knit && !gown)
           && !(i.slot === 'outer' && ((chilly && coat(old) && !coat(i)) || (knit && ROOMY.includes(old.kind) && !ROOMY.includes(i.kind)))));
@@ -745,7 +773,7 @@
       return {
         looks, weather: w, inSeason: w === weather, options, swap,
         // Pieces that came in later (the rest of a big shop) join from here on.
-        join(items) { for (const i of items) if (!byId.has(i.id) && forThem(i) && !out(i)) { byId.set(i.id, i); stock.push(i); } },
+        join(items) { for (const i of items) if (!byId.has(i.id) && forThem(i) && !out(i) && !odd(i)) { byId.set(i.id, i); stock.push(i); } },
         more() {
           if (looks.length >= 4) return false;
           const role = roles.shift();
@@ -947,7 +975,7 @@
   //   rest: a promise of the complete, fresh catalog, or null when first is already that
   //   old: first is a kept copy from a while ago, so prices and stock may have moved
   async function openCatalog(shopFit) {
-    const key = `skystyle:catalog3:${location.host}`; // 3: with prices on the items
+    const key = `skystyle:catalog4:${location.host}`; // the number goes up when label() reads products differently, or old readings stay
     // Names, links and prices belong to one language and market of the shop: a copy made
     // before the shopper switched is not used.
     const at = [shopRoot(), document.documentElement.lang, window.Shopify && window.Shopify.currency && window.Shopify.currency.active].join('|');
@@ -986,7 +1014,7 @@
         // a big catalog is kept with fewer photos, a huge one is read again on each page.
         let text = JSON.stringify(out);
         if (text.length > 1.5e6) text = JSON.stringify({ ...out, cards: Object.fromEntries(Object.entries(out.cards).map(([h, c]) => [h, { ...c, imgs: c.imgs.slice(0, 2) }])) });
-        try { ['catalog', 'catalog2'].forEach(k => localStorage.removeItem(`skystyle:${k}:${location.host}`)); if (text.length > 2.4e6) localStorage.removeItem(key); else localStorage.setItem(key, text); } catch { /* full or blocked: fine */ }
+        try { ['catalog', 'catalog2', 'catalog3'].forEach(k => localStorage.removeItem(`skystyle:${k}:${location.host}`)); if (text.length > 2.4e6) localStorage.removeItem(key); else localStorage.setItem(key, text); } catch { /* full or blocked: fine */ }
       };
       keep();
       // Pieces whose colour has a name no word list knows ("Rocky Road"): read it from
@@ -1076,8 +1104,12 @@
     const floats = f => { for (let e = f; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') return true; return false; };
     const seen = [...document.querySelectorAll('form[action*="/cart/add"]')].filter(f => f.offsetWidth > 0 && f.querySelector('[type=submit], button[name=add]'));
     const mine = seen.filter(f => { const i = f.querySelector('[name=id]'); return i && ids.has(String(i.value)); });
+    const still = mine.find(f => !floats(f));
+    if (still) return still;
+    // Only in a closed cart drawer or a bar: a form on the page that names no product yet is this product's own.
+    const open = mine.length && seen.find(f => { const i = f.querySelector('[name=id]'); return !(i && i.value) && !floats(f); });
     const list = mine.length ? mine : seen;
-    return list.find(f => !floats(f)) || list[0] || null;
+    return open || list.find(f => !floats(f)) || list[0] || null;
   }
 
   // Some themes have no buy form on the page at all, only a button of their own that
@@ -1232,7 +1264,7 @@
       letter-spacing: ${th.btnSpacing}; font-size: ${th.btnSize}; font-weight: ${th.btnWeight}; }
     .all:hover, .all:focus-visible { filter: brightness(.95); }
     .all:disabled { opacity: .6; cursor: default; }
-    @media (max-width: 749px), (pointer: coarse) { .add { padding: 11px 13px; } .sz { padding: 11px 12px; } .fs { padding: 11px 12px; } .fitdone { padding: 11px 16px; } button.psz, .swap { padding-top: 8px; padding-bottom: 8px; } .again { padding-top: 8px; padding-bottom: 8px; } }
+    @media (max-width: 749px), (pointer: coarse) { .add { padding: 11px 13px; } .sz { padding: 11px 12px; } .fs { padding: 11px 12px; } .fitdone { padding: 11px 16px; } button.psz, .swap { padding-top: 8px; padding-bottom: 8px; } .again { padding-top: 8px; padding-bottom: 8px; } .again, .swap { position: relative; } .again::after, .swap::after { content: ''; position: absolute; inset: -8px 0 -8px -8px; } button.psz { position: relative; z-index: 1; } .model { min-height: 44px; } }
     .toast { position: fixed; top: auto; right: auto; left: 50%; bottom: 24px; margin: 0; border: 0; height: auto; overflow: visible; transform: translateX(-50%); z-index: 2147483000; display: flex; align-items: center; gap: 16px; width: max-content; box-sizing: border-box; max-width: calc(100vw - 32px);
       padding: 14px 16px 14px 20px; background: #1c1b19; color: #fff; font-size: 14px; line-height: 1.35; border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.28); }
     .toast button { border: 0; font: inherit; cursor: pointer; }
@@ -1541,7 +1573,9 @@
     const auto = new Set(); // pieces whose size came from the shopper's saved sizes
     const picks = {}; // handle -> the variant last chosen, also after it was added
     const notes = {}; // look -> the stylist's note
-    const wornUrls = store.get(`skystyle:worn:${location.host}`) || {};
+    const WORN_KEPT = `skystyle:worn2:${location.host}`; // the number goes up with the server's recipe (hashOf), or old photos stay
+    const wornUrls = store.get(WORN_KEPT) || {};
+    try { localStorage.removeItem(`skystyle:worn:${location.host}`); } catch { /* blocked: fine */ }
     root.innerHTML = `<style>${CSS(th)}</style>
       <section class="box" aria-label="${esc(T.title)}">
         <div class="head"><h3>${esc(T.title)}</h3><button class="again" type="button">${esc(T.another)} ↻</button></div>
@@ -1829,7 +1863,7 @@
     function forgetWorn(key) {
       delete copies[key];
       delete wornUrls[key];
-      store.set(`skystyle:worn:${location.host}`, wornUrls);
+      store.set(WORN_KEPT, wornUrls);
       if (here(key)) showWorn(false);
     }
     // The photo made beforehand, when this is its look and every piece still shows the same colour.
@@ -1876,7 +1910,7 @@
       making.delete(key);
       if (!im) { if (seen && here(key)) $('.msg').textContent = T.modelFail; forgetWorn(key); return; }
       wornUrls[key] = url;
-      store.set(`skystyle:worn:${location.host}`, wornUrls);
+      store.set(WORN_KEPT, wornUrls);
       window.dispatchEvent(new CustomEvent('skystyle:model', { detail: { look: key.split('|') } }));
       const mk = $('.mk');
       if (!here(key) || !mk) { if (here(key)) showWorn(false); tellReady(key); return; }
