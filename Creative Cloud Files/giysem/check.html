@@ -51,7 +51,7 @@ const engine = await import('/engine_shop.js?t=' + Date.now()); // what the shop
 const appEngine = await import('/engine.js').catch(() => wait(800).then(() => import('/engine.js?again')));
 const { STORES } = await import('/eval_data.js');
 const { colorName } = await import('/colors.js');
-const { storeWornPrompt, modelPrompt = () => null, MODELS = {}, checkPrompt = () => '', faultsOf = () => [], repairPrompt = () => null, picksOf = () => null, pickPrompt = () => '' } = await import('/worn.js?t=' + Date.now());
+const { storeWornPrompt, modelPrompt = () => null, MODELS = {}, checkPrompt = () => '', faultsOf = () => [], repairPrompt = () => null, picksOf = () => null, pickPrompt = () => '', nearOf = () => null } = await import('/worn.js?t=' + Date.now());
 const out = { rules: [], shops: [], planted: [] };
 function report(list, name, errors) {
   const li = document.createElement('li');
@@ -266,6 +266,25 @@ function photoRecipe() {
     if (!/large red heart/.test(checkPrompt(backed.pieces, true, backed.shots, backed.backs))) e.push('kontrol sırttaki baskıyı bilmiyor');
     if (/a long strap/i.test(storeWornPrompt('woman', [{ name: 'Leather bag', slot: 'accessory', kind: 'bag' }, P[1]]).refPrompt)) e.push('çanta tarifi olmayan askıyı akla getiriyor');
     if (!/extras:[^\n]*\bstrap\b/.test(checkPrompt(backed.pieces, true))) e.push('kontrol parçaya eklenen askıyı aramıyor');
+    // Real cases: a dress lost its bubble hem and a mid-calf coat came to the knee, and the check said nothing.
+    {
+      const long = storeWornPrompt('woman', [{ name: 'Check coat', slot: 'outer', kind: 'coat', ends: 'mid-calf' }, { name: 'Pink dress', slot: 'bottom', kind: 'dress', ends: 'mid-thigh, bubble hem gathered inwards' }, { name: 'Bag', slot: 'accessory', kind: 'bag', ends: 'hip' }]);
+      const row = (t, w) => t.split('\n').find(l => l.startsWith('Image') && l.includes(w)) || '', asked = checkPrompt(long.pieces, true, long.shots, long.backs, long.ends);
+      if (!/mid-calf/.test(row(long.refPrompt, 'Check coat')) || !/bubble hem/.test(row(long.refPrompt, 'Pink dress'))) e.push('çizene parçanın nerede bittiği söylenmiyor');
+      if (!/mid-calf/.test(row(asked, 'Check coat')) || !/bubble hem/.test(row(asked, 'Pink dress'))) e.push('kontrole parçanın nerede bittiği söylenmiyor');
+      if (/hip/.test(row(long.refPrompt, 'Bag'))) e.push('çantaya boy yazılıyor');
+      // Trousers a finger longer over the shoe are no fault: two good photos were refused for that.
+      const jeans = storeWornPrompt('woman', [{ name: 'Barrel jeans', slot: 'bottom', kind: 'jeans', ends: 'ankle' }, P[0]]);
+      if (/ankle/.test(jeans.refPrompt + jeans.ends) || !/trousers[^\n]*leave[^\n]*same true/i.test(asked)) e.push('pantolon paçasına gereksiz takılıyor');
+      if ((picksOf({ photos: [x(1)], best: 1, back_design: '', own_belt: false, ends: ' mid-calf. ' }, 1) || {}).ends !== 'mid-calf') e.push('boy bilgisi okunmuyor');
+      const says = (shape, alike = true) => faultsOf({ pieces: [{ image: 2, shape, alike, details: [{ detail: 'plaid', state: 'same', weight: 'none' }] }], extras: [], body: [], same_person: true }, 1, true) || [];
+      const short = says({ own: 'mid-calf', here: 'knee', same: false });
+      if (short.length !== 1 || !short[0].serious || !short[0].near || !/mid-calf/.test(short[0].what) || !/knee/.test(short[0].what)) e.push('kısa çıkan kabanı görmüyor: ' + JSON.stringify(short));
+      const mix = storeWornPrompt('woman', [{ name: 'Barrel jeans', slot: 'bottom', kind: 'jeans' }, { name: 'Check coat', slot: 'outer', kind: 'coat' }, { name: 'Bag', slot: 'accessory', kind: 'bag' }, { name: 'Skirt', slot: 'bottom', kind: 'skirt' }]);
+      const all = (faultsOf({ pieces: mix.pieces.map((_, i) => ({ image: i + 2, alike: true, shape: { own: 'ankle', here: 'floor', same: false }, details: [{ detail: 'color', state: 'same', weight: 'none' }] })), extras: [], body: [], same_person: true }, 4, true, false, [], [], mix.shaped) || []).map(q => mix.pieces[q.image - 2]);
+      if (all.length !== 2 || !all.some(q => /coat/.test(q)) || !all.some(q => /Skirt/.test(q))) e.push('pantolon ya da çanta boyu yüzünden eleniyor: ' + all);
+      if (says({ own: 'mid-calf', here: 'mid-calf', same: true }).length || says(undefined).length) e.push('boyu doğru parçaya kusur diyor');
+    }
     // A real case: the bag's photo showed no handle, so it hung in the air next to the hand.
     if (!/shows no handle[^.]*holds the bag itself/i.test(storeWornPrompt('woman', [{ name: 'Leather bag', slot: 'accessory', kind: 'bag' }, P[1]]).refPrompt)) e.push('sapı görünmeyen çanta havada kalıyor');
     if (!/body:[^\n]*in the air/i.test(checkPrompt(backed.pieces, true))) e.push('kontrol havada duran çantayı aramıyor');
@@ -328,13 +347,14 @@ async function photoServer() {
           return told({ photos: at.map((p, i) => ({ image: i + 1, product: 'yes', side: /arka/.test(p) ? 'back' : /yakin/.test(p) ? 'detail' : 'front', alone: /tek|\/[a-z-]+\.jpg/.test(p), whole: !/kesik/.test(p), clear: 3, adds: /yakin/.test(p) ? 'yan şerit' : '' })), back_design: at.some(p => /arka/.test(p)) ? 'kocaman kalp' : '' });
         }
         const c = checks[D.checked++] || {}, n = JSON.parse(o.body).input[0].content.length - 2 - (models && portrait ? 1 : 0);
-        const a = { pieces: Array.from({ length: n }, (_, i) => ({ image: i + 2, details: [{ detail: 'renk', state: c.bad && !i ? 'missing' : 'same', weight: c.bad && !i ? 'serious' : 'none' }] })), extras: c.extras || [], body: [], same_person: true };
+        const a = { pieces: Array.from({ length: n }, (_, i) => ({ image: i + 2, details: [{ detail: c.what || 'renk', state: c.bad && !i ? 'missing' : 'same', weight: c.bad && !i ? 'serious' : 'none' }], alike: c.alike ?? false })), extras: c.extras || [], body: [], same_person: true };
         return Response.json({ output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(a) }] }], usage: { input_tokens: 100, output_tokens: 100 } });
       }
       throw new TypeError('beklenmeyen adres: ' + u.href);
     };
     // A browser doesn't let a page set Origin itself, so the request is dressed by hand.
     D.post = (route, body, ip = 'ip' + Math.random()) => { const rq = new Request(location.origin + '/api/' + route, { method: 'POST', body: JSON.stringify(body) }); return mod.onRequestPost({ request: { url: rq.url, method: 'POST', text: () => rq.text(), json: () => rq.json(), headers: { get: k => (k === 'Origin' ? 'https://butik.example' : k === 'CF-Connecting-IP' ? ip : null) } }, env: D.env, params: { path: [route] }, waitUntil: p => tail.push(p) }); };
+    D.get = path => mod.onRequestGet({ params: { path: path.replace(/^\//, '').split('/') }, env: D.env });
     D.use = () => JSON.parse((kv.get([...kv.keys()].find(k => k.startsWith('usage/butik/'))) || { value: '{}' }).value);
     return D;
   }
@@ -452,6 +472,22 @@ async function photoServer() {
     d = desk(); await (await d.post('worn', ask())).text(); if (d.use().faults) C.push('kusursuz fotoğrafa kusur yazılıyor');
     d = desk({ photos: 99, checks: Array.from({ length: 60 }, () => ({ extras: ['x'.repeat(400)] })) }); for (let i = 0; i < 12; i++) await (await d.post('worn', ask({ pieces: ask().pieces.map((x, k) => (k ? x : { ...x, handle: 'kazak-' + i })) }))).text();
     { const f = d.use().faults || []; if (f.length !== 8 || !/kazak-11/.test(f[0].look) || JSON.stringify(f).length > 9000) C.push(`neden listesi: ${f.length} kayıt, ${JSON.stringify(f).length} harf`); if (d.use().photos !== 12) C.push('neden yazılınca sayaç bozuluyor'); }
+    // A piece that comes out alike but not exact is shown, with its name for the note; another color, an
+    // added part or another face is not. The shopper hears of it later too, and the photo is paid once.
+    for (const [checks, shown] of [[[{ bad: 1, alike: true }, { bad: 1, alike: true }], true], [[{ bad: 1, alike: true }, { bad: 1 }], true], [[{ bad: 1, alike: true }, { bad: 1, alike: true, extras: ['long strap'] }], true], [[{ bad: 1 }, { bad: 1 }], false], [[{ bad: 1, alike: true, extras: ['necklace'] }, { bad: 1, alike: true, extras: ['necklace'] }], false], [[{ bad: 1, alike: true, what: 'Color with a blue undertone' }, { bad: 1, alike: true, what: 'Color with a blue undertone' }], false]]) {
+      d = desk({ checks: checks.map(c => ({ what: 'studs', ...c })) }); got = (await lines(await d.post('worn', ask()))).pop();
+      const say = JSON.stringify(checks);
+      if (shown !== !!got.image) { C.push((shown ? 'benzer parça gösterilmiyor: ' : 'yanlış parça notla gösteriliyor: ') + say); continue; }
+      if (!shown) continue;
+      if (!/#near=kazak$/.test(got.image)) C.push('hangi parçanın farklı olduğu söylenmiyor: ' + got.image);
+      const n = d.drawn.length, again = (await lines(await d.post('worn', ask()))).pop(); for (const k of [...d.kv.keys()]) if (/^wornbusy/.test(k)) d.kv.delete(k);
+      const later = (await lines(await d.post('worn', ask()))).pop();
+      if (again.image !== got.image || later.image !== got.image || d.drawn.length !== n) C.push('sonra gelen müşteri notu görmüyor: ' + again.image + ' ' + later.image);
+      const w = (d.use().faults || [])[0]; if (d.use().near !== 1 || d.use().held || !w || w.held || !w.near) C.push('Pano benzer parçayı bilmiyor: ' + JSON.stringify(d.use()));
+      const pic = await d.get(new URL(got.image).pathname.replace('/api/', '')); if (pic.status !== 200) C.push('notla gösterilen fotoğraf açılmıyor: ' + pic.status);
+    }
+    d = desk({ checks: [{ bad: 1, alike: true, what: 'studs' }, {}] }); got = (await lines(await d.post('worn', ask()))).pop(); if (!got.image || /near/.test(got.image)) C.push('onarımla düzelen parçaya boşuna not');
+    d = desk(); got = (await lines(await d.post('worn', ask()))).pop(); if (/near/.test(got.image)) C.push('kusursuz fotoğrafa not');
     // No shoes in the look: the plain black ones we ask for are no fault, a red pair still is.
     d = desk({ checks: [{ extras: ['Black shoes'] }] }); await (await d.post('worn', ask())).text();
     if (d.drawn.length !== 1) C.push('ayakkabısız kombinde kendi istediğimiz siyah ayakkabı için onarım parası gidiyor');
@@ -1821,6 +1857,27 @@ add('Model fotoğrafı: açılır ve saklanır', { worn: () => [200, { image: PI
   if (S.worn !== 1) e.push(`${S.worn} kez istendi`);
   return e;
 });
+add('Model fotoğrafı: ekrandaki kopyası gösterilirken de benzer parçanın notu kalır', { worn: (S, W) => { S.near = S.wornAsk.pieces.map(p => p.handle).find(h => [...S.r.querySelectorAll('li a')].some(a => a.getAttribute('href').includes('/products/' + h))); return told([[50, { preview: PIX }], [50, { status: 200, image: GONE + '#near=' + S.near, same: true }]])(S, W); } }, async S => {
+  const e = [], box = () => S.r.querySelector('.worn'), noted = () => !!box().querySelector('.near'), look = () => [...S.r.querySelectorAll('li a.nm')].map(a => a.textContent).join();
+  const mine = look(); S.r.querySelector('.model').click(); await wait(3400);
+  if (!shotOf(S).ok || !noted()) return ['kopya ya da notu gelmedi: ' + noted()];
+  let k = 0; do { S.r.querySelector('.again').click(); await wait(420); } while (look() !== mine && ++k < 14);
+  if (look() !== mine) return ['ilk kombine dönülemedi'];
+  if (!shotOf(S).ok) e.push('kopya kayboldu'); else if (!noted()) e.push('kombine dönünce not yok, fotoğraf var');
+  return e;
+});
+add('Model fotoğrafı: benzer çıkan parçanın adı fotoğrafın altında yazar, sonra da kalır', { worn: S => { S.near = S.wornAsk.pieces.map(p => p.handle).find(h => [...S.r.querySelectorAll('li a')].some(a => a.getAttribute('href').includes('/products/' + h))); return told([[50, { preview: PIX }], [50, { status: 200, image: PIX + '#near=' + S.near }]])(S, S.W); } }, async S => {
+  const e = [], box = () => S.r.querySelector('.worn'), note = () => (box().querySelector('.near') || {}).textContent || '';
+  S.r.querySelector('.model').click(); await wait(1900);
+  const at = [...S.r.querySelectorAll('li a')].find(a => a.getAttribute('href').includes('/products/' + S.near) && a.textContent.trim()), says = at ? at.textContent.trim() : '';
+  if (!shotOf(S).ok) e.push('fotoğraf açılmadı');
+  if (!says || !note().includes(says)) e.push(`notta parçanın adı yok: "${note()}" / ${says}`);
+  if (!/product photo/i.test(note())) e.push('aslının ürün resminde olduğu yazmıyor');
+  if (!/AI/.test(box().textContent)) e.push('yapay zeka notu kayboldu');
+  if (Number(S.W.getComputedStyle(box().querySelector('.near') || box()).opacity) < 0.8) e.push('not okunmuyor');
+  S.r.querySelector('.again').click(); await wait(500); if (note()) e.push('not başka kombinde kalıyor');
+  return e;
+});
 add('Model fotoğrafı: sunucuda silinmişse kırık resim kalmaz', { worn: S => [200, { image: S.worn === 1 ? GONE : PIX }] }, async S => {
   const e = [];
   S.r.querySelector('.model').click(); await wait(400);
@@ -2450,6 +2507,7 @@ const PLANTS = [
   ['yalnız erkeği etiketleyen mağazada karışma', "if (men >= 8 && women <= men * 0.1", "if (false && women <= men * 0.1", 'Yalnız erkeği'],
   ['etiketi unutulmuş parça karşı tarafa giriyor', "return women >= men * 3 ? 'women' : men >= women * 3 ? 'men' : 'skip';", "return null;", 'Etiketi unutulmuş'],
   ['herkes için diyen parça kadına yazılıyor', "&& !tags.concat(title, type).some(t => /\\bunisex\\b/i.test(t))", "", 'Herkes için'],
+  ['benzer parçanın notu yazılmıyor', "$('.worn').insertAdjacentHTML('beforeend', nearNote(url));", "", 'benzer çıkan parçanın adı'],
   ['bekletip sessizce vazgeçme', "$('.msg').textContent = T.modelNot;", "", 'beğenilmeyen'],
   ['beden düğmesi açıklamasız', "<small>${esc(T.setWhy)}</small>", "", 'ne işe'],
   ['kadın ve erkek stoğunu karıştır', "const forThem = i => i.id === self.id ||", "const forThem = i => true || i.id === self.id ||", 'rules'],
