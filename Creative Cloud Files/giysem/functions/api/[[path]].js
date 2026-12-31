@@ -837,8 +837,15 @@ async function checkedPhoto(env, look, refs, portrait, { quick = false, drawn } 
   const first = await wornOpenAI(env, look.refPrompt, [...(portrait ? [portrait] : []), ...refs], quick);
   if (drawn) drawn(first);
   let usd = first.usd;
-  const seen = await checkPhoto(env, first, look, refs, portrait);
+  let seen = await checkPhoto(env, first, look, refs, portrait);
   usd += seen.usd;
+  // When the face is the only doubt, it is asked once more: that costs a fifth of a repair, and twice in 22 photos the face was right.
+  const told = seen.faults, bad = (told || []).filter(f => f.serious);
+  if (bad.length && bad.every(f => f.face)) {
+    const more = await askCheck(env, first, look, refs, portrait);
+    usd += more.usd;
+    if (more.faults) seen = more;
+  }
   if (!seen.faults) return { photo: first, held: true, usd, unchecked: 1, saw: { first: 'the check gave no answer, twice', after: '' } };
   // Only a serious fault is worth a repair, or keeps a photo back; the small ones are repaired along.
   const serious = faults => faults.filter(f => f.serious).length;
@@ -853,7 +860,7 @@ async function checkedPhoto(env, look, refs, portrait, { quick = false, drawn } 
     usd += second.usd;
     const again = await checkPhoto(env, second, look, refs, portrait);
     usd += again.usd;
-    again.faults = afterRepair(seen.faults, again.faults);
+    again.faults = afterRepair(told, again.faults); // told: a face doubted at first and again now is no slip
     if (again.faults && !serious(again.faults)) return { photo: second, held: false, usd, saw };
     saw.after = again.faults ? words(again.faults) : 'the second check gave no answer';
     // Alike but not exact is shown with a note: no photo at all is worse for whoever waited for it.

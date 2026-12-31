@@ -267,6 +267,7 @@ export function checkPrompt(pieces, hasModel, shots = [], backs = [], ends = [],
   return `Image 1 is a new catalog photo of a model wearing ${pieces.length} pieces of a shop. The other images are the shop's own photos, each there for one piece only (ignore the people and other clothes in them):\n${list.join('\n')}\n\n`
     + 'You are the last check before customers see image 1. A customer must get exactly what image 1 shows.\n'
     + 'For every coat, jacket, dress, skirt, top and shoe first look at where it ends. shape: own says where it ends on the body and what its hem is like, from its own photos and the words above; here says the same for the piece in image 1; same is false only when a customer would see it at once: it ends a whole step higher or lower (at the knee instead of mid-calf, at the waist instead of the hip), or a special hem (gathered inwards, ruffled, uneven) is lost or added. A hem you cannot see in image 1 is the same. For trousers, jeans, shorts, bags and other accessories leave the words empty and same true; legs that reach a little further over the shoe are no difference anywhere in your answer.\n'
+    + 'cut: only for trousers, jeans, shorts, jumpsuits and bags; for everything else leave the words empty and same true. Look first, then judge. For legs, own says how wide they are at the thigh, at the knee and at the hem compared with each other and with the shoe, and whether they run straight, narrow towards the hem, flare or curve out; here says the same for image 1. For a bag, own says about how many times as wide as it is high the body is, its outline, and which handles it has; here says the same for image 1. same is false only when a customer would see another cut at once: legs that narrow to the ankle against wide ones, a long low bag against a high one. A little wider or narrower, the pose, the angle, a leg falling over the shoe or a bag hanging in soft folds are no difference. When a coat, an arm or the edge of the photo hides too much to compare, same is true.\n'
     + 'For every piece then list its 3 to 7 distinctive details as you see them in its own photo: color with undertone, pattern, material, length and cut, belt or ties, collar, hood, pockets, the number of buttons or studs, hardware, lettering letter by letter. Then look for each one in image 1 and give its state: '
     + 'same; different (it is there, but not like that); missing (that part is in view in image 1, but the detail is not there); hidden (that part is covered by another piece, turned away or out of view, or its own photo does not show it well enough to tell). '
     + 'Lighting, folds, the pose, the size worn, and a piece being worn open instead of closed are never a difference.\n'
@@ -278,7 +279,7 @@ export function checkPrompt(pieces, hasModel, shots = [], backs = [], ends = [],
     + `same_person: ${hasModel ? 'whether the model in image 1 is recognisably the person in the portrait' : 'always true'}.`;
 }
 export const CHECK_SCHEMA = object({
-  pieces: list(object({ image: { type: 'integer' }, shape: object({ own: text, here: text, same: yes }), details: list(object({ detail: text, state: { type: 'string', enum: ['same', 'different', 'missing', 'hidden'] }, weight: { type: 'string', enum: ['serious', 'small', 'none'] } })), alike: yes })),
+  pieces: list(object({ image: { type: 'integer' }, shape: object({ own: text, here: text, same: yes }), cut: object({ own: text, here: text, same: yes }), details: list(object({ detail: text, state: { type: 'string', enum: ['same', 'different', 'missing', 'hidden'] }, weight: { type: 'string', enum: ['serious', 'small', 'none'] } })), alike: yes })),
   extras: list(text), body: list(text), same_person: yes,
 });
 // The faults in the check's answer: [{ image: a piece's number or null, what, serious }], empty when the
@@ -301,6 +302,9 @@ export function faultsOf(answer, count, hasModel, barefoot, tiny = [], shots = [
     const spared = tiny[image - 2] && bad.length === 1 && bad[0].state === 'different' && MAKE.test(bad[0].detail);
     const alike = mine.every(x => x.alike === true), off = shaped[image - 2] !== false && mine.map(x => x.shape).find(x => x && x.same === false);
     if (off) out.push({ image, what: `it should end here: ${clean(off.own)}; in image 1 it is: ${clean(off.here)} (different)`.slice(0, 340), serious: true, near: alike });
+    // The shape of legs and bags. Two blind judges found narrow jeans drawn wide that the check had called the same.
+    const cut = mine.map(x => x.cut).find(x => x && x.same === false && clean(x.own) && clean(x.here));
+    if (cut) out.push({ image, what: `its shape should be: ${clean(cut.own)}; in image 1 it is: ${clean(cut.here)} (different)`.slice(0, 360), serious: true, near: alike });
     for (const d of wrong) out.push({ image, what: `${clean(d.detail)} (${d.state})`, serious: d.weight === 'serious' && !spared, near: alike && !/\b(colou?rs?|shades?|hues?|undertones?)\b/i.test(d.detail) });
   }
   // A look without shoes gets plain black ones from the recipe: those are no fault.

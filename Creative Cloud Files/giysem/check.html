@@ -342,6 +342,14 @@ function photoRecipe() {
       // Tried on two real looks, 30 December 2026: the number of buttons told in words helped nothing and gave a coat extra snaps.
       if (/count|how many/i.test(pickPrompt('the vest "x"', 2).replace(/These are \d+ photos|quoted name[^.]*count\./g, ''))) e.push('düğme sayısı yine yazıyla soruluyor');
       if (says({ own: 'mid-calf', here: 'mid-calf', same: true }).length || says(undefined).length) e.push('boyu doğru parçaya kusur diyor');
+      // Two blind judges, 31 December 2026: narrow cropped jeans came out wide and a long low bag came out tall, and the check called both the same, because it never compared them.
+      const cuts = (cut, alike = true) => faultsOf({ pieces: [{ image: 2, shape: { own: '', here: '', same: true }, cut, alike, details: [{ detail: 'color', state: 'same', weight: 'none' }] }], extras: [], body: [], same_person: true }, 1, true) || [];
+      const wide = cuts({ own: 'narrow at the hem', here: 'wide at the hem', same: false });
+      if (wide.length !== 1 || !wide[0].serious || !wide[0].near || !/narrow at the hem/.test(wide[0].what) || !/wide at the hem/.test(wide[0].what)) e.push('paçası başka çizilen pantolonu görmüyor: ' + JSON.stringify(wide));
+      if (cuts({ own: 'x', here: 'y', same: false }, false).some(q => q.near)) e.push('bambaşka parça notla gösterilir');
+      if (cuts({ own: 'wide', here: 'wide', same: true }).length || cuts(undefined).length || cuts({ own: '', here: '', same: false }).length) e.push('biçimi doğru parçaya kusur diyor');
+      const asks = checkPrompt(['the jeans "x"', 'the bag "y"'], true);
+      if (!/cut:[^\n]*trousers[^\n]*knee[^\n]*hem/i.test(asks) || !/cut:[^\n]*bag[^\n]*wide[^\n]*high/i.test(asks) || !/cut:[^\n]*over the shoe[^\n]*no difference/i.test(asks) || !/cut:[^\n]*hides too much[^\n]*same is true/i.test(asks)) e.push('kontrol paçanın ve çantanın biçimini sormuyor');
     }
     // A real case: the bag's photo showed no handle, so it hung in the air next to the hand.
     if (!/shows no handle[^.]*holds the bag itself/i.test(storeWornPrompt('woman', [{ name: 'Leather bag', slot: 'accessory', kind: 'bag' }, P[1]]).refPrompt)) e.push('sapı görünmeyen çanta havada kalıyor');
@@ -574,7 +582,9 @@ async function photoServer() {
     if (d.drawn.length !== 2 || !got[got.length - 1].image) C.push('ciddi kusur onarılmıyor');
     if (got[got.length - 1].same) C.push('onarılan fotoğraf için kusurlu ön izleme doğru sayılıyor');
     // The face was right before a repair that had nothing to do with it: a second look that doubts it alone is no reason to hide the photo.
-    for (const [checks, shown] of [[[{ bad: 1 }, { face: 1 }], true], [[{ face: 1 }, { face: 1 }], false], [[{ face: 1 }, {}], true], [[{ bad: 1 }, { bad: 1, face: 1 }], false], [[{ bad: 1, alike: true, what: 'studs' }, { bad: 1, alike: true, what: 'studs', face: 1 }], true, 1], [[{ bad: 1, what: 'studs' }, { bad: 1, alike: true, what: 'studs', face: 1 }], false]]) { const x = desk({ checks }), g = (await lines(await x.post('worn', ask()))).pop(); if (!!g.image !== shown) C.push('yüz kuşkusu ' + (shown ? 'iyi fotoğrafı saklıyor' : 'görülmüyor') + ': ' + JSON.stringify(checks)); }
+    for (const [checks, shown] of [[[{ bad: 1 }, { face: 1 }], true], [[{ face: 1 }, { face: 1 }, { face: 1 }], false], [[{ face: 1 }, { face: 1 }, {}], true], [[{ face: 1 }, { bad: 1 }, { face: 1 }], false], [[{ face: 1 }, {}], true], [[{ bad: 1 }, { bad: 1, face: 1 }], false], [[{ bad: 1, alike: true, what: 'studs' }, { bad: 1, alike: true, what: 'studs', face: 1 }], true, 1], [[{ bad: 1, what: 'studs' }, { bad: 1, alike: true, what: 'studs', face: 1 }], false]]) { const x = desk({ checks }), g = (await lines(await x.post('worn', ask()))).pop(); if (!!g.image !== shown) C.push('yüz kuşkusu ' + (shown ? 'iyi fotoğrafı saklıyor' : 'görülmüyor') + ': ' + JSON.stringify(checks)); }
+    // Tried on 22 photos, 31 December 2026: twice the only doubt was the face, and both faces were right. That is asked again before a repair is paid for.
+    for (const [checks, drawn, asked] of [[[{ face: 1 }, {}], 1, 2], [[{ face: 1 }, { face: 1 }, {}], 2, 3], [[{ face: 1 }, { bad: 1 }, {}], 2, 3], [[{ face: 1, bad: 1 }, {}], 2, 2], [[{ face: 1 }, { dead: 'hata' }, {}], 2, 3]]) { const x = desk({ checks }), g = (await lines(await x.post('worn', ask()))).pop(); if (!g.image || x.drawn.length !== drawn || x.checked !== asked) C.push(`yalnız yüzden kuşkulanınca ${x.drawn.length} çizim, ${x.checked} kontrol: ` + JSON.stringify(checks)); }
     d = desk({ checks: [{ bad: 1 }, { bad: 1 }, { bad: 1 }] }); got = await lines(await d.post('worn', ask()));
     if (d.drawn.length !== 2 || d.checked !== 2) C.push(`en çok bir onarım olmalı: ${d.drawn.length} çizim, ${d.checked} kontrol`);
     if (got[got.length - 1].image || got[got.length - 1].status !== 410) C.push('düzelmeyen fotoğraf gösteriliyor: ' + JSON.stringify(got[got.length - 1]));
