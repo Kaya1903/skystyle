@@ -51,7 +51,7 @@ const engine = await import('/engine_shop.js?t=' + Date.now()); // what the shop
 const appEngine = await import('/engine.js').catch(() => wait(800).then(() => import('/engine.js?again')));
 const { STORES } = await import('/eval_data.js');
 const { colorName } = await import('/colors.js');
-const { storeWornPrompt, modelPrompt = () => null, MODELS = {}, checkPrompt = () => '', faultsOf = () => [], repairPrompt = () => null, picksOf = () => null, hasFall = () => false, aboutOf = () => '', pickPrompt = () => '', nearOf = () => null } = await import('/worn.js?t=' + Date.now());
+const { storeWornPrompt, modelPrompt = () => null, MODELS = {}, checkPrompt = () => '', faultsOf = () => [], repairPrompt = () => null, picksOf = () => null, hasFall = () => false, aboutOf = () => '', pickPrompt = () => '', nearOf = () => null, boardPrompt = () => null, boardNames = () => [] } = await import('/worn.js?t=' + Date.now());
 const out = { rules: [], shops: [], planted: [] };
 function report(list, name, errors) {
   const li = document.createElement('li');
@@ -272,7 +272,7 @@ function photoRecipe() {
     // Real cases: a dress lost its bubble hem and a mid-calf coat came to the knee, and the check said nothing.
     {
       const long = storeWornPrompt('woman', [{ name: 'Check coat', slot: 'outer', kind: 'coat', ends: 'mid-calf' }, { name: 'Pink dress', slot: 'bottom', kind: 'dress', ends: 'mid-thigh, bubble hem gathered inwards' }, { name: 'Bag', slot: 'accessory', kind: 'bag', ends: 'hip' }]);
-      const row = (t, w) => t.split('\n').find(l => l.startsWith('Image') && l.includes(w)) || '', asked = checkPrompt(long.pieces, true, long.shots, long.backs, long.ends);
+      const row = (t, w) => t.split('\n').find(l => l.startsWith('Image') && `"${(l.match(/"([^"]*)"/) || [])[1]}"`.includes(w)) || '', asked = checkPrompt(long.pieces, true, long.shots, long.backs, long.ends);
       if (!/mid-calf/.test(row(long.refPrompt, 'Check coat')) || !/bubble hem/.test(row(long.refPrompt, 'Pink dress'))) e.push('çizene parçanın nerede bittiği söylenmiyor');
       if (!/mid-calf/.test(row(asked, 'Check coat')) || !/bubble hem/.test(row(asked, 'Pink dress'))) e.push('kontrole parçanın nerede bittiği söylenmiyor');
       // A real case: told in words, the coat still came out too short. The photo of it worn, head to toe, goes along for its length alone.
@@ -288,8 +288,9 @@ function photoRecipe() {
       if (/length alone/.test(long.refPrompt)) e.push('boydan resmi olmayana da söyleniyor');
       if (/hip/.test(row(long.refPrompt, 'Bag'))) e.push('çantaya boy yazılıyor');
       // Trousers a finger longer over the shoe are no fault: two good photos were refused for that.
+      // So the check doesn't hear where they end; the drawer does.
       const jeans = storeWornPrompt('woman', [{ name: 'Barrel jeans', slot: 'bottom', kind: 'jeans', ends: 'ankle' }, P[0]]);
-      if (/ankle/.test(jeans.refPrompt + jeans.ends) || !/trousers[^\n]*leave[^\n]*same true/i.test(asked)) e.push('pantolon paçasına gereksiz takılıyor');
+      if (/ends here/.test(checkPrompt(jeans.pieces, true, jeans.shots, jeans.backs, jeans.ends, jeans.falls, jeans.notes)) || jeans.ends.join('') || !/trousers[^\n]*leave[^\n]*same true/i.test(asked)) e.push('pantolon paçasına gereksiz takılıyor');
       if ((picksOf({ photos: [x(1)], best: 1, back_design: '', own_belt: false, ends: ' mid-calf. ' }, 1) || {}).ends !== 'mid-calf') e.push('boy bilgisi okunmuyor');
       // Tried on three looks, 30 December 2026: asked about faded denim, the check missed the real case twice and had good jeans repaired into worse ones. Only the drawer is told.
       if (/faded/.test(checkPrompt(['the jeans "Washed jeans"'], false)) || !/Denim stays as even or as faded/.test(long.refPrompt)) e.push('kontrole yine kot eskitmesi soruluyor ya da çizene söylenmiyor');
@@ -389,6 +390,110 @@ function photoRecipe() {
     const boots = { photos: [x(1, 'side'), x(2, 'side', { alone: true, clear: 3 }), x(3, 'side', { clear: 1 }), x(4, 'back', { clear: 1 })], best: 2, own_belt: false, ends: 'Just below the knee', fit: '', facts: '', back_design: '' };
     if ((picksOf(boots, 4, 2, false, true) || { photos: [] }).photos[0] !== 1) k.push('yalnız yandan çekilen ayakkabı çizilmiyor'); if (picksOf(boots, 4, 3, true) !== null) k.push('önü görünmeyen giysi çiziliyor');
   }
+  // Judged by the owner on 31 December 2026. A parka with a knitted front sewn in was worn open and only the collar of it came out; of three layers the middle one was
+  // lost or doubled; a coat lost the label on its sleeve and a sneaker its side, though the shop's photos showed both.
+  {
+    const x = (image, side, more = {}) => ({ image, side, product: 'yes', alone: true, whole: true, clear: 3, adds: '', ...more }), ans = (photos, more = {}) => ({ photos, best: 1, own_belt: false, ends: '', fit: '', facts: '', back_design: '', front_too: false, layered: false, mark: '', ...more });
+    const tee = { name: 'Boxy tee', slot: 'top', kind: 'tee' }, legs = { name: 'Jeans', slot: 'bottom', kind: 'jeans' }, line = (look, name) => look.refPrompt.split('\n').find(l => l.startsWith('Image') && `"${(l.match(/"([^"]*)"/) || [])[1]}"`.includes(name)) || '';
+    const duo = storeWornPrompt('woman', [tee, { name: 'Padded parka', slot: 'outer', kind: 'parka', layered: true, belt: true }, legs], { model: 'w1' }), one = storeWornPrompt('woman', [tee, { name: 'Padded parka', slot: 'outer', kind: 'parka' }, legs], { model: 'w1' });
+    if (!/worn closed/.test(line(duo, 'Padded parka')) || /worn open|undone/.test(line(duo, 'Padded parka')) || !/worn open/.test(line(one, 'Padded parka')) || /worn closed/.test(one.refPrompt)) k.push('içi dikili mont açık giydiriliyor');
+    const told = l => checkPrompt(l.pieces, true, l.shots, l.backs, l.ends, l.falls, l.notes).split('\n').find(q => q.includes('Padded parka')) || '';
+    if (!/sewn in/.test(told(duo)) || !/serious/.test(told(duo)) || /sewn in/.test(told(one))) k.push('kontrol yarım kalan iç katmanı aramıyor');
+    if (/hem in view/.test(line(duo, 'Boxy tee')) || /listed piece stays in full view/.test(duo.refPrompt) || !/hem in view/.test(line(one, 'Boxy tee')) || !/listed piece stays in full view/.test(one.refPrompt)) k.push('kapalı montun altındaki de görünsün deniyor');
+    if (!/hangs open in image 1/.test(told(duo)) || !/Closed, it is right/.test(told(duo))) k.push('kapalı montta görünen yaka kusur sayılıyor');
+    // Drawn on 31 December 2026: the parka stayed open at the neck, because the sweater under it "must show" the logo on its chest.
+    const logo = storeWornPrompt('woman', [{ ...tee, mark: 'small logo on the chest' }, { name: 'Padded parka', slot: 'outer', kind: 'parka', layered: true, mark: 'white label on the sleeve' }, { ...legs, mark: 'stripe down the side' }], { model: 'w1' }), under = checkPrompt(logo.pieces, true, logo.shots, logo.backs, logo.ends, logo.falls, logo.notes);
+    if (/logo on the chest/.test(logo.refPrompt + under) || !/white label on the sleeve/.test(logo.refPrompt) || !/stripe down the side/.test(logo.refPrompt)) k.push('kapalı montun altındaki logo da görünsün deniyor');
+    if (!/collar[^.]*around the neck/i.test(line(duo, 'Padded parka')) || !/nothing[^.]*at the neck/i.test(line(duo, 'Padded parka'))) k.push('iç katmanın yakasının kapalı olduğu söylenmiyor');
+    // The owner's words on fifteen photos, 31 December 2026: the label of a sweater was drawn on the vest over it, a fleece under a jacket came out cropped, cropped jeans reached the floor.
+    const worn3 = storeWornPrompt('woman', [{ ...tee, mark: 'pink label near the hem' }, { name: 'Knitted vest', slot: 'mid', kind: 'cardigan', mark: 'patch on the chest' }, { name: 'Overshirt', slot: 'outer', kind: 'jacket', mark: 'woven label on the pocket' }, { ...legs, ends: 'Above the ankle' }], { model: 'w1' }), asked3 = checkPrompt(worn3.pieces, true, worn3.shots, worn3.backs, worn3.ends, worn3.falls, worn3.notes);
+    if (/pink label/.test(worn3.refPrompt + asked3) || !/patch on the chest/.test(worn3.refPrompt) || !/woven label on the pocket/.test(worn3.refPrompt) || !/pink label/.test(storeWornPrompt('woman', [{ ...tee, mark: 'pink label near the hem' }, legs], { model: 'w1' }).refPrompt)) k.push('üstü örtülen parçanın etiketi de görünsün deniyor');
+    if (/own hem in view|stays in full view/.test(worn3.refPrompt) || !/hanging loose over the waistband under/.test(line(worn3, 'Boxy tee'))) k.push('üç katmanda örtülen parça da tamamen görünsün deniyor');
+    for (const brief of [{ name: 'Cropped tee' }, { name: 'Jersey bodysuit' }, { name: 'Boxy tee', ends: 'Waist' }]) if (/hanging loose/.test(storeWornPrompt('woman', [{ ...tee, ...brief }, { name: 'Fleece zip', slot: 'mid', kind: 'cardigan' }, { name: 'Wool coat', slot: 'outer', kind: 'coat' }, legs], { model: 'w1' }).refPrompt)) k.push('üç katmanda kısa üst de sarkıtılıyor: ' + brief.name);
+    if (!/label, patch or logo[^.]*its own photos? (do|does) not have/i.test(asked3)) k.push('kontrol başka parçadan gelen etiketi aramıyor');
+    if (!/never moved to another piece/i.test(worn3.refPrompt)) k.push('etiketin başka parçaya taşınmayacağı söylenmiyor');
+    if (!/full length[^.]*shows below/i.test(worn3.refPrompt)) k.push('içteki parçanın kısaltılmayacağı söylenmiyor');
+    if (!/legs end here: Above the ankle/.test(line(worn3, '"Jeans"')) || /Above the ankle/.test(asked3) || /legs end here/.test(one.refPrompt)) k.push('paçanın bittiği yer çizene söylenmiyor');
+    const three = storeWornPrompt('woman', [tee, { name: 'Fleece zip', slot: 'mid', kind: 'cardigan' }, { name: 'Wool coat', slot: 'outer', kind: 'coat' }, legs], { model: 'w1' }), order = three.refPrompt.split('\n').find(l => /from the inside out/i.test(l)) || '';
+    if (!(order.indexOf('Boxy tee') > 0 && order.indexOf('Boxy tee') < order.indexOf('Fleece zip') && order.indexOf('Fleece zip') < order.indexOf('Wool coat')) || !/both sleeves/i.test(order) || !/halfway/.test(line(three, 'Fleece zip'))) k.push('üç katmanın sırası söylenmiyor');
+    if (/from the inside out|halfway/i.test(one.refPrompt) || /halfway/.test((storeWornPrompt('woman', [tee, { name: 'Fleece zip', slot: 'mid', kind: 'cardigan' }, legs], { model: 'w1' }) || {}).refPrompt)) k.push('iki katmana üç katman sözü ediliyor');
+    const vest = storeWornPrompt('woman', [tee, { name: 'Knitted vest', slot: 'mid', kind: 'cardigan' }, { name: 'Overshirt', slot: 'outer', kind: 'jacket' }, legs], { model: 'w1' });
+    if (!/no sleeves/.test(line(vest, 'Knitted vest')) || /no sleeves/.test(line(three, 'Fleece zip'))) k.push('yeleğin kolsuz olduğu söylenmiyor');
+    const tag = storeWornPrompt('woman', [tee, { name: 'Padded parka', slot: 'outer', kind: 'parka', mark: 'white printed label on the left sleeve' }, legs], { model: 'w1' });
+    if (!/white printed label on the left sleeve/.test(line(tag, 'Padded parka')) || !/white printed label on the left sleeve/.test(told(tag)) || /undefined/.test(tag.refPrompt + told(tag) + told(one))) k.push('koldaki etiket çizene ya da kontrole söylenmiyor');
+    const got = picksOf(ans([x(1, 'front')], { layered: true, mark: 'White label on the sleeve.' }), 1) || {}, bare = picksOf(ans([x(1, 'front')], { mark: 'Logo inside the collar' }), 1) || {};
+    if (got.layered !== true || String(got.marks) !== 'White label on the sleeve' || bare.layered || bare.marks) k.push('iç katman ya da etiket okunmuyor: ' + JSON.stringify([got, bare]));
+    if (!/layered:/.test(pickPrompt('x', 2)) || !/marks:/.test(pickPrompt('x', 2))) k.push('iç katman ya da etiket sorulmuyor');
+    const shoe = ans([x(1, 'front'), x(2, 'side'), x(3, 'side', { clear: 1 }), x(4, 'back')]);
+    const feet = n => line(storeWornPrompt('woman', [tee, legs, { name: 'Runner', slot: 'shoes', kind: 'sneaker', shots: n }], { model: 'w1' }), 'Runner');
+    if (!/side[^.]*counts for/.test(feet(2)) || /counts for/.test(feet(1))) k.push('ayakkabının yanı için yan resmin sayılacağı söylenmiyor');
+    if (!/even when it is a small label/.test(told(tag))) k.push('işaretli etiket küçük kusur sayılabilir');
+    if (String((picksOf(shoe, 4, 2, false, true) || {}).photos) !== '0,1') k.push('ayakkabının yandan resmi verilmiyor'); if (String((picksOf(shoe, 4, 2) || {}).photos) !== '0') k.push('çantaya gereksiz ikinci resim veriliyor');
+  }
+  // Twenty fresh looks, judged by the owner on 31 December 2026. A roomy short jacket ended at the waist: of its photos only the flat one went along, since the woman
+  // who wears it has a hand in its pocket. The ribbon at the waist of jeans was never drawn: one detail a piece was all we told, and a ribbon was no detail. A long scarf ended on the chest.
+  {
+    const x = (image, side, more = {}) => ({ image, side, product: 'yes', alone: false, whole: false, clear: 2, reach: false, adds: '', ...more }), ans = (photos, more = {}) => ({ photos, best: 1, own_belt: false, ends: 'hip', fit: '', facts: '', back_design: '', front_too: false, layered: false, marks: [], ...more });
+    const flat = x(1, 'front', { alone: true, whole: true, clear: 3 }), hand = x(2, 'front', { reach: true }), pick = (photos, slot = 'outer', kind = 'jacket', more) => picksOf(ans(photos, more), 9, 3, hasFall({ slot, kind })) || {};
+    for (const slot of ['outer', 'mid']) { const got = pick([flat, hand], slot, 'jacket', { fit: 'Oversized and boxy' }); if (String(got.photos) !== '0,1' || got.fall !== true) k.push('ceketin giyilmiş resmi gitmiyor: ' + slot + ' ' + JSON.stringify(got.photos)); }
+    // Sent with every jacket, it did harm twice: a short one, right without it, came out closed, and then the blouse under it in the jacket's own cloth.
+    for (const [why, more] of [['belde biten', { ends: 'Waist; sleeves reach the wrist', fit: 'Boxy, widest through the body' }], ['bol olmayan', { fit: 'regular' }]]) if (String(pick([flat, hand], 'outer', 'jacket', more).photos) !== '0') k.push(why + ' cekete giyilmiş resim gidiyor');
+    if (String(pick([flat, hand], 'outer', 'coat', { ends: 'below the knee', fit: 'regular, belted at the waist' }).photos) !== '0,1') k.push('uzun kabana giyilmiş resim gitmiyor');
+    if (String(pick([flat, x(2, 'front'), x(3, 'back', { reach: true, whole: true, clear: 3 })], 'outer', 'jacket', { fit: 'oversized' }).photos) !== '0') k.push('boyu görünmeyen ya da arkadan resim boy için gidiyor');
+    if (String(pick([flat, x(2, 'front', { reach: true, product: 'other' })], 'outer', 'jacket', { fit: 'oversized' }).photos) !== '0') k.push('başka renkteki giyilmiş resim gidiyor');
+    if (String(pick([flat, hand], 'top', 'tee').photos) !== '0' || String(pick([flat, hand], 'bottom', 'jeans').photos) !== '0') k.push('normal tişörte ya da pantolona gereksiz resim gidiyor');
+    if (String(pick([flat, x(2, 'front', { reach: true, clear: 1 }), x(3, 'front', { whole: true, clear: 3, reach: true })], 'outer', 'jacket', { fit: 'oversized' }).photos) !== '0,2') k.push('boy için daha net resim seçilmiyor');
+    const q = pickPrompt('x', 2);
+    if (!/reach:[^\n]*length/.test(q) || !/reach:[^\n]*(hand|arm)/.test(q)) k.push('boyun görünüp görünmediği sorulmuyor');
+    if (!/marks: up to three/.test(q) || !/marks:[^\n]*(cord|drawstring)[^\n]*ribbon/.test(q) || !/marks:[^\n]*lettering/.test(q) || !/marks:[^\n]*most important first/.test(q)) k.push('üç önemli ayrıntı sorulmuyor');
+    if (!/ends:[^\n]*scarf/.test(q)) k.push('atkının boyu sorulmuyor');
+    const many = pick([flat], 'bottom', 'jeans', { marks: ['Red ribbon tied at the front of the waist.', 'patch inside the waistband', 'white label on the hip', 'red ribbon tied at the front of the waist', 'stripe down the side', 'badge on the knee'] });
+    if (JSON.stringify(many.marks) !== JSON.stringify(['Red ribbon tied at the front of the waist', 'white label on the hip', 'stripe down the side'])) k.push('önemli ayrıntılar doğru okunmuyor: ' + JSON.stringify(many.marks));
+    const line = (look, name) => look.refPrompt.split('\n').find(l => l.startsWith('Image') && `"${(l.match(/"([^"]*)"/) || [])[1]}"`.includes(name)) || '', told = (l, name) => checkPrompt(l.pieces, true, l.shots, l.backs, l.ends, l.falls, l.notes).split('\n').find(r => (r.match(/"([^"]*)"/) || [])[1] === name) || '';
+    const knit = { name: 'Black knit', slot: 'top', kind: 'sweater' }, coat = { name: 'Check jacket', slot: 'outer', kind: 'jacket' }, tied = { name: 'Barrel jeans', slot: 'bottom', kind: 'jeans', marks: ['red ribbon tied at the front of the waist', 'white label on the hip'] };
+    const look = storeWornPrompt('woman', [knit, coat, tied], { model: 'w1' }), says = line(look, 'Barrel jeans'), asks = told(look, 'Barrel jeans');
+    if (!/red ribbon/.test(says) || !/white label on the hip/.test(says) || !/red ribbon/.test(asks) || !/white label on the hip/.test(asks)) k.push('ayrıntıların hepsi çizene ve kontrole gitmiyor: ' + says);
+    if (!/ends[^.]*hang[^.]*below[^.]*hem/i.test(says) || !/keeps its full length/.test(says) || !/not tucked in/.test(says)) k.push('uzun kazakta ipin ucu sarksın denmiyor: ' + says);
+    if (!/not tucked in/.test(line(look, 'Black knit'))) k.push('ip için kazak içeri sokuluyor');
+    if (!/only its ends/i.test(asks) || !/nothing of it/i.test(asks)) k.push('kontrol sarkan ucu yeterli saymıyor ya da ipi hiç aramıyor: ' + asks);
+    const plain = storeWornPrompt('woman', [knit, coat, { ...tied, marks: ['white label on the hip'] }], { model: 'w1' });
+    if (/hang[^.]*below[^.]*hem/i.test(line(plain, 'Barrel jeans')) || /only its ends/i.test(told(plain, 'Barrel jeans'))) k.push('ipi olmayan pantolona ip anlatılıyor');
+    const gown = storeWornPrompt('woman', [coat, { name: 'Wrap dress', slot: 'bottom', kind: 'dress', marks: ['ribbon tied at the waist'] }], { model: 'w1' });
+    if (!/ribbon tied/.test(line(gown, 'Wrap dress')) || /below[^.]*hem/i.test(line(gown, 'Wrap dress'))) k.push('üstü örtülmeyen elbisenin ipine kazak anlatılıyor');
+    // Seen by the picker as a belt of the jeans' own, the ribbon went nowhere: only coats were told about a belt.
+    const own = storeWornPrompt('woman', [knit, coat, { ...tied, marks: [], belt: true }], { model: 'w1' });
+    if (!/own belt or tie/.test(line(own, 'Barrel jeans')) || !/own belt or tie/.test(told(own, 'Barrel jeans'))) k.push('pantolonun kendi ipi "kemer" diye görülünce kayboluyor');
+    if (/own belt or tie/.test(line(look, 'Barrel jeans'))) k.push('ip iki kez söyleniyor');
+    if (/nothing of it/i.test(told(own, 'Barrel jeans'))) k.push('kazağın altında kalan düz kemer eksik sayılıyor');
+    for (const m of ['red bow on the left thigh', 'cord down the side of the leg', 'laces at the calf']) { const low = storeWornPrompt('woman', [knit, coat, { ...tied, marks: [m] }], { model: 'w1' }); if (!line(low, 'Barrel jeans').includes(m) || /below the hem/.test(line(low, 'Barrel jeans')) || /nothing of it/i.test(told(low, 'Barrel jeans'))) k.push('bacaktaki fiyonk belden sarkıtılıyor: ' + m); }
+    const shut = storeWornPrompt('woman', [knit, { ...coat, layered: true }, tied], { model: 'w1' });
+    if (/red ribbon/.test(shut.refPrompt + told(shut, 'Barrel jeans')) || !/white label on the hip/.test(line(shut, 'Barrel jeans'))) k.push('kapalı montun altındaki ip de görünsün deniyor');
+    const four = storeWornPrompt('woman', [knit, { ...tied, marks: ['one a', 'two b', 'three c', 'four d'] }], { model: 'w1' });
+    if (/four d/.test(four.refPrompt) || !/three c/.test(four.refPrompt)) k.push('üçten çok ayrıntı söyleniyor');
+    const wrapped = storeWornPrompt('woman', [knit, coat, tied, { name: 'Block scarf', slot: 'accessory', kind: 'scarf', ends: 'the loose ends hang to mid-thigh' }], { model: 'w1' });
+    if (!/loose ends[^.]*mid-thigh/.test(line(wrapped, 'Block scarf')) || !/mid-thigh[^\n]*serious/.test(told(wrapped, 'Block scarf'))) k.push('atkının boyu çizene ya da kontrole söylenmiyor');
+    if (/hip/.test(line(storeWornPrompt('woman', [knit, coat, tied, { name: 'Small bag', slot: 'accessory', kind: 'bag', ends: 'hip bone' }], { model: 'w1' }), 'Small bag'))) k.push('çantaya boy yazılıyor');
+    // Drawn again with the photo of it worn, a jacket came out closed as in that photo, and the blouse under it was gone. The scarf still stopped at the waist.
+    const worn2 = (more = {}, rest = [tied]) => storeWornPrompt('woman', [knit, { ...coat, shots: 2, fall: true, fit: 'oversized and boxy', ...more }, ...rest], { model: 'w1' }), wide = line(worn2(), 'Check jacket');
+    if (!/may be closed[^.]*hangs open/i.test(wide)) k.push('giyilmiş resimde kapalı duran ceketin açık çizileceği söylenmiyor: ' + wide);
+    if (/may be closed/i.test(line(worn2({ layered: true }), 'Check jacket')) || /may be closed/i.test(line(look, 'Check jacket'))) k.push('kapalı giyilen ya da tek resimli monta da açık dursun deniyor');
+    if (!/"Black knit"[^.]*between its front halves/.test(wide) || !/"Black knit"[^.]*between its front halves/.test(line(look, 'Check jacket'))) k.push('açık ceketin altında neyin görüneceği adıyla söylenmiyor');
+    const dressed = storeWornPrompt('woman', [coat, { name: 'Wrap dress', slot: 'bottom', kind: 'dress' }], { model: 'w1' }), bare = storeWornPrompt('woman', [coat, tied], { model: 'w1' }), zip = storeWornPrompt('woman', [knit, { name: 'Fleece zip', slot: 'mid', kind: 'cardigan' }, coat, tied], { model: 'w1' });
+    if (!/"Wrap dress"[^.]*between its front halves/.test(line(dressed, 'Check jacket')) || /between its front halves/.test(line(bare, 'Check jacket')) || !/"Fleece zip"[^.]*between its front halves/.test(line(zip, 'Check jacket'))) k.push('açık ceketin altındaki parça yanlış adlandırılıyor');
+    if (!/does not follow the waist/.test(wide) || /does not follow the waist/.test(line(worn2({ fit: 'close to the body' }), 'Check jacket'))) k.push('bol ceketin genişliği söylenmiyor');
+    if (!/from its own neckline/.test(wide)) k.push('V yakalı parça boyna kadar kapalı isteniyor');
+    if (/follow the waist/.test(line(worn2({ fit: 'oversized shoulders, fitted waist' }), 'Check jacket'))) k.push('beli oturan bol cekete "bele oturmaz" deniyor');
+    if (/past the hem/i.test(line(storeWornPrompt('woman', [knit, coat, tied, { name: 'Block scarf', slot: 'accessory', kind: 'scarf', ends: 'its ends hang to the hip' }], { model: 'w1' }), 'Block scarf'))) k.push('kalçada biten atkıya ceketi geç deniyor');
+    if (!/ends:[^\n]*(wrist|knuckles)/.test(q)) k.push('boy kola göre sorulmuyor');
+    if (!/past the hem[^.]*once/i.test(line(wrapped, 'Block scarf')) || /past the hem/i.test(line(storeWornPrompt('woman', [knit, coat, tied, { name: 'Block scarf', slot: 'accessory', kind: 'scarf', ends: 'its ends hang on the chest' }], { model: 'w1' }), 'Block scarf'))) k.push('uzun atkının ceketi geçeceği söylenmiyor ya da kısasına da söyleniyor');
+    // The board: the same recipe, but every photo by its number there.
+    const bp = l => boardPrompt(l) || '', three3 = storeWornPrompt('woman', [{ ...knit, shots: 2 }, { ...coat, shots: 3, fall: true, fit: 'oversized' }, tied], { model: 'w1' }), b = bp(three3);
+    if (!/^Photos 1a and 1b: one single piece, the sweater "Black knit"/m.test(b) || !/^Photos 2a, 2b and 2c:/m.test(b) || !/^Photo 3: the jeans/m.test(b) || !/Photo 2b is there for its length/.test(b) || !/^Image 2: one board/m.test(b)) k.push('tablo tarifinde numaralar yanlış: ' + b.slice(0, 200));
+    if (/[Ii]mages? ([3-9]|\d\d)\b|images 2|undefined/.test(b) || !/Everything else on the board must be left out/.test(b) || !/Only the person in image 1/.test(b)) k.push('tablo tarifinde eski resim numarası kalmış');
+    if (bp(storeWornPrompt('woman', [knit, tied])) !== '' || bp({}) !== '') k.push('mankeni olmayan mağazaya tablo tarifi yazılıyor');
+    if (String(boardNames([2, 1, 3])) !== '1a,1b,2,3a,3b,3c') k.push('tablo numaraları yanlış');
+    if (/undefined|\[object|\.\./.test(look.refPrompt + wrapped.refPrompt + own.refPrompt + asks + told(wrapped, 'Block scarf'))) k.push('tarifte bozuk cümle var');
+  }
   if (f(x => { x.pieces.pop(); return x; }) !== null || faultsOf(null, 4, true) !== null || faultsOf({}, 4, false) !== null) k.push('yarım cevabı "kusursuz" sayıyor');
   const fix = lost && repairPrompt(lost, names);
   if (!fix || fix.images.join() !== '3' || !/tie belt/.test(fix.prompt) || !fix.prompt.includes(names[1]) || !/everything else/i.test(fix.prompt) || /undefined/.test(fix.prompt)) k.push('onarım yalnız kusurlu parçayı istemiyor: ' + JSON.stringify(fix));
@@ -473,6 +578,20 @@ async function photoServer() {
     if (d.drawn.some(x => /flare/.test(x.model))) A.push('mankenin portresi yokken hızlı model çiziyor');
     d = desk(); const old = await (await d.post('worn', ask({ live: undefined }))).json();
     if (!old.image) A.push('eski bölüm fotoğraf alamıyor');
+    // The board: one numbered sheet instead of every photo, for the first drawing only; without it everything goes on as before.
+    const sheet = answer => { const b = { calls: [] }; b.fetch = async (url, o) => { b.calls.push({ look: JSON.parse(o.body.get('look')), photos: o.body.getAll('photo').map(x => x.name), signal: !!o.signal }); return answer(); }; return b; };
+    const jpg = () => new Response(new Uint8Array(20000), { headers: { 'Content-Type': 'image/jpeg' } });
+    const run = async (answer, o = {}) => { const t = desk(o); if (answer) t.env.BOARD = sheet(answer); const l = await lines(await t.post('worn', ask())); return { t, last: l[l.length - 1], b: t.env.BOARD }; };
+    let w = await run(jpg);
+    if (String(w.t.drawn[0].n) !== 'model.jpg,board.jpg' || !/Image 2: one board/.test(w.t.asked[0]) || !/^Photo 1: the sweater/m.test(w.t.asked[0])) A.push('tablo çizene gitmiyor: ' + w.t.drawn[0].n);
+    if (JSON.stringify(w.b.calls[0].look) !== '[{"slot":"top","shots":1},{"slot":"bottom","shots":1}]' || String(w.b.calls[0].photos) !== 'kazak.jpeg,pantolon.jpeg' || !w.b.calls[0].signal) A.push('tabloya yanlış resimler gidiyor ya da sonsuz bekleniyor: ' + JSON.stringify(w.b.calls));
+    if (!w.last.image) A.push('tabloyla fotoğraf gelmiyor');
+    w = await run(jpg, { checks: [{ bad: 1 }] });
+    if (w.b.calls.length !== 1 || w.t.drawn.length !== 2 || String(w.t.drawn[1].n) !== 'photo.jpg,kazak.jpeg' || /board/.test(w.t.asked[1])) A.push('onarıma ürünün kendi resmi yerine tablo gidiyor: ' + JSON.stringify(w.t.drawn.map(x => x.n)));
+    for (const [why, answer] of [['hata veren', () => new Response('10 "transforms" maximum', { status: 500 })], ['kopan', () => Promise.reject(new TypeError('koptu'))], ['bozuk', () => new Response('x', { headers: { 'Content-Type': 'image/jpeg' } })], ['olmayan', null]]) {
+      w = await run(answer); if (String(w.t.drawn[0].n) !== 'model.jpg,kazak.jpeg,pantolon.jpeg' || /one board/.test(w.t.asked[0]) || !w.last.image || w.t.drawn.length !== 1) A.push(why + ' tabloda eski yol çalışmıyor: ' + w.t.drawn[0].n);
+    }
+    w = await run(jpg, { models: null }); if (w.b.calls.length || !w.last.image) A.push('mankeni olmayan mağazaya tablo yapılıyor');
   });
   await part(R, async () => {
     const cdn = l => l.map(x => 'https://cdn.shopify.com/' + x), kazak = cdn(['1_arka.jpg', '2_manken.jpg', '3_kesik.jpg', '4_manken.jpg', '5_manken.jpg', '6_tek.jpg', '7_yakin.jpg']);
@@ -521,7 +640,7 @@ async function photoServer() {
       d = desk({ shots: { kazak: cdn(['1_arka.jpg']) } }); await (await d.post('worn', ask())).text();
       const why = (d.use().faults || [])[0]; if (!why || !why.held || !/front/.test(why.first) || !/kazak/.test(why.first) || /pantolon/.test(why.first)) R.push('önü olmayan ürünün nedeni Panoda yok: ' + JSON.stringify(why));
     }
-    for (const recipe of [2, 3]) { // a photo the shop took away under an earlier recipe stays away; one our own check held is tried again
+    for (const recipe of [2, 3, 4]) { // a photo the shop took away under an earlier recipe stays away; one our own check held is tried again
       const sha = async q => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)))].map(b => b.toString(16).padStart(2, '0')).join('');
       const old = `wornx/butik/${(await sha(JSON.stringify({ recipe, shop: 'butik', who: 'woman', sorted: ask().pieces, model: 'w3' }))).slice(0, 40)}`;
       for (const [metadata, drawn] of [[{ off: 1 }, 0], [{ off: 1, held: 1 }, 1], [{}, 1]]) { d = desk(); d.kv.set(old, { value: '1', metadata }); await (await d.post('worn', ask())).text(); if (d.drawn.length !== drawn) R.push(`eski tarifle kaldırılan fotoğraf (${JSON.stringify(metadata)}): ${d.drawn.length} çizim`); }
@@ -641,7 +760,8 @@ async function photoServer() {
     let d = desk(); await seen(d, 'kazak-1', 3);
     if ((await boss(d)).status !== 403 || (await boss(d, { product: 'kazak-1' })).status !== 403 || d.drawn.length) H.push('anlaşılmamış mağazada da hazırlıyor');
     if ([...d.kv.values()].some(x => /kazak-1/.test(x.value))) H.push('anlaşılmamış mağazanın kombinini kaydediyor');
-    d = desk(); const s = JSON.parse(d.kv.get('shop/butik').value); d.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) });
+    d = desk(); const s = JSON.parse(d.kv.get('shop/butik').value); d.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) }); let boards = 0, boardOk = true;
+    d.env.BOARD = { fetch: async () => { boards++; return boardOk ? new Response(new Uint8Array(20000), { headers: { 'Content-Type': 'image/jpeg' } }) : new Response('x', { status: 500 }); } };
     for (let i = 1; i <= 25; i++) await seen(d, 'kazak-' + i, i === 7 ? 4 : i <= 19 ? 2 : 1);
     const list = (await (await boss(d)).json()).products || [];
     if (list.length !== 20 || list[0].handle !== 'kazak-7' || list.some(x => x.done)) H.push('en çok bakılan 20 ürün gelmiyor: ' + list.map(x => x.handle).slice(0, 3) + ' / ' + list.length);
@@ -650,7 +770,33 @@ async function photoServer() {
     const had = d.drawn.length; await seen(d, 'silinmis', 5); if ((await boss(d, { product: 'silinmis' })).status !== 409 || d.drawn.length !== had) H.push('silinmiş ürün geri kalanların hazırlanmasını durduruyor');
     if ((await get(d, 'kazak-7')).items) H.push('hazırlanmadan hazır diyor');
     const r = await boss(d, { product: 'kazak-7' });
-    if (!r.ok || d.drawn.length !== 1 || !/sunburst/.test((d.drawn[0] || {}).model)) H.push('hazır fotoğrafı şimdiki model çizmiyor: ' + r.status + JSON.stringify(d.drawn));
+    if (!r.ok || d.drawn.length !== 1 || !/flare/.test((d.drawn[0] || {}).model) || String((d.drawn[0] || {}).n) !== 'model.jpg,board.jpg') H.push('hazır fotoğraf ölçülen yöntemle (hızlı model, tablo) çizilmiyor: ' + r.status + JSON.stringify(d.drawn));
+    // Nothing made beforehand reaches a shopper, or the shop's own panel, before the owner has said yes to it.
+    const same = { shop: 'butik', fit: 'women', pieces: [{ handle: 'kazak-7', image: 0, slot: 'top', kind: 'sweater' }, { handle: 'pantolon', image: 2, slot: 'bottom', kind: 'trousers' }] }, listed = async () => ((await (await boss(d)).json()).photos || []).find(x => x.handle === 'kazak-7') || {};
+    const pic = async () => (await d.get('worn/s/' + [...d.kv.keys()].find(k => k.startsWith('worns/')).slice(6))).status, shopper = async () => { const n = d.drawn.length, r = await d.post('worn', same); return [r.status, d.drawn.length - n].join(); };
+    const sha = async q => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)))].map(b => b.toString(16).padStart(2, '0')).join(''); d.kv.set('shop/butik', { value: JSON.stringify({ ...JSON.parse(d.kv.get('shop/butik').value), panel: await sha('a'.repeat(48)) }) });
+    const panel = more => d.post('shop-photos', { shop: 'butik', key: 'a'.repeat(48), ...more }), inPanel = async () => ((await (await panel()).json()).photos || []).length, id7 = [...d.kv.keys()].find(k => k.startsWith('worns/')).slice(6);
+    const closed = async why => { if ((await get(d, 'kazak-7')).items) H.push(why + ' fotoğraf öne çıkıyor'); if (await pic() !== 404) H.push(why + ' fotoğrafın adresi açılıyor'); const s = await shopper(); if (s !== '410,0') H.push(why + ' fotoğraf isteyen müşteriye gidiyor ya da yeniden ödeniyor: ' + s); if (await inPanel()) H.push(why + ' fotoğraf mağazanın panelinde'); if ((await panel({ restore: id7 })).status !== 404) H.push(why + ' fotoğrafı mağaza açabiliyor'); };
+    await closed('onay bekleyen');
+    let l7 = await listed(); if (l7.state !== 'wait' || !l7.image || (l7.shop || []).length !== 2 || !((l7.shop || [])[0].images || []).length || !/^https:.*\/products\/kazak-7$/.test(l7.shop[0].url || '')) H.push('onay bekleyen fotoğraf Panoda mağazanın resimleriyle görünmüyor: ' + JSON.stringify(l7));
+    { if ((await boss(d, { view: 'kazak-7', cut: 'baska' })).status !== 409) H.push('listedekinden başka çizim gösteriliyor'); const v = await boss(d, { view: 'kazak-7', cut: l7.cut }); if (v.status !== 200 || !/image/.test(v.headers.get('Content-Type')) || !/no-store/.test(v.headers.get('Cache-Control') || '')) H.push('Pano bekleyen fotoğrafı göremiyor: ' + v.status); if ((await d.post('admin-ready', { key: 'yanlış', id: 'butik', view: 'kazak-7' })).status !== 401) H.push('anahtarsız görülebiliyor'); }
+    if ((await d.post('admin-ready', { key: 'yanlış', id: 'butik', product: 'kazak-7', show: true })).status !== 401) H.push('anahtarsız onaylanabiliyor');
+    if ((await boss(d, { product: 'kazak-7', show: true })).status !== 409 || (await boss(d, { product: 'kazak-7', show: true, cut: 'baska' })).status !== 409 || (await listed()).state !== 'wait') H.push('görülen çizimden başkası da onaylanabiliyor');
+    await boss(d, { product: 'kazak-7', show: false, cut: l7.cut }); await closed('reddedilen'); if ((await listed()).state !== 'no') H.push('reddedilen Panoda belli değil');
+    { const n = d.drawn.length; await boss(d, { product: 'kazak-7' }); if (d.drawn.length !== n) H.push('reddedilen fotoğraf kendiliğinden yeniden ödeniyor'); }
+    if ((await boss(d, { product: 'yok-boyle', show: true })).status !== 404) H.push('olmayan fotoğraf onaylanıyor');
+    if (!(await boss(d, { product: 'kazak-7', show: true, cut: l7.cut })).ok || (await listed()).state !== 'yes' || await pic() !== 200 || await shopper() !== '200,0' || await inPanel() !== 1) H.push('onaylanan fotoğraf açılmıyor: ' + [(await listed()).state, await pic(), await shopper(), await inPanel()]);
+    if (Object.keys(await get(d, 'kazak-7')).some(k => !['items', 'images', 'image', 'who', 'model'].includes(k))) H.push('widgeta gereksiz bilgi gidiyor');
+    await panel({ remove: id7 }); if ((await get(d, 'kazak-7')).items || await pic() !== 404) H.push('mağaza onaylı fotoğrafı kaldıramıyor'); if ((await boss(d, { product: 'kazak-7', show: true, cut: l7.cut })).status !== 409 || (await listed()).state !== 'off' || await pic() !== 404) H.push('mağazanın kaldırdığını Pano geri açıyor'); await panel({ restore: id7 }); if (!(await get(d, 'kazak-7')).items || await pic() !== 200) H.push('mağaza geri koyunca onay kayboluyor');
+    { // the look drawn anew, while the storage still tells of the yes to the drawing before
+      const k = 'worns/' + id7, was = d.kv.get(k); d.kv.set(k, { ...was, metadata: { ...was.metadata, early: 'yeni' } }); if (await pic() === 200 || (await shopper())[0] !== '4') H.push('eski çizimin onayı yeni çizimi açıyor'); d.kv.set(k, was); }
+    { const gw = d.env.DATA.getWithMetadata; d.env.DATA.getWithMetadata = (k, t) => (k.startsWith('wornx/') ? Promise.reject(new Error('okunamadı')) : gw(k, t)); if (await pic() === 200 || (await get(d, 'kazak-7')).items) H.push('kaydı okunamayan fotoğraf yine de gösteriliyor'); d.env.DATA.getWithMetadata = gw; }
+    { boardOk = false; const n = d.drawn.length, f = await boss(d, { product: 'kazak-2' }); if (f.ok || d.drawn.length !== n) H.push('tablo olmayınca hazır fotoğraf başka yöntemle çiziliyor'); boardOk = true; }
+    { // what our own check doubts is for the owner to judge, with the reason; a photo it couldn't look at is not
+      const e = desk({ checks: [{ bad: 1, what: 'düğme' }, { bad: 1, what: 'düğme' }] }); e.env.BOARD = d.env.BOARD; e.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) }); await seen(e, 'kazak-1', 2);
+      const got = await boss(e, { product: 'kazak-1' }), x = ((await (await boss(e)).json()).photos || [])[0] || {}; if (!got.ok || x.state !== 'wait' || !/düğme/.test(x.doubt || '') || (await get(e, 'kazak-1')).items) H.push('kontrolün şüphelendiği hazır fotoğraf notuyla önüme gelmiyor: ' + got.status + JSON.stringify(x));
+      const f = desk({ checks: [{ dead: 'yarım' }, { dead: 'yarım' }] }); f.env.BOARD = d.env.BOARD; f.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) }); await seen(f, 'kazak-1', 2); if ((await boss(f, { product: 'kazak-1' })).ok || ((await (await boss(f)).json()).photos || []).length) H.push('kontrol edilemeyen fotoğraf onaya geliyor'); }
+    d.drawn.length = 1;
     await boss(d, { product: 'kazak-7' }); if (d.drawn.length !== 1) H.push('aynı fotoğraf ikinci kez ödeniyor');
     { const x = JSON.parse(d.kv.get('shop/butik').value), was = d.kv.get('shop/butik'); d.kv.set('shop/butik', { value: JSON.stringify({ ...x, photos: 0 }) }); const f = await boss(d, { product: 'kazak-1' }); if (!f.ok) H.push('kota dolu olunca hazır fotoğraf yapılamıyor'); d.kv.set('shop/butik', was); d.drawn.length = 1; const u = [...d.kv.keys()].find(k => k.startsWith('usage/butik/')); d.kv.set(u, { value: JSON.stringify({ ...JSON.parse(d.kv.get(u).value), ready: 1 }) }); }
     { const e = desk(); e.kv.set('shop/yeni', { value: JSON.stringify({ id: 'yeni', plan: 'demo' }) }); const r = (await (await e.post('admin-power', { key: 'patron', id: 'yeni', on: true })).json()).shop; if (r.photos !== 40 || r.ai !== 0) H.push(`ilk mağazaların sınırı 40 fotoğraf, notsuz değil: ${r.photos} / ${r.ai}`); }
@@ -829,6 +975,61 @@ async function ownerPage() {
   }
   W.sessionStorage.clear(); f.remove();
   return [['Pano: mağaza kapatma iki kez sorar, son gün yalnız düğmeyle kaydedilir', e]];
+}
+// The table where the owner judges a photo made beforehand: both pictures side by side, to zoom into, with every photo of every piece.
+async function ownerTable() {
+  const e = [], f = document.createElement('iframe'), sent = [], shop = { id: 'ornek', name: 'Örnek', plan: 'demo', photos: 5, ai: 5, domains: ['ornek.example'], usage: {}, ready: true };
+  f.style.cssText = 'position:absolute;left:-3000px;width:1300px;height:800px'; f.src = '/stats.html?t=' + Date.now(); document.body.append(f);
+  await new Promise(r => { f.onload = r; });
+  const W = f.contentWindow, D = f.contentDocument, c = document.createElement('canvas'); c.width = 40; c.height = 60; c.getContext('2d').fillRect(0, 0, 40, 60);
+  const pic = c.toDataURL(), blob = await new Promise(r => c.toBlob(r)), one = (handle, more) => ({ handle, image: 'x', cut: 'k-' + handle, state: 'wait', shop: [{ title: 'Kazak <b>', url: 'https://ornek.example/products/' + handle, images: [pic + '#1', pic + '#2', pic + '#3'] }, { title: 'Etek', url: 'javascript:alert(1)', images: [pic + '#4'] }, { title: 'Bot', images: [] }], ...more });
+  let hold = null, answer = 200;
+  W.fetch = async (u, o) => {
+    if (!/admin-ready/.test(u)) return Response.json(/api\/stats/.test(u) ? { shops: [shop], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {});
+    const { key, id, ...b } = JSON.parse(o.body); sent.push(b);
+    if (b.view) { if (b.view === 'iki' && hold) await hold; return b.view === 'bozuk' ? new Response('', { status: 404 }) : new Response(blob); }
+    return 'show' in b ? Response.json({}, { status: answer }) : Response.json({ products: [{ handle: 'bir', n: 1, done: true }], photos: [one('acik', { state: 'yes' }), one('bir', { doubt: 'düğme <i>' }), one('iki'), one('bozuk'), one('kalkti', { state: 'off' })] });
+  };
+  D.getElementById('key').value = 'deneme'; D.getElementById('login').dispatchEvent(new W.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(400);
+  let free; hold = new Promise(r => { free = r; });
+  D.querySelector('[data-ready]').click(); await wait(300);
+  const cards = [...D.querySelectorAll('[data-ready-list] [data-photo]')], q = x => D.querySelector('dialog.rv ' + x), sum = () => (D.querySelector('[data-ready-sum]') || {}).textContent;
+  if (cards.length !== 5 || cards[0].dataset.photo !== 'bir' || !/3 bekliyor, 1 müşteriye açık/.test(sum())) e.push('hazır fotoğrafların listesi yanlış: ' + cards.length + ' ' + sum());
+  if (!cards.length) { f.remove(); return [['Pano: onay masası', e]]; }
+  cards[0].click(); await wait(200);
+  if (!q('')) e.push('basınca inceleme masası açılmıyor'); else {
+    const ours = q('[data-side=ours] .rv-pane'), shopP = q('[data-side=shop] .rv-pane'), a = ours.getBoundingClientRect(), b = shopP.getBoundingClientRect(), im = ours.querySelector('img'), si = shopP.querySelector('img');
+    if (Math.abs(a.top - b.top) > 2 || b.left < a.right || a.height < 450 || Math.abs(a.width - b.width) > 2) e.push('çizim ile mağazanın fotoğrafı yan yana ve büyük değil: ' + [a.width, a.height, b.width, b.height].map(Math.round));
+    if (D.querySelectorAll('.rv [data-pick]').length !== 4) e.push('ürünlerin bütün fotoğrafları masada değil');
+    if (q('b i, .rv-head b b, [data-doubt] i') || !/düğme/.test(q('[data-doubt]').textContent)) e.push('kontrolün şüphesi yazmıyor ya da yazı koda dönüşüyor');
+    if (D.querySelectorAll('.rv-head a').length !== 1 || q('.rv-head a').href !== 'https://ornek.example/products/bir') e.push('ürün sayfasının linki yanlış');
+    if (!/#1$/.test(si.src)) e.push('ilk fotoğraf açık gelmiyor'); D.querySelectorAll('.rv [data-pick]')[3].click(); await wait(100);
+    if (!/#4$/.test(si.src) || !/Etek \(1 \/ 1\)/.test(q('[data-side=shop] [data-title]').textContent)) e.push('seçilen fotoğraf büyük açılmıyor');
+    const scale = x => new W.DOMMatrix(W.getComputedStyle(x).transform), press = (x, y) => { for (const t of ['pointerdown', 'pointerup']) ours.dispatchEvent(new W.PointerEvent(t, { pointerId: 5, button: 0, clientX: x, clientY: y, bubbles: true })); };
+    press(a.left + 100, a.top + 120); let m = scale(im);
+    if (m.a !== 3 || Math.abs(m.e + 200) > 1 || Math.abs(m.f + 240) > 1) e.push('basılan yere yakınlaşmıyor: ' + [m.a, m.e, m.f]);
+    if (scale(si).a !== 1) e.push('bir resme yakınlaşınca öbürü de kayıyor');
+    for (const [t, x] of [['pointerdown', 300], ['pointermove', 2000], ['pointerup', 2000]]) ours.dispatchEvent(new W.PointerEvent(t, { pointerId: 6, button: 0, clientX: x, clientY: 300, bubbles: true }));
+    m = scale(im); if (m.a !== 3 || m.e !== 0) e.push('sürükleyince gezmiyor ya da resim masadan çıkıyor: ' + [m.a, m.e]);
+    ours.dispatchEvent(new W.WheelEvent('wheel', { deltaY: -500, clientX: a.left + 50, clientY: a.top + 50, cancelable: true })); if (!(scale(im).a > 3)) e.push('tekerlek yakınlaştırmıyor');
+    q('[data-side=ours] [data-zoom=fit]').click(); if (scale(im).a !== 1) e.push('"Sığdır" geri almıyor');
+    const yes = () => q('[data-show=yes]'), shows = () => sent.filter(x => 'show' in x); if (yes().disabled) e.push('çizim görününce onaylanamıyor');
+    answer = 409; yes().click(); await wait(100); if (!/Olmadı/.test(q('[data-said]').textContent) || !/3 bekliyor/.test(sum())) e.push('kaydedilmeyen onay kaydedilmiş görünüyor');
+    answer = 200; yes().click(); await wait(100);
+    if (JSON.stringify(shows()[1]) !== '{"product":"bir","cut":"k-bir","show":true}' || !/2 bekliyor, 2 müşteriye açık/.test(sum())) e.push('"Göster" yanlış gidiyor: ' + JSON.stringify(shows()[1]) + sum());
+    q('[data-step="1"]').click(); await wait(150); if (!yes().disabled || ours.querySelector('img').src) e.push('sıradaki çizim görünmeden onaylanabiliyor');
+    const n = shows().length; yes().click(); await wait(50); if (shows().length !== n) e.push('görünmeyen çizime onay gidiyor');
+    free(); await wait(200); if (yes().disabled) e.push('sıradaki çizim gelince düğme açılmıyor');
+    q('[data-step="1"]').click(); await wait(150); if (!yes().disabled || !/açılamadı/.test(q('[data-side=ours] [data-note]').textContent)) e.push('açılmayan çizim onaylanabiliyor');
+    q('[data-step="1"]').click(); await wait(100); q('[data-step="1"]').click(); await wait(150); if (!yes().hidden) e.push('mağazanın kaldırdığında onay düğmesi duruyor');
+    q('[data-close]').click(); await wait(50); if (D.querySelector('dialog.rv')) e.push('masa kapanmıyor');
+    f.style.width = '390px'; await wait(100); cards[0].click(); await wait(200);
+    const x = q('[data-side=ours] .rv-pane').getBoundingClientRect(), y = q('[data-side=shop] .rv-pane').getBoundingClientRect(), dlg = q('').scrollWidth;
+    if (y.left < x.right || x.height < 220 || dlg > 391 || yes().getBoundingClientRect().bottom > 801) e.push('telefonda masa sığmıyor: ' + [x.width, x.height, dlg].map(Math.round));
+  }
+  W.sessionStorage.clear(); f.remove();
+  return [['Pano: onay masası, çizim ve mağazanın fotoğrafları yan yana, yakınlaştırılır', e]];
 }
 function swapRule(src, { quick = false } = {}) {
   const { label, pickLooks, startLooks, IS } = partsOf(src);
@@ -2854,7 +3055,7 @@ const half = Q.get('half');
 if (half) list = half === 'rules' ? [] : list.filter((_, i) => i % 2 === Number(half) - 1);
 if (Q.has('swap')) { list = []; report('rules', ...swapRule(code)); }
 const exam = !!Q.get('plant');
-if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await ownerPage(), await siteGate(), await shopName()).forEach(([n, e]) => report('rules', n, e));
+if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await ownerPage(), await ownerTable(), await siteGate(), await shopName()).forEach(([n, e]) => report('rules', n, e));
 if (!exam) await runShops(code, list, (x, e) => report('shops', x.name, e));
 if (exam) {
   const PART = Q.get('part'); // ?plant=1&part=late runs one of them by name

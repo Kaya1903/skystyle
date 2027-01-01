@@ -60,6 +60,39 @@
     .pilot-case { border-top: 1px solid var(--line); padding: 10px 0; font-size: 13px; }
     .pilot-case .arm { margin: 6px 0 0 0; padding: 8px 10px; border-radius: 10px; background: #f6f7fb; }
     .pilot-case .arm b { font-weight: 750; }
+    .ready-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+    .ready-card { display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 10px; text-align: left; font-size: 13px; line-height: 1.35; }
+    .ready-card:hover { border-color: var(--ink); }
+    .ready-pic { display: grid; place-items: center; aspect-ratio: 2/3; width: 100%; background: #eceef3; border-radius: 6px; overflow: hidden; font-weight: 400; }
+    .ready-pic img { width: 100%; height: 100%; object-fit: contain; }
+    .ready-doubt { color: #8a5800; font-weight: 400; }
+    /* The table where a drawing is judged next to the shop's own photos */
+    .rv { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 12px 16px; border: 0; background: var(--bg); color: var(--ink); overflow: hidden; }
+    .rv[open] { display: flex; flex-direction: column; gap: 10px; }
+    .rv button { min-height: 40px; } .rv button:disabled { opacity: .45; cursor: default; }
+    .rv :focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
+    .rv-top, .rv-foot { display: flex; align-items: center; gap: 8px; flex: none; }
+    .rv-name { flex: 1; min-width: 0; text-align: center; } .rv-name b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rv-name span { font-weight: 600; font-size: 13px; }
+    .rv-doubt { flex: none; padding: 8px 12px; border-radius: 8px; background: #fff3d9; color: #6d4600; } .rv-doubt:empty { display: none; }
+    .rv-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 320px; gap: 12px; }
+    .rv-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 6px; }
+    .rv-side header { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .rv-side header > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rv-zoom { display: flex; align-items: center; gap: 4px; flex: none; } .rv-zoom button { min-height: 34px; min-width: 34px; padding: 4px 9px; } .rv-zoom [data-much] { min-width: 44px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .rv-pane { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 10px; background: #e6e8ee; cursor: zoom-in; touch-action: none; user-select: none; -webkit-user-select: none; } .rv-pane.near { cursor: grab; } .rv-pane.near:active { cursor: grabbing; }
+    .rv-pane img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; } .rv-pane img:not([src]) { visibility: hidden; }
+    .rv-pane [data-note] { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; pointer-events: none; }
+    .rv-all { overflow-y: auto; min-height: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+    .rv-piece + .rv-piece { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .rv-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; } .rv-head a { flex: none; color: var(--brand); }
+    .rv-thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .rv-thumbs button { padding: 0; aspect-ratio: 3/4; overflow: hidden; border: 2px solid transparent; border-radius: 6px; background: #eceef3; } .rv-thumbs button[aria-current=true] { border-color: var(--brand); } .rv-thumbs img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .rv-foot [data-said] { flex: 1; font-size: 13px; color: var(--ink-soft); } .rv-foot [data-show] { min-height: 48px; min-width: 150px; font-size: 16px; }
+    .rv-foot [data-show=yes] { background: #2f7d4f; color: #fff; border-color: #2f7d4f; } .rv-foot [data-show=no] { color: #c0392b; border-color: #c0392b; } .rv-foot [aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px currentColor; } .rv-foot [data-show=yes][aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px #2f7d4f; }
+    @media (max-width: 900px) {
+      .rv { padding: 8px; } .rv-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 55%) minmax(0, 1fr); gap: 8px; } .rv-all { grid-column: 1 / -1; }
+      .rv-thumbs { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+      .rv-side header { flex-wrap: wrap; } .rv-side header > b { width: 100%; font-size: 12px; } .rv-foot { flex-wrap: wrap; } .rv-foot [data-said] { flex-basis: 100%; } .rv-foot [data-show] { flex: 1; min-width: 0; }
+    }
+    @media (max-width: 600px) { .rv-top button { padding: 8px 9px; font-size: 13px; } .rv-zoom [data-much], .rv-zoom [data-zoom=out], .rv-zoom [data-zoom=in] { display: none; } }
     @media (max-width: 600px) { .hbar { grid-template-columns: 100px 1fr 34px; } input[type=password] { min-width: 0; width: 100%; } }
   </style>
 </head>
@@ -242,11 +275,12 @@ document.addEventListener('click', async e => {
       const r = await ask(), j = await r.json().catch(() => ({}));
       if (!r.ok) { out.textContent = j.error || 'Olmadı'; return; }
       const todo = j.products.filter(p => !p.done).map(p => p.handle);
+      showReady(out, id, j.photos || []);
       if (!j.products.length) { out.textContent = 'Henüz bakılan ürün yok. Bölüm sitede birkaç gün çalışınca dolar.'; return; }
-      out.textContent = `En çok bakılan ${j.products.length} üründen ${j.products.length - todo.length} tanesi hazır.`;
+      out.textContent = `En çok bakılan ${j.products.length} üründen ${j.products.length - todo.length} tanesi çizildi.`;
       if (!todo.length) return;
       btn.todo = todo;
-      btn.textContent = `${todo.length} fotoğrafı hazırla (yaklaşık ${(todo.length * 0.12).toFixed(2)} $, onarım çıkarsa en çok ${(todo.length * 0.24).toFixed(2)} $)`;
+      btn.textContent = `${todo.length} fotoğrafı hazırla (yaklaşık ${(todo.length * 0.14).toFixed(2)} $, onarım çıkarsa en çok ${(todo.length * 0.24).toFixed(2)} $)`;
       return;
     }
     const todo = btn.todo; btn.todo = null;
@@ -256,14 +290,125 @@ document.addEventListener('click', async e => {
       const r = await ask({ product }), j = await r.json().catch(() => ({}));
       if (r.ok && j.ok) made++;
       else if (r.status === 410 || r.status === 409) held++; // not good enough, or a piece sold out: the next one
-      else { out.textContent = `Durdu, ${made} fotoğraf hazır. Sebep: ${j.error || r.status}`; return; }
+      else { out.textContent = `Durdu, ${made} fotoğraf çizildi. Sebep: ${j.error || r.status}${j.detail ? ` (${j.detail})` : ''}`; return; }
     }
-    out.textContent = `Bitti: ${made} fotoğraf hazır${held ? `, ${held} tanesi olmadı (kusurlu ya da ürün tükenmiş)` : ''}.`;
+    out.textContent = `Bitti: ${made} fotoğraf çizildi, onayını bekliyor${held ? `. ${held} tanesi olmadı (ön resmi yok, ürün tükenmiş ya da kontrol cevap vermedi)` : ''}.`;
+    const last = await ask(), all = await last.json().catch(() => ({}));
+    if (last.ok) showReady(out, id, all.photos || []);
   } catch { out.textContent = 'Bağlantı koptu. Tekrar bak, hazır olanlar yeniden ödenmez.'; } finally {
     btn.disabled = false;
     if (!btn.todo) btn.textContent = 'Hazır fotoğraflara bak';
   }
 });
+
+// The owner's yes or no to every photo made beforehand. The list shows them small; a press opens the table: our drawing and the shop's
+// photo side by side, both to zoom into, and every photo of every piece to lay next to it. Until the yes nobody else sees a drawing.
+const askReady = (id, more) => fetch('/api/admin-ready', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: sessionKey(), id, ...more }) });
+const STATE = { wait: ['Onayını bekliyor', '#8a5800'], yes: ['Müşteriye açık', '#2f7d4f'], no: ['Gösterilmiyor', '#c0392b'], off: ['Mağaza kaldırdı', '#5d6578'] };
+const readyName = p => ((p.shop || [])[0] || {}).title || p.handle;
+const sized = (u, width) => { try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return u; x.searchParams.set('width', width); return x.href; } catch { return u; } };
+function showReady(out, id, photos) {
+  let box = out.parentElement.querySelector('[data-ready-list]');
+  if (!box) { box = document.createElement('div'); box.dataset.readyList = id; out.after(box); }
+  const order = ['wait', 'yes', 'no', 'off'];
+  photos = photos.map(p => ({ ...p })).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
+  const paint = () => {
+    const count = k => photos.filter(p => p.state === k).length, sum = box.querySelector('[data-ready-sum]');
+    if (sum) sum.textContent = `${count('wait')} bekliyor, ${count('yes')} müşteriye açık, ${count('no')} gösterilmiyor`;
+    box.querySelectorAll('[data-photo]').forEach((card, i) => { const t = card.querySelector('[data-state]'), x = STATE[photos[i].state] || STATE.wait; t.textContent = x[0]; t.style.color = x[1]; });
+  };
+  box.innerHTML = photos.length ? `<div data-ready-sum style="margin:12px 0 8px;font-weight:600"></div><div class="ready-grid">${photos.map((p, i) => `
+    <button type="button" class="ready-card" data-photo="${esc(p.handle)}" data-at="${i}">
+      <span class="ready-pic"><img data-drawn alt=""></span>
+      <b>${esc(readyName(p))}</b><span data-state></span>${p.doubt ? '<span class="ready-doubt">Kontrolün bir şüphesi var</span>' : ''}
+    </button>`).join('')}</div>` : '';
+  paint();
+  // The drawing itself is not public yet: it comes with the key. Asked for once, for the list and the table.
+  for (const p of photos) p.draw = () => (p.drawing = p.drawing || askReady(id, { view: p.handle, cut: p.cut }).then(async r => { if (!r.ok) throw new Error(String(r.status)); return URL.createObjectURL(await r.blob()); }).catch(err => { p.drawing = null; throw err; }));
+  (async () => {
+    for (const card of box.querySelectorAll('[data-photo]')) {
+      try { card.querySelector('[data-drawn]').src = await photos[card.dataset.at].draw(); } catch { card.querySelector('.ready-pic').textContent = 'Çizim açılamadı'; }
+    }
+  })();
+  box.querySelectorAll('[data-photo]').forEach(card => { card.onclick = () => reviewTable(id, photos, Number(card.dataset.at), paint); });
+}
+// A picture to look into: wheel or two fingers zoom where they point, one press goes near and back, dragging moves it.
+function zoomable(pane) {
+  const img = pane.querySelector('img'), tell = pane.parentElement.querySelector('[data-much]'), on = new Map();
+  let s = 1, x = 0, y = 0, moved = 0, gap = 0;
+  const put = () => {
+    const w = pane.clientWidth, h = pane.clientHeight;
+    x = Math.min(0, Math.max(w * (1 - s), x)); y = Math.min(0, Math.max(h * (1 - s), y));
+    img.style.transform = `translate(${x}px,${y}px) scale(${s})`; tell.textContent = `%${Math.round(s * 100)}`; pane.classList.toggle('near', s > 1);
+  };
+  const to = (n, cx = pane.clientWidth / 2, cy = pane.clientHeight / 2) => { n = Math.min(8, Math.max(1, n)); x = cx - (cx - x) * n / s; y = cy - (cy - y) * n / s; s = n; put(); };
+  const at = e => { const r = pane.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const spread = () => { const [a, b] = [...on.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  pane.onwheel = e => { e.preventDefault(); to(s * Math.exp(-Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 20 : e.deltaY)) * 0.006), ...at(e)); };
+  pane.onpointerdown = e => { if (e.button) return; try { pane.setPointerCapture(e.pointerId); } catch {} if (!on.size) moved = 0; on.set(e.pointerId, at(e)); if (on.size === 2) { gap = spread()[0]; moved = 99; } };
+  pane.onpointermove = e => {
+    const was = on.get(e.pointerId); if (!was) return;
+    const now = at(e), mid = on.size === 2 && spread(); on.set(e.pointerId, now);
+    if (on.size === 2) { const [d, cx, cy] = spread(); x += cx - mid[1]; y += cy - mid[2]; to(s * d / (gap || d), cx, cy); gap = d; return; }
+    moved += Math.abs(now[0] - was[0]) + Math.abs(now[1] - was[1]); if (s > 1) { x += now[0] - was[0]; y += now[1] - was[1]; put(); }
+  };
+  pane.onpointerup = e => { const had = on.delete(e.pointerId); if (had && !on.size && moved < 6) to(s > 1 ? 1 : 3, ...at(e)); };
+  pane.onpointercancel = e => on.delete(e.pointerId);
+  pane.onkeydown = e => { if (e.key === '+' || e.key === '=') to(s * 1.5); else if (e.key === '-') to(s / 1.5); else if (e.key === '0') to(1); };
+  pane.parentElement.querySelectorAll('[data-zoom]').forEach(b => { b.onclick = () => to(b.dataset.zoom === 'fit' ? 1 : b.dataset.zoom === 'in' ? s * 1.5 : s / 1.5); });
+  return { img, fit: () => to(1), put };
+}
+function reviewTable(id, photos, at, changed) {
+  const pane = (name, title) => `<section class="rv-side" data-side="${name}"><header><b data-title>${title}</b><span class="rv-zoom"><button type="button" data-zoom="out" aria-label="Uzaklaş">−</button><span data-much>%100</span><button type="button" data-zoom="in" aria-label="Yakınlaş">+</button><button type="button" data-zoom="fit">Sığdır</button></span></header><div class="rv-pane" tabindex="0"><img alt="" draggable="false"><span data-note></span></div></section>`;
+  const d = document.createElement('dialog'); d.className = 'rv'; d.setAttribute('aria-label', 'Fotoğrafı incele');
+  d.innerHTML = `<div class="rv-top"><button type="button" data-step="-1">‹ Önceki</button><div class="rv-name"><b data-name></b><span data-state></span></div><button type="button" data-step="1">Sonraki ›</button><button type="button" data-close>Kapat</button></div>
+    <div data-doubt class="rv-doubt"></div>
+    <div class="rv-body">${pane('ours', 'Bizim çizim')}${pane('shop', 'Mağazanın fotoğrafı')}<aside class="rv-all" data-all></aside></div>
+    <div class="rv-foot"><span data-said role="status">Yakınlaşmak için fotoğrafa bas, tekerleği çevir ya da iki parmağını aç. Sürükleyince gezersin.</span><button type="button" data-show="no" disabled>Gösterme</button><button type="button" data-show="yes" disabled>Göster</button></div>`;
+  document.body.append(d);
+  const q = x => d.querySelector(x), ours = zoomable(q('[data-side=ours] .rv-pane')), shop = zoomable(q('[data-side=shop] .rv-pane')), side = q('[data-side=shop]');
+  let p, turn = 0, all = [], picked = 0, busy = false;
+  const state = () => { const x = STATE[p.state] || STATE.wait; q('.rv-name [data-state]').textContent = `${at + 1} / ${photos.length} · ${x[0]}`; q('.rv-name [data-state]').style.color = x[1]; };
+  const verdict = ready => d.querySelectorAll('[data-show]').forEach(b => { b.disabled = !ready; b.hidden = p.state === 'off'; b.setAttribute('aria-pressed', String(b.dataset.show === p.state)); });
+  const pick = n => {
+    if (!all.length) return;
+    picked = (n + all.length) % all.length; const x = all[picked], note = side.querySelector('[data-note]');
+    d.querySelectorAll('[data-pick]').forEach(b => b.setAttribute('aria-current', String(Number(b.dataset.pick) === picked)));
+    side.querySelector('[data-title]').textContent = `Mağaza: ${x.title} (${x.n} / ${x.of})`; note.textContent = ''; shop.fit();
+    shop.img.onerror = () => { note.textContent = 'Bu fotoğraf açılamadı'; }; shop.img.src = x.url;
+    const big = new Image(); big.onload = () => { if (all[picked] === x && d.isConnected) shop.img.src = big.src; }; big.src = sized(x.url, 2000); // the small one at once, the sharp one when it is there
+  };
+  const open = n => {
+    at = (n + photos.length) % photos.length; p = photos[at]; const mine = ++turn;
+    q('[data-name]').textContent = readyName(p); q('[data-doubt]').textContent = p.doubt ? `Otomatik kontrol şüphelendi: ${p.doubt}` : ''; state(); verdict(false);
+    const pieces = p.shop || []; all = pieces.flatMap(x => (x.images || []).map((url, i) => ({ url, title: x.title, n: i + 1, of: x.images.length }))); let k = 0;
+    q('[data-all]').innerHTML = pieces.map(x => `<div class="rv-piece"><div class="rv-head"><b>${esc(x.title)}</b>${/^https:\/\//.test(x.url || '') ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Ürün sayfası</a>` : ''}</div>${(x.images || []).length ? `<div class="rv-thumbs">${x.images.map((u, i) => `<button type="button" data-pick="${k++}" aria-label="${esc(x.title)}, ${i + 1}. fotoğraf"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>` : '<div class="muted">Fotoğrafları alınamadı, ürün sayfasından bak.</div>'}</div>`).join('');
+    q('[data-all]').scrollTop = 0; shop.img.removeAttribute('src'); side.querySelector('[data-title]').textContent = 'Mağazanın fotoğrafı'; side.querySelector('[data-note]').textContent = all.length ? '' : 'Mağazanın fotoğrafı yok'; pick(0);
+    const note = q('[data-side=ours] [data-note]'); note.textContent = 'Açılıyor'; ours.img.removeAttribute('src'); ours.fit();
+    // Nothing to say yes to before it is seen.
+    p.draw().then(url => { if (mine !== turn) return; ours.img.onload = () => { if (mine === turn) { note.textContent = ''; verdict(!busy); } }; ours.img.onerror = () => { note.textContent = 'Çizim açılamadı'; }; ours.img.src = url; }, () => { if (mine === turn) note.textContent = 'Çizim açılamadı. Kapat, "Hazır fotoğraflara bak"a yeniden bas.'; });
+  };
+  d.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.close !== undefined) return d.close();
+    if (b.dataset.pick) return pick(Number(b.dataset.pick));
+    if (b.dataset.step) { q('[data-said]').textContent = ''; return open(at + Number(b.dataset.step)); }
+    if (!b.dataset.show || busy) return;
+    const was = p, show = b.dataset.show === 'yes', said = q('[data-said]');
+    busy = true; verdict(false); said.textContent = 'Kaydediliyor';
+    const r = await askReady(id, { product: was.handle, cut: was.cut, show }).catch(() => null);
+    busy = false;
+    if (r && r.ok) { was.state = show ? 'yes' : 'no'; changed(); }
+    const name = was === p ? '' : `${readyName(was)}: `;
+    said.textContent = name + (r && r.ok ? (show ? 'Tamam, birkaç dakika içinde müşteriye görünür. Fikrin değişirse "Gösterme"ye bas.' : 'Tamam, müşteri görmez. Fikrin değişirse "Göster"e bas.') : r && r.status === 409 ? 'Olmadı: çizim arada değişmiş ya da mağaza onu kaldırmış. Kapat, "Hazır fotoğraflara bak"a yeniden bas.' : 'Kaydedilemedi, tekrar bas.');
+    state(); verdict(ours.img.complete && ours.img.naturalWidth > 0);
+  };
+  d.onkeydown = e => { const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (n) { e.preventDefault(); pick(picked + n); } };
+  const again = () => { ours.put(); shop.put(); };
+  addEventListener('resize', again);
+  d.onclose = () => { removeEventListener('resize', again); turn++; d.remove(); };
+  d.showModal(); open(at);
+}
 
 async function load(key) {
   const res = await fetch('/api/stats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });

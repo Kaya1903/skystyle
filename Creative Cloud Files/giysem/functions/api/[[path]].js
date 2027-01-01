@@ -36,7 +36,7 @@
 
 import { STYLIST_GUIDE } from '../../cloudflare/stylist_guide.js';
 import { buildOutfits, stylistCandidates, ENGINE_VERSION } from '../../engine.js';
-import { wornPrompt, storeWornPrompt, MODELS, modelPrompt, checkPrompt, CHECK_SCHEMA, faultsOf, repairPrompt, pickPrompt, aboutOf, PICK_SCHEMA, picksOf, hasFall, nearOf, afterRepair } from '../../worn.js';
+import { wornPrompt, storeWornPrompt, MODELS, modelPrompt, checkPrompt, CHECK_SCHEMA, faultsOf, repairPrompt, pickPrompt, aboutOf, PICK_SCHEMA, picksOf, hasFall, nearOf, afterRepair, boardPrompt } from '../../worn.js';
 import { PLANS, PHOTO_COST_USD } from '../../plans.js';
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
@@ -636,13 +636,14 @@ const PANEL_HOURLY_LIMIT = 60;
 const PHOTOS_HOURLY_LIMIT = 400;
 const PHOTOS_SHOWN = 300;
 const UNCHECKED_SECONDS = 6 * 3600;
-const photoRecord = (at, handles, off, held) => { // held: our own check kept it back, not the shop
+// held: our own check kept it back, not the shop. more: wait, made beforehand and not yet seen by the owner; no, or yes: which drawing the owner said yes to (cut).
+const photoRecord = (at, handles, off, held, more = {}) => {
   // KV takes 1024 bytes of summary; six very long product addresses would be more.
   const items = [];
   for (const h of handles) if (JSON.stringify([...items, h]).length <= 850) items.push(h);
   // It goes when its photo goes; "removed" is remembered for the full time from now.
   const left = Math.round(WORN_KEEP_SECONDS - (Date.now() - Date.parse(at)) / 1000);
-  return { expirationTtl: off || !(left < WORN_KEEP_SECONDS) ? WORN_KEEP_SECONDS : Math.max(3600, left), metadata: { at, items, ...(off ? { off: 1 } : {}), ...(held ? { held: 1 } : {}) } };
+  return { expirationTtl: off || !(left < WORN_KEEP_SECONDS) ? WORN_KEEP_SECONDS : Math.max(3600, left), metadata: { at, items, ...(off ? { off: 1 } : {}), ...(held ? { held: 1 } : {}), ...more } };
 };
 async function shopPhotos(request, env, ip) {
   if (overLimit('photos', ip, PHOTOS_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
@@ -654,12 +655,12 @@ async function shopPhotos(request, env, ip) {
   if (hash !== undefined) {
     if (!/^[0-9a-f]{40}$/.test(String(hash))) return json(400, { error: 'unknown photo' });
     const name = `wornx/${id}/${hash}`, rec = await env.DATA.getWithMetadata(name);
-    if (!rec.value) return json(404, { error: 'unknown photo' }); // not there, or another shop's
-    const { at, items } = rec.metadata || {};
-    await env.DATA.put(name, '1', photoRecord(at, items || [], !!b.remove));
+    const { at, items, wait, no, yes } = rec.metadata || {};
+    if (!rec.value || wait || no) return json(404, { error: 'unknown photo' }); // not there, another shop's, or not approved by the owner
+    await env.DATA.put(name, '1', photoRecord(at, items || [], !!b.remove, false, yes ? { yes } : {}));
     return json(200, { ok: true });
   }
-  const all = (await listAll(env.DATA, `wornx/${id}/`)).sort((x, y) => String(y.at || '').localeCompare(String(x.at || '')));
+  const all = (await listAll(env.DATA, `wornx/${id}/`)).filter(x => !x.wait && !x.no).sort((x, y) => String(y.at || '').localeCompare(String(x.at || '')));
   return json(200, { total: all.length, photos: all.slice(0, PHOTOS_SHOWN).map(x => ({ id: x.key.split('/').pop(), at: x.at, items: x.items || [], off: !!x.off, held: !!x.held })) });
 }
 
@@ -799,6 +800,21 @@ function usdOf(usage, price) {
 const CHECK_MODEL = 'gpt-6.1-terra';
 const CHECK_WAIT = 25000; // it takes about 7 seconds
 // No answer: the same photo is asked about once more (about 1.5 cents), never drawn again for that.
+// All photos on one numbered board, made by a Worker of its own (cloudflare/board.js, service binding BOARD).
+// null when it isn't there, is too slow or says no: then the photos go one by one, as they always did.
+const BOARD_WAIT = 6000; // it takes about a second
+async function boardOf(env, look, refs) {
+  if (!env.BOARD || !boardPrompt(look)) return null;
+  try {
+    const form = new FormData();
+    form.append('look', JSON.stringify(look.slots.map((slot, i) => ({ slot, shots: look.shots[i] }))));
+    for (const x of refs) form.append('photo', new Blob([x.bytes], { type: x.type }), x.name);
+    const r = await env.BOARD.fetch('https://board/', { method: 'POST', body: form, signal: AbortSignal.timeout(BOARD_WAIT) });
+    if (!r.ok || r.headers.get('Content-Type') !== 'image/jpeg') throw new Error(`${r.status} ${(await r.text()).slice(0, 120)}`);
+    const bytes = await r.arrayBuffer();
+    return bytes.byteLength > 10000 ? { name: 'board.jpg', type: 'image/jpeg', bytes } : null;
+  } catch (e) { console.log('board:', String((e && e.message) || e).slice(0, 160)); return null; }
+}
 async function checkPhoto(env, ...about) {
   const one = await askCheck(env, ...about);
   if (one.faults) return one;
@@ -812,7 +828,7 @@ async function askCheck(env, photo, look, refs, portrait) {
       method: 'POST', headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: env.OPENAI_CHECK_MODEL || CHECK_MODEL, store: false, reasoning: { effort: 'low' }, max_output_tokens: 6000,
-        input: [{ role: 'user', content: [{ type: 'input_text', text: checkPrompt(look.pieces, !!portrait, look.shots, look.backs, look.ends, look.falls) }, ...images] }],
+        input: [{ role: 'user', content: [{ type: 'input_text', text: checkPrompt(look.pieces, !!portrait, look.shots, look.backs, look.ends, look.falls, look.notes) }, ...images] }],
         text: { format: { type: 'json_schema', name: 'photo_check', strict: true, schema: CHECK_SCHEMA } },
       }),
       signal: AbortSignal.timeout(CHECK_WAIT),
@@ -832,9 +848,12 @@ async function askCheck(env, photo, look, refs, portrait) {
 // storeWorn lets the look be tried again after UNCHECKED_SECONDS.
 // quick: somebody is waiting (see OPENAI_QUICK_MODEL). drawn(photo) hears of the first drawing
 // before the check, so the page can already show it out of focus.
-async function checkedPhoto(env, look, refs, portrait, { quick = false, drawn } = {}) {
+async function checkedPhoto(env, look, refs, portrait, { quick = false, must = false, drawn } = {}) {
   quick = quick && !!portrait;
-  const first = await wornOpenAI(env, look.refPrompt, [...(portrait ? [portrait] : []), ...refs], quick);
+  // The check and the repair always get the shop's photos one by one.
+  const sheet = quick ? await boardOf(env, look, refs) : null;
+  if (must && quick && !sheet) throw new Error('the board of its photos could not be made'); // nobody waits for it: later, then
+  const first = await wornOpenAI(env, sheet ? boardPrompt(look) : look.refPrompt, [...(portrait ? [portrait] : []), ...(sheet ? [sheet] : refs)], quick);
   if (drawn) drawn(first);
   let usd = first.usd;
   let seen = await checkPhoto(env, first, look, refs, portrait);
@@ -1002,7 +1021,7 @@ async function pickPhotos(env, host, product, piece, named) {
   const all = every.slice(from, from + PICK_MOST), urls = all.map(src => photoUrl(host, src, 512));
   if (!urls.length || urls.some(u => !u)) return null;
   const what = `${named}${colorOf(product, idx, idx - from + 1)}`, about = aboutOf(product.description);
-  const key = `wpick/${(await sha256(JSON.stringify([9, host, product.handle, what, all, about]))).slice(0, 40)}`, most = ['shoes', 'accessory'].includes(piece.slot) ? 2 : 3;
+  const key = `wpick/${(await sha256(JSON.stringify([11, host, product.handle, what, all, about]))).slice(0, 40)}`, most = ['shoes', 'accessory'].includes(piece.slot) ? 2 : 3;
   // When the model took every photo for another product, the name misled it: then the page's own photo
   // is used, if that shows the front (loose: the ones that do).
   const use = (got, usd) => ({ ...got, photos: got.photos ? got.photos.map(n => n + from) : (got.loose || []).includes(idx - from) ? [idx] : null, usd });
@@ -1060,7 +1079,7 @@ function cleanPieces(given) {
   const short = v => String(v || '').slice(0, 20);
   return raw.map(x => ({ handle: String(x.handle).toLowerCase(), image: Math.max(0, Math.min(249, Math.round(Number(x.image) || 0))), slot: short(x.slot), kind: short(x.kind), silhouette: x.silhouette ? short(x.silhouette) : undefined }));
 }
-// early: made before any shopper asks (adminReady): nobody waits, so by the better, slower model.
+// early: made before any shopper asks (adminReady), the same way, but only with the board. Nobody but the owner sees it before saying yes.
 async function storeWorn(request, env, ip, body, later, early = false) {
   const shop = await shopInfo(env, shopIdOf(body.shop));
   if (!shop || shop.id === 'demo' || shop.id === 'app') return json(403, { error: 'unknown shop' });
@@ -1075,23 +1094,26 @@ async function storeWorn(request, env, ip, body, later, early = false) {
   const kv = env.DATA;
   // The shop's own model, once its portrait is there. Another model means other photos.
   const model = shop.models && shop.models[who], portrait = await portraitOf(env, model, new URL(request.url).origin);
-  const hashOf = async recipe => (await sha256(JSON.stringify({ recipe, shop: shop.id, who, sorted, ...(portrait ? { model } : {}) }))).slice(0, 40), hash = await hashOf(4);
+  const hashOf = async recipe => (await sha256(JSON.stringify({ recipe, shop: shop.id, who, sorted, ...(portrait ? { model } : {}) }))).slice(0, 40), hash = await hashOf(5);
   // near: the products that only look alike in it, after the # because only the widget needs them.
   const done = (near = []) => json(200, { image: new URL(`/api/worn/s/${hash}`, request.url).href + (near.length ? `#near=${near.join(',')}` : '') });
+  // For the owner's page: cut is this one drawing's own name, a yes counts for that alone.
+  const own = async (near, cut, doubt) => json(200, { ...(await done(near).json()), ...(cut ? { cut } : {}), ...(doubt ? { doubt } : {}) });
   const record = `wornx/${shop.id}/${hash}`, handles = pieces.map(x => x.handle);
   const known = kv ? await kv.getWithMetadata(record).catch(() => null) : null;
-  if (known && known.metadata && known.metadata.off) return json(410, { error: 'the shop removed this photo', removed: true });
+  if (known && known.metadata && known.metadata.off && !(early && known.metadata.wait)) return json(410, { error: 'the shop removed this photo', removed: true });
   // What the shop itself took away under an earlier recipe stays away; what our check held gets a new try.
   if (kv && !known?.metadata) {
-    const before = await Promise.all([2, 3].map(async r => kv.getWithMetadata(`wornx/${shop.id}/${await hashOf(r)}`).catch(() => null)));
+    const before = await Promise.all([2, 3, 4].map(async r => kv.getWithMetadata(`wornx/${shop.id}/${await hashOf(r)}`).catch(() => null)));
     if (before.some(x => x && x.metadata && x.metadata.off && !x.metadata.held)) return json(410, { error: 'the shop removed this photo', removed: true });
   }
   const have = kv ? await kv.getWithMetadata(`worns/${hash}`, 'stream').catch(() => null) : null;
   if (have && have.value) {
     have.value.cancel?.();
+    if (!early && have.metadata && have.metadata.early && !(known && known.metadata && known.metadata.yes === have.metadata.early)) return json(410, { error: 'this photo waits for approval', removed: true });
     // Photos from before the panel showed them get their record here.
-    if (known && !known.value) await kv.put(record, '1', photoRecord(new Date().toISOString(), handles)).catch(() => {});
-    return done((have.metadata && have.metadata.near) || []);
+    if (known && !known.value && !(have.metadata && have.metadata.early)) await kv.put(record, '1', photoRecord(new Date().toISOString(), handles)).catch(() => {});
+    return early ? own((have.metadata && have.metadata.near) || [], have.metadata && have.metadata.early) : done((have.metadata && have.metadata.near) || []);
   }
   if (!env.OPENAI_API_KEY) return json(503, { error: 'no image service set on the server' });
   if (!kv) return json(503, { error: 'the DATA KV namespace is not set' });
@@ -1130,23 +1152,25 @@ async function storeWorn(request, env, ip, body, later, early = false) {
         return json(410, { error: 'no photo of the front of every piece', removed: true });
       }
       const from = picks.map((x, i) => (x ? x.photos : [pieces[i].image]));
-      const look = storeWornPrompt(who, plan.map((x, i) => ({ ...x, shots: from[i].length, back: (picks[i] && picks[i].back) || '', ends: (picks[i] && picks[i].ends) || '', fit: (picks[i] && picks[i].fit) || '', facts: (picks[i] && picks[i].facts) || '', belt: !!(picks[i] && picks[i].belt), fall: !!(picks[i] && picks[i].fall) })), own);
+      const look = storeWornPrompt(who, plan.map((x, i) => ({ ...x, shots: from[i].length, back: (picks[i] && picks[i].back) || '', ends: (picks[i] && picks[i].ends) || '', fit: (picks[i] && picks[i].fit) || '', facts: (picks[i] && picks[i].facts) || '', belt: !!(picks[i] && picks[i].belt), fall: !!(picks[i] && picks[i].fall), layered: !!(picks[i] && picks[i].layered), marks: (picks[i] && picks[i].marks) || [] })), own);
       const photos = await Promise.all(look.order.flatMap(i => from[i].map((n, k) => storePhoto(host, products[i], n, k ? 640 : 1024)))); // image 1, 2, ... of the recipe
-      result = await checkedPhoto(env, look, photos, portrait, { quick: !early, drawn: p => { first = p; if (drawn) drawn(p); } });
+      result = await checkedPhoto(env, look, photos, portrait, { quick: true, must: early, drawn: p => { first = p; if (drawn) drawn(p); } });
       near = (result.near || []).map(i => handles[look.order[i]]);
     } catch (e) {
       if (picking) await addUsage(env, shop.id, { photoUsd: picking });
       return json(502, { error: 'could not make the worn look', detail: String(e && e.message || e).slice(0, 300) });
     }
-    const { photo, held, unchecked, saw } = result, usd = result.usd + picking;
+    const { photo, held, unchecked, saw } = result, usd = result.usd + picking, cut = early ? crypto.randomUUID().slice(0, 8) : '';
     // The record first: a photo that is held back must never be open for a moment.
     // One the check couldn't judge is not kept, and its look is free again once the check works.
-    await kv.put(record, '1', { ...photoRecord(new Date().toISOString(), handles, held, held), ...(unchecked ? { expirationTtl: UNCHECKED_SECONDS } : {}) }).catch(e => { if (held) throw e; });
-    if (!unchecked) await kv.put(`worns/${hash}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type, shop: shop.id, ...(near.length ? { near } : {}) } });
+    await kv.put(record, '1', { ...(early && !unchecked ? photoRecord(new Date().toISOString(), handles, true, false, { wait: 1 }) : photoRecord(new Date().toISOString(), handles, held, held)), ...(unchecked ? { expirationTtl: UNCHECKED_SECONDS } : {}) }).catch(e => { if (held || early) throw e; });
+    if (!unchecked) await kv.put(`worns/${hash}`, photo.bytes, { expirationTtl: WORN_KEEP_SECONDS, metadata: { type: photo.type, shop: shop.id, ...(early ? { early: cut } : {}), ...(near.length ? { near } : {}) } });
     await kv.put(day, String(made + 1), { expirationTtl: 2 * 24 * 3600 }).catch(() => {});
     await addUsage(env, shop.id, { [early ? 'ready' : 'photos']: 1, photoUsd: usd, ...(held ? { held: 1 } : {}), ...(near.length ? { near: 1 } : {}), ...(unchecked ? { unchecked: 1 } : {}) },
       saw && { at: new Date().toISOString(), look: handles.join(' + ').slice(0, 200), held, ...(near.length ? { near: 1 } : {}), ...saw }, asked);
-    end = held ? 'held' : ['done', ...near].join(' '); same = photo === first;
+    end = held || early ? 'held' : ['done', ...near].join(' '); same = photo === first;
+    // What our check doubts can still be right: the owner liked one of two it held back. So it comes to the owner, with the reason.
+    if (early && !unchecked) return own(near, cut, held && saw ? saw.after || saw.first : '');
     return held ? json(410, { error: 'the photo was not good enough to show', removed: true }) : done(near);
   };
   const free = () => (end ? kv.put(busy, end, { expirationTtl: 300 }) : kv.delete(busy)).catch(() => {});
@@ -1165,8 +1189,10 @@ async function storeWorn(request, env, ip, body, later, early = false) {
 // the owner on the stats page): the first look on their most viewed products. The widget there
 // (data-ready) says which look comes first on a product; the owner's button has the photos made,
 // one at a time; the widget then keeps that look first, so its photo is of use.
-//   wready/<shop>/<product>: { items, images, image, who, model }, of use while the shop has that model. After READY_KEEP_SECONDS the season has
+//   wready/<shop>/<product>: { items, images, image, who, model } for the widget, and for the owner { shop: the pieces with the shop's
+//   own photos, doubt: what our check held against it }, of use while the shop has that model. After READY_KEEP_SECONDS the season has
 //   moved on: the look is free again and the button offers a new one.
+// The owner says yes or no to each one (the record in wornx/, photoRecord). Before a yes neither a shopper nor the shop can see it.
 const READY_COUNT = 20;
 const READY_KEEP_SECONDS = 60 * 24 * 3600;
 const readyNow = (shop, x) => !!x && ((shop.models || {})[x.who] || null) === (x.model || null);
@@ -1180,24 +1206,52 @@ async function mostSeen(env, id) {
   }
   return [...all.values()].sort((x, y) => y.n - x.n).slice(0, READY_COUNT);
 }
+const readyId = x => String((x && x.image) || '').split('#')[0].split('/').pop();
+const readyState = (m, cut = 'live') => (!m ? 'wait' : m.no ? 'no' : m.yes === cut ? (m.off ? 'off' : 'yes') : m.off && !m.wait && !m.yes ? 'off' : 'wait'); // off: the shop took it away
 async function adminReady(request, env, ip, later) {
-  if (overLimit('ready', ip, 300)) return json(429, { error: 'too many tries' });
+  if (overLimit('ready', ip, 600)) return json(429, { error: 'too many tries' });
   if (!env.STATS_KEY || !env.DATA) return json(503, { error: 'STATS_KEY or the DATA KV namespace is not set' });
   const b = await request.json().catch(() => ({}));
   if (!sameSecret(b.key, env.STATS_KEY)) return json(401, { error: 'wrong key' });
   const id = shopIdOf(b.id), shop = id && await shopInfo(env, id);
   if (!shop) return json(404, { error: 'unknown shop' });
   if (shop.ready !== true) return json(403, { error: 'only for shops with an agreement' });
-  const top = await mostSeen(env, id), kept = h => env.DATA.get(`wready/${id}/${h}`, 'json').then(x => readyNow(shop, x)).catch(() => false);
-  if (b.product === undefined) return json(200, { products: await Promise.all(top.map(async x => ({ handle: x.handle, n: x.n, done: await kept(x.handle) }))) });
+  const read = h => env.DATA.get(`wready/${id}/${h}`, 'json').then(x => (readyNow(shop, x) ? x : null)).catch(() => null);
+  const record = x => env.DATA.getWithMetadata(`wornx/${id}/${readyId(x)}`);
+  if (b.view !== undefined || b.show !== undefined) {
+    const handle = String(b.view !== undefined ? b.view : b.product).toLowerCase(), x = HANDLE_RE.test(handle) ? await read(handle) : null;
+    const photo = x && await env.DATA.getWithMetadata(`worns/${readyId(x)}`, 'arrayBuffer').catch(() => null);
+    if (!photo || !photo.value) return json(404, { error: 'unknown photo' });
+    const cut = (photo.metadata && photo.metadata.early) || 'live'; // live: a shopper had it drawn before
+    if (b.cut !== cut) return json(409, { error: 'this is another drawing now, look again' });
+    if (b.view !== undefined) return new Response(photo.value, { headers: { 'Content-Type': (photo.metadata && photo.metadata.type) || 'image/jpeg', 'Cache-Control': 'private, no-store' } });
+    if (typeof b.show !== 'boolean') return json(400, { error: 'show: true or false' });
+    const was = (await record(x)).metadata || {};
+    if (b.show && readyState(was.at ? was : null, x.cut) === 'off') return json(409, { error: 'the shop took this photo away' });
+    await env.DATA.put(`wornx/${id}/${readyId(x)}`, '1', photoRecord(was.at || new Date().toISOString(), was.items || x.items, !b.show, false, b.show ? { yes: cut } : { no: 1 }));
+    return json(200, { ok: true });
+  }
+  const top = await mostSeen(env, id);
+  if (b.product === undefined) {
+    // Every one that was made, also when its product is no longer among the most viewed.
+    const names = [...new Set([...(await env.DATA.list({ prefix: `wready/${id}/` })).keys.map(k => k.name.split('/').pop()), ...top.map(x => x.handle)])];
+    const kept = new Map((await Promise.all(names.map(async h => [h, await read(h)]))).filter(([, x]) => x));
+    const photos = await Promise.all([...kept].map(async ([handle, x]) => ({ handle, image: x.image, cut: x.cut || 'live', state: readyState((await record(x).catch(() => ({}))).metadata, x.cut), shop: x.shop || [], ...(x.doubt ? { doubt: x.doubt } : {}) })));
+    return json(200, { products: top.map(x => ({ handle: x.handle, n: x.n, done: kept.has(x.handle) })), photos });
+  }
   const x = top.find(p => p.handle === b.product);
   if (!x) return json(404, { error: 'not one of the most viewed products' });
-  if (await kept(x.handle)) return json(200, { ok: true });
+  if (await read(x.handle)) return json(200, { ok: true });
   const r = await storeWorn(request, env, ip, { shop: id, fit: x.fit, pieces: x.pieces }, later, true);
   const j = await r.json();
   if (r.status !== 200) return json(r.status, j);
-  const who = x.fit === 'men' ? 'man' : 'woman';
-  await env.DATA.put(`wready/${id}/${x.handle}`, JSON.stringify({ items: x.pieces.map(p => p.handle), images: x.pieces.map(p => p.image), image: j.image, who, model: (shop.models || {})[who] || null }), { expirationTtl: READY_KEEP_SECONDS });
+  const who = x.fit === 'men' ? 'man' : 'woman', host = (shop.domains || [])[0];
+  // The shop's own photos stand under the drawing on the owner's page.
+  const own = await Promise.all(x.pieces.map(async p => {
+    const q = await storeProduct(host, p.handle).catch(() => null), all = ((q && q.images) || []).map(String);
+    return { title: String((q && q.title) || p.handle).slice(0, 120), url: `https://${host}/products/${encodeURIComponent(p.handle)}`, images: [...new Set([all[p.image], ...all])].filter(Boolean).slice(0, 30).map(u => photoUrl(host, u, 500)).filter(Boolean) };
+  }));
+  await env.DATA.put(`wready/${id}/${x.handle}`, JSON.stringify({ items: x.pieces.map(p => p.handle), images: x.pieces.map(p => p.image), image: j.image, who, model: (shop.models || {})[who] || null, shop: own, ...(j.cut ? { cut: j.cut } : {}), ...(j.doubt ? { doubt: String(j.doubt).slice(0, 300) } : {}) }), { expirationTtl: READY_KEEP_SECONDS });
   return json(200, { ok: true });
 }
 async function readyLook(env, id, handle) {
@@ -1205,9 +1259,10 @@ async function readyLook(env, id, handle) {
   if (!env.DATA || !shopIdOf(id) || !HANDLE_RE.test(handle)) return none();
   const [shop, x] = await Promise.all([env.DATA.get(`shop/${id}`, 'json').catch(() => null), env.DATA.get(`wready/${id}/${handle.toLowerCase()}`, 'json').catch(() => null)]);
   if (!shop || shop.ready !== true || !readyNow(shop, x)) return none();
-  const rec = await env.DATA.getWithMetadata(`wornx/${id}/${String(x.image).split('#')[0].split('/').pop()}`).catch(() => null);
-  if (rec && rec.metadata && rec.metadata.off) return none(); // the shop took the photo away in its panel
-  return new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' } });
+  const rec = await env.DATA.getWithMetadata(`wornx/${id}/${readyId(x)}`).catch(() => null);
+  if (readyState(rec && rec.metadata, x.cut) !== 'yes') return none();
+  const { items, images, image, who, model } = x;
+  return new Response(JSON.stringify({ items, images, image, who, model }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' } });
 }
 const stripVendor = (title, vendor) => (vendor && title.toLowerCase().startsWith(vendor.toLowerCase() + ' ') ? title.slice(vendor.length + 1) : title).trim();
 async function storeWornImage(env, hash) {
@@ -1215,8 +1270,9 @@ async function storeWornImage(env, hash) {
   // Kept for an hour only in the shopper's browser: a photo the shop removes has to go soon.
   const hit = await env.DATA.getWithMetadata(`worns/${hash}`, 'arrayBuffer');
   if (!hit.value) return new Response('not found', { status: 404 });
-  const shop = hit.metadata && hit.metadata.shop, record = shop ? await env.DATA.getWithMetadata(`wornx/${shop}/${hash}`).catch(() => null) : null;
-  if (record && record.metadata && record.metadata.off) return new Response('not found', { status: 404 });
+  const shop = hit.metadata && hit.metadata.shop, record = shop ? await env.DATA.getWithMetadata(`wornx/${shop}/${hash}`).catch(() => 'unread') : null, says = (record && record.metadata) || {};
+  // One made beforehand needs the owner's yes. When its record can't be read nobody knows, so it stays closed.
+  if (record === 'unread' || says.off || (hit.metadata && hit.metadata.early && says.yes !== hit.metadata.early)) return new Response('not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
   return new Response(hit.value, { headers: { 'Content-Type': (hit.metadata && hit.metadata.type) || 'image/jpeg', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
 }
 
