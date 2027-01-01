@@ -838,7 +838,7 @@ async function askCheck(env, photo, look, refs, portrait) {
     const said = saidOf(j);
     let answer = null;
     try { answer = JSON.parse(said); } catch { /* cut off or refused: not checked */ }
-    return { faults: faultsOf(answer, look.pieces.length, !!portrait, look.barefoot, look.tiny, look.shots, look.shaped, look.legless), usd: usdOf(j.usage, CHECK_USD) };
+    return { faults: faultsOf(answer, look.pieces.length, !!portrait, look.barefoot, look.tiny, look.shots, look.shaped, look.legless, look.tied), usd: usdOf(j.usage, CHECK_USD) };
   } catch { return { faults: null, usd: 0 }; }
 }
 // Makes the photo, has it checked, has only the faults repaired (once) and checked again.
@@ -1021,7 +1021,7 @@ async function pickPhotos(env, host, product, piece, named) {
   const all = every.slice(from, from + PICK_MOST), urls = all.map(src => photoUrl(host, src, 512));
   if (!urls.length || urls.some(u => !u)) return null;
   const what = `${named}${colorOf(product, idx, idx - from + 1)}`, about = aboutOf(product.description);
-  const key = `wpick/${(await sha256(JSON.stringify([11, host, product.handle, what, all, about]))).slice(0, 40)}`, most = ['shoes', 'accessory'].includes(piece.slot) ? 2 : 3;
+  const key = `wpick/${(await sha256(JSON.stringify([12, host, product.handle, what, all, about]))).slice(0, 40)}`, most = ['shoes', 'accessory'].includes(piece.slot) ? 2 : 3;
   // When the model took every photo for another product, the name misled it: then the page's own photo
   // is used, if that shows the front (loose: the ones that do).
   const use = (got, usd) => ({ ...got, photos: got.photos ? got.photos.map(n => n + from) : (got.loose || []).includes(idx - from) ? [idx] : null, usd });
@@ -1152,7 +1152,7 @@ async function storeWorn(request, env, ip, body, later, early = false) {
         return json(410, { error: 'no photo of the front of every piece', removed: true });
       }
       const from = picks.map((x, i) => (x ? x.photos : [pieces[i].image]));
-      const look = storeWornPrompt(who, plan.map((x, i) => ({ ...x, shots: from[i].length, back: (picks[i] && picks[i].back) || '', ends: (picks[i] && picks[i].ends) || '', fit: (picks[i] && picks[i].fit) || '', facts: (picks[i] && picks[i].facts) || '', belt: !!(picks[i] && picks[i].belt), fall: !!(picks[i] && picks[i].fall), layered: !!(picks[i] && picks[i].layered), marks: (picks[i] && picks[i].marks) || [] })), own);
+      const look = storeWornPrompt(who, plan.map((x, i) => ({ ...x, shots: from[i].length, back: (picks[i] && picks[i].back) || '', ends: (picks[i] && picks[i].ends) || '', fit: (picks[i] && picks[i].fit) || '', facts: (picks[i] && picks[i].facts) || '', looks: (picks[i] && picks[i].looks) || '', belt: !!(picks[i] && picks[i].belt), fall: !!(picks[i] && picks[i].fall), layered: !!(picks[i] && picks[i].layered), marks: (picks[i] && picks[i].marks) || [] })), own);
       const photos = await Promise.all(look.order.flatMap(i => from[i].map((n, k) => storePhoto(host, products[i], n, k ? 640 : 1024)))); // image 1, 2, ... of the recipe
       result = await checkedPhoto(env, look, photos, portrait, { quick: true, must: early, drawn: p => { first = p; if (drawn) drawn(p); } });
       near = (result.near || []).map(i => handles[look.order[i]]);
@@ -1170,7 +1170,7 @@ async function storeWorn(request, env, ip, body, later, early = false) {
       saw && { at: new Date().toISOString(), look: handles.join(' + ').slice(0, 200), held, ...(near.length ? { near: 1 } : {}), ...saw }, asked);
     end = held || early ? 'held' : ['done', ...near].join(' '); same = photo === first;
     // What our check doubts can still be right: the owner liked one of two it held back. So it comes to the owner, with the reason.
-    if (early && !unchecked) return own(near, cut, held && saw ? saw.after || saw.first : '');
+    if (early && !unchecked) return own(near, cut, (held || near.length) && saw ? saw.after || saw.first : '');
     return held ? json(410, { error: 'the photo was not good enough to show', removed: true }) : done(near);
   };
   const free = () => (end ? kv.put(busy, end, { expirationTtl: 300 }) : kv.delete(busy)).catch(() => {});
@@ -1207,16 +1207,16 @@ async function mostSeen(env, id) {
   return [...all.values()].sort((x, y) => y.n - x.n).slice(0, READY_COUNT);
 }
 // The owner's own choice, for a shop whose widget has shown nothing yet: a product with a look put together on the owner's page.
-//   wpick/<shop>/<product>/<time>: { fit, pieces }. Every choice has a name of its own, so a copy kept at the network's edge is never an old one.
+//   wchosen/<shop>/<product>/<time>: { fit, pieces }. Every choice has a name of its own, so a copy kept at the network's edge is never an old one.
 const PICKS_MOST = 20;
 async function pickedOf(env, id) {
-  const at = new Map(), keys = (await env.DATA.list({ prefix: `wpick/${id}/` })).keys.map(k => k.name);
+  const at = new Map(), keys = (await env.DATA.list({ prefix: `wchosen/${id}/` })).keys.map(k => k.name);
   for (const name of keys) { const [, , handle, t] = name.split('/'); if (!at.has(handle) || Number(t) > at.get(handle)) at.set(handle, Number(t)); }
   return { at, keys };
 }
 async function pickedLooks(env, id) {
   const { at } = await pickedOf(env, id);
-  const all = await Promise.all([...at].map(async ([handle, t]) => { const x = await env.DATA.get(`wpick/${id}/${handle}/${t}`, 'json').catch(() => null); return x && { handle, n: 0, at: t, fit: x.fit, pieces: x.pieces }; }));
+  const all = await Promise.all([...at].map(async ([handle, t]) => { const x = await env.DATA.get(`wchosen/${id}/${handle}/${t}`, 'json').catch(() => null); return x && { handle, n: 0, at: t, fit: x.fit, pieces: x.pieces }; }));
   return all.filter(Boolean).sort((a, b) => a.at - b.at);
 }
 const sameLook = (x, pieces) => [...(x.items || [])].sort().join('|') === pieces.map(p => p.handle).sort().join('|');
@@ -1285,13 +1285,13 @@ async function adminReady(request, env, ip, later) {
   if (b.pick !== undefined) {
     const handle = String(b.pick).toLowerCase(), pieces = cleanPieces(b.pieces);
     if (!HANDLE_RE.test(handle)) return json(400, { error: 'pick: a product' });
-    const { at, keys } = await pickedOf(env, id), old = keys.filter(k => k.startsWith(`wpick/${id}/${handle}/`));
+    const { at, keys } = await pickedOf(env, id), old = keys.filter(k => k.startsWith(`wchosen/${id}/${handle}/`));
     if (b.pieces === undefined) { await Promise.all(old.map(k => env.DATA.delete(k))); return json(200, { ok: true }); }
     // The widget puts a look first only from three pieces up.
     if (!pieces || pieces.length < 3 || !pieces.some(p => p.handle === handle) || new Set(pieces.map(p => p.handle)).size !== pieces.length) return json(400, { error: 'Kombinde en az üç ayrı parça olmalı' });
     if (!at.has(handle) && at.size >= PICKS_MOST) return json(409, { error: `En çok ${PICKS_MOST} ürün seçilebilir` });
     const t = Math.max(Date.now(), (at.get(handle) || 0) + 1);
-    await env.DATA.put(`wpick/${id}/${handle}/${t}`, JSON.stringify({ fit: b.fit === 'men' ? 'men' : 'women', pieces }), { expirationTtl: READY_KEEP_SECONDS });
+    await env.DATA.put(`wchosen/${id}/${handle}/${t}`, JSON.stringify({ fit: b.fit === 'men' ? 'men' : 'women', pieces }), { expirationTtl: READY_KEEP_SECONDS });
     await Promise.all(old.map(k => env.DATA.delete(k)));
     return json(200, { ok: true, at: t });
   }

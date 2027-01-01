@@ -306,7 +306,7 @@ function photoRecipe() {
         const kept = f => (picksOf({ photos: [x(1)], best: 1, back_design: '', own_belt: false, ends: '', fit: '', facts: f }, 1) || {}).facts;
         if (kept('80% silk; adjustable lace-up back closure') !== '80% silk' || kept('Leather with a strap; interior zip pocket, cotton lining') !== 'Leather with a strap') e.push('arkadaki ya da içteki ayrıntı çizene gidiyor, öne çizilir: ' + kept('80% silk; adjustable lace-up back closure'));
         const r = f => storeWornPrompt('woman', [{ name: 'Stone bag', slot: 'accessory', kind: 'bag', facts: f }, { name: 'Pink dress', slot: 'bottom', kind: 'dress' }]), w = r('thin leather, adjustable strap'), row1 = w.refPrompt.split('\n').find(l => l.includes('Stone bag'));
-        if (!/thin leather, adjustable strap/.test(row1) || !/the photo counts/.test(row1)) e.push('açıklamadan gelen bilgi çizene gitmiyor: ' + row1);
+        if (!/thin leather, adjustable strap/.test(row1) || !/no photo contradicts/.test(pickPrompt('the bag "x"', 2, 'text'))) e.push('açıklamadan gelen bilgi çizene gitmiyor: ' + row1);
         if (!/never by a short top handle/.test(row1) || /holds the bag itself/.test(row1) || !/holds the bag itself/.test(r('').refPrompt)) e.push('askısı yazan çantaya sap uyduruluyor');
         if (/adjustable/.test(checkPrompt(w.pieces, true, w.shots, w.backs, w.ends, w.falls))) e.push('açıklama kontrole de gidiyor, gereksiz onarım çıkar');
         if (!/scarf[^.]*front/i.test(q)) e.push('önü olmayan atkı ve başlık reddediliyor');
@@ -362,7 +362,7 @@ function photoRecipe() {
     for (const more of [{ clear: 2 }, { whole: false }, { alone: false, whole: false }]) for (const most of [2, 3]) if (duo(more, most) !== 2) e.push('ana resim yetmezken ikinci resim gitmiyor: ' + JSON.stringify(more) + most);
     if ((picksOf({ photos: [{ ...x(1), alone: true, whole: true, clear: 3 }, { ...x(2), clear: 3 }, { ...x(3), side: 'detail', adds: 'stripe down the side' }], best: 1, back_design: '' }, 3) || { photos: [] }).photos.join() !== '0,2') e.push('yandaki şeridi gösteren resim gitmiyor');
     // Real cases: slim, cropped and barrel legs were all drawn straight, because the recipe said so; a coat worn open lost its belt.
-    for (const silhouette of [undefined, 'wide', 'slim']) { const legs = storeWornPrompt('woman', [{ name: 'Barrel jeans', slot: 'bottom', kind: 'jeans', silhouette }, P[1]]).refPrompt; if (/straight|not cuffed|falling over/i.test(legs.split('\n').filter(l => /Barrel jeans/.test(l)).join()) || !/legs as wide and as long as in its photo/i.test(legs)) e.push('paçayı resim değil bizim tahminimiz belirliyor: ' + silhouette); }
+    for (const silhouette of [undefined, 'wide', 'slim']) { const legs = storeWornPrompt('woman', [{ name: 'Barrel jeans', slot: 'bottom', kind: 'jeans', silhouette }, P[1]]).refPrompt; if (/straight|not cuffed|falling over/i.test(legs.split('\n').filter(l => /Barrel jeans/.test(l)).join()) || !/Copy each listed piece exactly:[^.]*cut, length and proportions/.test(legs)) e.push('paçayı resim değil bizim tahminimiz belirliyor: ' + silhouette); }
     const coat = belt => (storeWornPrompt('woman', [{ name: 'Fluffy coat', slot: 'outer', kind: 'coat', belt }, P[0]]).refPrompt.split('\n').find(l => /Fluffy coat/.test(l)) || '');
     if (!/worn open[^\n]*belt/i.test(coat(true))) e.push('açık giyilen kabanın kemeri söylenmiyor');
     if (/belt/i.test(coat(false)) || /belt/i.test(coat(undefined))) e.push('kemeri olmayan kabana kemerden söz ediliyor, o da kemer ekliyor');
@@ -458,6 +458,30 @@ function photoRecipe() {
     if (!/only its ends/i.test(asks) || !/nothing of it/i.test(asks)) k.push('kontrol sarkan ucu yeterli saymıyor ya da ipi hiç aramıyor: ' + asks);
     const plain = storeWornPrompt('woman', [knit, coat, { ...tied, marks: ['white label on the hip'] }], { model: 'w1' });
     if (/hang[^.]*below[^.]*hem/i.test(line(plain, 'Barrel jeans')) || /only its ends/i.test(told(plain, 'Barrel jeans'))) k.push('ipi olmayan pantolona ip anlatılıyor');
+    { // A long sweater covered the cord of the trousers whole: after a repair that alone doesn't hide the photo, it comes with a note.
+      const look = storeWornPrompt('woman', [knit, coat, tied], { model: 'w1' }), at = look.slots.indexOf('bottom'), cordless = (detail, more = {}) => faultsOf({ pieces: look.slots.map((_, i) => ({ image: i + 2, alike: i !== at, details: [{ detail: i === at ? detail : 'color', state: i === at ? 'missing' : 'same', weight: i === at ? 'serious' : 'none' }], ...(i === at ? more : {}) })), extras: [], body: [], same_person: true }, 3, true, false, look.tiny, look.shots, look.shaped, false, look.tied);
+      const f = cordless('Red ribbon tied at the front of the waist'), fix = repairPrompt(f, look.pieces).prompt;
+      if (!f.some(x => x.serious) || String(nearOf(f)) !== String(at)) k.push('örtülen ip fotoğrafı tek başına saklıyor: ' + JSON.stringify(f));
+      if (!/below the hem[^.]*keeps its full length/.test(fix)) k.push('onarıma ipin nereden sarkacağı söylenmiyor: ' + fix);
+      if (nearOf(cordless('white label on the hip')) || nearOf(cordless('Red ribbon at the waist', { cut: { own: 'wide', here: 'narrow', same: false } }))) k.push('ipten başka kusur da hoş görülüyor');
+      const bare = storeWornPrompt('woman', [tied, { name: 'Boots', slot: 'shoes', kind: 'boot' }], { model: 'w1' }); if ((bare.tied || []).some(Boolean)) k.push('üstü örtülmeyen ip de hoş görülüyor');
+    }
+    { // Twice a black bag full of silver studs was drawn like the brown suede shoes beside it: its photo was large and sharp, but no word said what it looks like.
+      const q = pickPrompt('the bag "x"', 2); if (!/looks:[^\n]*main color[^\n]*(suede|leather)[^\n]*studs/.test(q)) k.push('parçanın neye benzediği sorulmuyor'); if (!/looks:[^\n]*only[^\n]*product is yes/.test(q)) k.push('başka rengin fotoğrafı görünüş cümlesine karışabiliyor');
+      const said = looks => pick([flat], 'accessory', 'bag', { looks }).looks; if (said(' Black smooth leather,  rows of round silver studs. ') !== 'Black smooth leather, rows of round silver studs') k.push('görünüş cümlesi doğru okunmuyor: ' + said('Black smooth leather, rows of round silver studs.'));
+      if (said('Navy wool, big white print on the back, red trim') !== 'Navy wool, red trim' || said(undefined) !== '') k.push('arkadaki ayrıntı görünüş cümlesine giriyor: ' + said('Navy wool, big white print on the back, red trim'));
+      const two = [{ name: 'Stone bag', slot: 'accessory', kind: 'bag', looks: 'black smooth leather, rows of round silver studs' }, { name: 'Fringe loafers', slot: 'shoes', kind: 'loafer' }], look = storeWornPrompt('woman', [knit, tied, ...two], { model: 'w1' });
+      if (!/black smooth leather, rows of round silver studs/.test(line(look, 'Stone bag')) || !/silver studs/.test(boardPrompt(look) || '')) k.push('görünüş cümlesi çizene gitmiyor'); if (/looks like this/i.test(line(look, 'Fringe loafers'))) k.push('boş görünüş cümlesi yazılıyor');
+      if (!/No piece takes[^.]*from another/.test(look.refPrompt)) k.push('parçalar birbirine benzetilmesin denmiyor'); if (/silver studs/.test(checkPrompt(look.pieces, true, look.shots, look.backs, look.ends, look.falls, look.notes))) k.push('kontrol fotoğraf yerine cümleye bakıyor');
+    }
+    { // Its text told of a strap, its photo showed none: the bag hung below the fingertips on nothing, and the check let it pass.
+      const bag = (facts, n = 'Stone bag') => line(storeWornPrompt('woman', [knit, tied, { name: n, slot: 'accessory', kind: 'bag', facts }], { model: 'w1' }), n), s1 = bag('Leather bag with adjustable strap and metal closure'), s2 = bag('Leather, crossbody strap'), s3 = bag('Cotton canvas with twin top handles'), s4 = bag('');
+      if (!/both upper corners[^.]*over her shoulder/.test(s1) || !/all the way/.test(s1)) k.push('askısı yazan çanta askısından taşınmıyor: ' + s1);
+      if (!/nothing added but what its text tells/.test(s1) || /nothing added but/.test(s3 + s4)) k.push('askıyı hem ekle hem ekleme deniyor'); if (!/slim metal chain/.test(bag('Suede with chain strap')) || /chain/.test(s1)) k.push('zincirli çantaya düz askı çiziliyor');
+      if (!/across her body/.test(s2)) k.push('çapraz askılı çanta çapraz takılmıyor'); if (/shoulder by|across her body|both upper corners/.test(s3 + s4)) k.push('askısı olmayan çantaya askı uyduruluyor'); if (!/fingers closed around/.test(s4)) k.push('sapsız çanta elde tutulmuyor');
+      if (!/body:[^\n]*fingertips/.test(checkPrompt(['the bag "x"'], true))) k.push('kontrol parmakların altında boşta duran çantaya bakmıyor');
+      const air = faultsOf({ pieces: [{ image: 2, alike: true, details: [{ detail: 'color', state: 'same', weight: 'none' }] }], extras: [], body: ['the bag hangs in the air below the hand'], same_person: true }, 1, true); if (!/fingers[^.]*strap/.test((air[0] || {}).what) || /anatomy/.test(air[0].what) || nearOf(air)) k.push('havada duran çantanın onarımı ne yapılacağını söylemiyor: ' + JSON.stringify(air));
+    }
     const gown = storeWornPrompt('woman', [coat, { name: 'Wrap dress', slot: 'bottom', kind: 'dress', marks: ['ribbon tied at the waist'] }], { model: 'w1' });
     if (!/ribbon tied/.test(line(gown, 'Wrap dress')) || /below[^.]*hem/i.test(line(gown, 'Wrap dress'))) k.push('üstü örtülmeyen elbisenin ipine kazak anlatılıyor');
     // Seen by the picker as a belt of the jeans' own, the ribbon went nowhere: only coats were told about a belt.
@@ -475,7 +499,7 @@ function photoRecipe() {
     if (/hip/.test(line(storeWornPrompt('woman', [knit, coat, tied, { name: 'Small bag', slot: 'accessory', kind: 'bag', ends: 'hip bone' }], { model: 'w1' }), 'Small bag'))) k.push('çantaya boy yazılıyor');
     // Drawn again with the photo of it worn, a jacket came out closed as in that photo, and the blouse under it was gone. The scarf still stopped at the waist.
     const worn2 = (more = {}, rest = [tied]) => storeWornPrompt('woman', [knit, { ...coat, shots: 2, fall: true, fit: 'oversized and boxy', ...more }, ...rest], { model: 'w1' }), wide = line(worn2(), 'Check jacket');
-    if (!/may be closed[^.]*hangs open/i.test(wide)) k.push('giyilmiş resimde kapalı duran ceketin açık çizileceği söylenmiyor: ' + wide);
+    if (!/worn open, so what is under it stays visible/.test(wide) || !/take nothing else from it/.test(wide)) k.push('giyilmiş resimde kapalı duran ceketin açık çizileceği söylenmiyor: ' + wide);
     if (/may be closed/i.test(line(worn2({ layered: true }), 'Check jacket')) || /may be closed/i.test(line(look, 'Check jacket'))) k.push('kapalı giyilen ya da tek resimli monta da açık dursun deniyor');
     if (!/"Black knit"[^.]*between its front halves/.test(wide) || !/"Black knit"[^.]*between its front halves/.test(line(look, 'Check jacket'))) k.push('açık ceketin altında neyin görüneceği adıyla söylenmiyor');
     const dressed = storeWornPrompt('woman', [coat, { name: 'Wrap dress', slot: 'bottom', kind: 'dress' }], { model: 'w1' }), bare = storeWornPrompt('woman', [coat, tied], { model: 'w1' }), zip = storeWornPrompt('woman', [knit, { name: 'Fleece zip', slot: 'mid', kind: 'cardigan' }, coat, tied], { model: 'w1' });
@@ -595,10 +619,11 @@ async function photoServer() {
   });
   await part(R, async () => {
     const cdn = l => l.map(x => 'https://cdn.shopify.com/' + x), kazak = cdn(['1_arka.jpg', '2_manken.jpg', '3_kesik.jpg', '4_manken.jpg', '5_manken.jpg', '6_tek.jpg', '7_yakin.jpg']);
-    { let q = '', n = 0; const pick = t => { if (/"kazak"/.test(t)) { q = t; n++; } return { photos: [{ image: 1, product: 'yes', side: 'front', alone: true, whole: true, clear: 3, adds: '' }], best: 1, own_belt: false, ends: '', fit: '', facts: /merinos/.test(t) ? 'thin merino' : '', back_design: '' }; };
+    { let q = '', n = 0; const pick = t => { if (/"kazak"/.test(t)) { q = t; n++; } return { photos: [{ image: 1, product: 'yes', side: 'front', alone: true, whole: true, clear: 3, adds: '' }], best: 1, own_belt: false, ends: '', fit: '', facts: /merinos/.test(t) ? 'thin merino' : '', looks: 'navy ribbed wool, red trim', back_design: '' }; };
       const more = { kazak: { description: '<p>ince merinos</p>' } }, t = desk({ pick, more }); await (await t.post('worn', ask())).text();
       if (!/ince merinos/.test(q)) R.push('mağazanın açıklaması resim seçene gitmiyor');
       if (!/thin merino/.test((t.asked || [])[0] || '')) R.push('açıklamadaki bilgi çizene gitmiyor');
+      if (!/navy ribbed wool, red trim/.test((t.asked || [])[0] || '')) R.push('görünüş cümlesi sunucuda çizene gitmiyor');
       t.kv.forEach((v, k) => { if (/^worn/.test(k)) t.kv.delete(k); }); more.kazak.description = '<p>kalın merinos</p>'; await (await t.post('worn', ask())).text();
       if (n !== 2) R.push('açıklama değişince ürün yeniden okunmuyor: ' + n); }
     let d = desk({ shots: { kazak } }); await (await d.post('worn', ask())).text();
@@ -795,6 +820,8 @@ async function photoServer() {
     { // what our own check doubts is for the owner to judge, with the reason; a photo it couldn't look at is not
       const e = desk({ checks: [{ bad: 1, what: 'düğme' }, { bad: 1, what: 'düğme' }] }); e.env.BOARD = d.env.BOARD; e.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) }); await seen(e, 'kazak-1', 2);
       const got = await boss(e, { product: 'kazak-1' }), x = ((await (await boss(e)).json()).photos || [])[0] || {}; if (!got.ok || x.state !== 'wait' || !/düğme/.test(x.doubt || '') || (await get(e, 'kazak-1')).items) H.push('kontrolün şüphelendiği hazır fotoğraf notuyla önüme gelmiyor: ' + got.status + JSON.stringify(x));
+      const n = desk({ checks: [{ bad: 1, what: 'düğme', alike: true }, { bad: 1, what: 'düğme', alike: true }] }); n.env.BOARD = d.env.BOARD; n.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) }); await seen(n, 'kazak-1', 2);
+      await boss(n, { product: 'kazak-1' }); const y = ((await (await boss(n)).json()).photos || [])[0] || {}; if (y.state !== 'wait' || !/düğme/.test(y.doubt || '')) H.push('benzeriyle çizilen hazır fotoğraf önüme sebepsiz geliyor: ' + JSON.stringify(y));
       const f = desk({ checks: [{ dead: 'yarım' }, { dead: 'yarım' }] }); f.env.BOARD = d.env.BOARD; f.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) }); await seen(f, 'kazak-1', 2); if ((await boss(f, { product: 'kazak-1' })).ok || ((await (await boss(f)).json()).photos || []).length) H.push('kontrol edilemeyen fotoğraf onaya geliyor'); }
     { // the owner's own choice, where nobody has looked at anything yet
       const e = desk(); e.env.BOARD = d.env.BOARD; e.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) });
@@ -803,7 +830,7 @@ async function photoServer() {
       for (const bad of [look('kazak-1').slice(0, 2), look('baska'), [...look('kazak-1').slice(0, 2), look('kazak-1')[0]], 'x']) if ((await boss(e, { pick: 'kazak-1', pieces: bad })).status !== 400) H.push('eksik ya da yanlış kombin seçiliyor');
       const one = await (await boss(e, { pick: 'kazak-1', fit: 'women', pieces: look('kazak-1') })).json(); await seen(e, 'kazak-9', 3); let l = await all();
       if (!one.at || l.length !== 2 || l[0].handle !== 'kazak-1' || l[0].at !== one.at || l[0].done || l[1].at || (l[0].items || []).join() !== 'kazak-1,etek,bot') H.push('seçilen ürün listenin başında değil: ' + JSON.stringify(l));
-      const two = await (await boss(e, { pick: 'kazak-1', fit: 'women', pieces: look('kazak-1', 'kot') })).json(); if (two.at <= one.at || [...e.kv.keys()].filter(k => k.startsWith('wpick/')).length !== 1) H.push('yeni seçim eskisinin yerine geçmiyor');
+      const two = await (await boss(e, { pick: 'kazak-1', fit: 'women', pieces: look('kazak-1', 'kot') })).json(); if (two.at <= one.at || [...e.kv.keys()].filter(k => k.startsWith('wchosen/')).length !== 1) H.push('yeni seçim eskisinin yerine geçmiyor');
       if ((await boss(e, { product: 'kazak-1', at: one.at })).status !== 409 || e.drawn.length) H.push('eski seçimin kombini çiziliyor');
       const r1 = await boss(e, { product: 'kazak-1', at: two.at }); l = await all(); if (!r1.ok || e.drawn.length !== 1 || !l[0].done || !/"kot"/.test(e.kv.get('wready/butik/kazak-1').value)) H.push('seçilen kombin çizilmiyor: ' + r1.status);
       await boss(e, { product: 'kazak-1', at: two.at }); if (e.drawn.length !== 1) H.push('seçilen kombin ikinci kez ödeniyor');
