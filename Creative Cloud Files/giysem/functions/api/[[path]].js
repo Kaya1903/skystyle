@@ -1186,7 +1186,7 @@ async function storeWorn(request, env, ip, body, later, early = false) {
 }
 
 // Photos made before anyone asks, only for shops we have an agreement with (shop.ready, set by
-// the owner on the stats page): the first look on their most viewed products. The widget there
+// the owner on the stats page): the first look on their most viewed products, or on the ones the owner chose. The widget there
 // (data-ready) says which look comes first on a product; the owner's button has the photos made,
 // one at a time; the widget then keeps that look first, so its photo is of use.
 //   wready/<shop>/<product>: { items, images, image, who, model } for the widget, and for the owner { shop: the pieces with the shop's
@@ -1205,6 +1205,55 @@ async function mostSeen(env, id) {
     if (had) had.n += x.n; else all.set(handle, { handle, ...x });
   }
   return [...all.values()].sort((x, y) => y.n - x.n).slice(0, READY_COUNT);
+}
+// The owner's own choice, for a shop whose widget has shown nothing yet: a product with a look put together on the owner's page.
+//   wpick/<shop>/<product>/<time>: { fit, pieces }. Every choice has a name of its own, so a copy kept at the network's edge is never an old one.
+const PICKS_MOST = 20;
+async function pickedOf(env, id) {
+  const at = new Map(), keys = (await env.DATA.list({ prefix: `wpick/${id}/` })).keys.map(k => k.name);
+  for (const name of keys) { const [, , handle, t] = name.split('/'); if (!at.has(handle) || Number(t) > at.get(handle)) at.set(handle, Number(t)); }
+  return { at, keys };
+}
+async function pickedLooks(env, id) {
+  const { at } = await pickedOf(env, id);
+  const all = await Promise.all([...at].map(async ([handle, t]) => { const x = await env.DATA.get(`wpick/${id}/${handle}/${t}`, 'json').catch(() => null); return x && { handle, n: 0, at: t, fit: x.fit, pieces: x.pieces }; }));
+  return all.filter(Boolean).sort((a, b) => a.at - b.at);
+}
+const sameLook = (x, pieces) => [...(x.items || [])].sort().join('|') === pieces.map(p => p.handle).sort().join('|');
+// Reads the shop's public list for the owner's page, where the widget puts looks together just as it does in the shop.
+async function shopList(shop, b) {
+  const host = (shop.domains || [])[0];
+  if (!host) return json(400, { error: 'Mağazanın site adresi yazılı değil' });
+  try {
+    if (b.product !== undefined) { const q = HANDLE_RE.test(String(b.product)) ? await storeProduct(host, String(b.product).toLowerCase()) : null; return q ? json(200, q) : json(404, { error: 'unknown product' }); }
+    const r = await fetch(`https://${host}/products.json?limit=250&page=${Math.max(1, Math.min(12, Math.round(Number(b.list)) || 1))}`, { headers: { Accept: 'application/json', 'User-Agent': 'Veltita widget (model photo)' } });
+    const list = r.ok ? (await r.json()).products : null;
+    return Array.isArray(list) ? json(200, { host, products: list }) : json(502, { error: `Mağaza ürün listesini vermedi (${r.status})` });
+  } catch { return json(502, { error: 'Mağazanın ürün listesi okunamadı' }); }
+}
+// What the shop sells most, best first: Shopify sorts the page of all products by sales, and everybody may see that page. Only the links in
+// its main part count, the menu has products too. Where that page says nothing, the shop's own shelf of best sellers. { best, from }
+const productLinks = html => {
+  const at = html.search(/<main[\s>]/i), rest = at < 0 ? html : html.slice(at), end = rest.search(/<\/main>/i), found = new Set();
+  for (const m of (end < 0 ? rest : rest.slice(0, end)).matchAll(/href=["'][^"']*?\/products\/([a-z0-9][a-z0-9_-]{0,150})(?=["'?#])/gi)) found.add(m[1].toLowerCase());
+  return [...found];
+};
+async function bestSellers(shop) {
+  const host = (shop.domains || [])[0], headers = { 'User-Agent': 'Veltita widget (model photo)' };
+  const get = async path => { const r = await fetch(`https://${host}${path}`, { headers }); if (!r.ok) throw new Error(String(r.status)); return r; };
+  if (!host) return json(200, { best: [], from: null });
+  try {
+    const pages = await Promise.all([1, 2].map(n => get(`/collections/all?sort_by=best-selling&page=${n}`).then(r => r.text()).then(productLinks).catch(() => [])));
+    const best = [...new Set(pages.flat())];
+    if (pages[0].length >= 5) return json(200, { best: best.slice(0, 120), from: 'sales' });
+  } catch { /* the shelf, then */ }
+  try {
+    const shelves = (await (await get('/collections.json?limit=250')).json()).collections || [];
+    const shelf = shelves.find(x => /^(our-)?best-?sell(er|ers|ing)$/i.test(x.handle)) || shelves.find(x => /best-?sell|bestverko|most-(loved|popular)|^popula/i.test(x.handle));
+    const list = shelf ? ((await (await get(`/collections/${encodeURIComponent(shelf.handle)}/products.json?limit=100`)).json()).products || []).map(p => String(p.handle)) : [];
+    if (list.length) return json(200, { best: list, from: 'shelf' });
+  } catch { /* nothing to go by */ }
+  return json(200, { best: [], from: null });
 }
 const readyId = x => String((x && x.image) || '').split('#')[0].split('/').pop();
 const readyState = (m, cut = 'live') => (!m ? 'wait' : m.no ? 'no' : m.yes === cut ? (m.off ? 'off' : 'yes') : m.off && !m.wait && !m.yes ? 'off' : 'wait'); // off: the shop took it away
@@ -1231,17 +1280,34 @@ async function adminReady(request, env, ip, later) {
     await env.DATA.put(`wornx/${id}/${readyId(x)}`, '1', photoRecord(was.at || new Date().toISOString(), was.items || x.items, !b.show, false, b.show ? { yes: cut } : { no: 1 }));
     return json(200, { ok: true });
   }
-  const top = await mostSeen(env, id);
+  if (b.list !== undefined) return shopList(shop, b);
+  if (b.best !== undefined) return bestSellers(shop);
+  if (b.pick !== undefined) {
+    const handle = String(b.pick).toLowerCase(), pieces = cleanPieces(b.pieces);
+    if (!HANDLE_RE.test(handle)) return json(400, { error: 'pick: a product' });
+    const { at, keys } = await pickedOf(env, id), old = keys.filter(k => k.startsWith(`wpick/${id}/${handle}/`));
+    if (b.pieces === undefined) { await Promise.all(old.map(k => env.DATA.delete(k))); return json(200, { ok: true }); }
+    // The widget puts a look first only from three pieces up.
+    if (!pieces || pieces.length < 3 || !pieces.some(p => p.handle === handle) || new Set(pieces.map(p => p.handle)).size !== pieces.length) return json(400, { error: 'Kombinde en az üç ayrı parça olmalı' });
+    if (!at.has(handle) && at.size >= PICKS_MOST) return json(409, { error: `En çok ${PICKS_MOST} ürün seçilebilir` });
+    const t = Math.max(Date.now(), (at.get(handle) || 0) + 1);
+    await env.DATA.put(`wpick/${id}/${handle}/${t}`, JSON.stringify({ fit: b.fit === 'men' ? 'men' : 'women', pieces }), { expirationTtl: READY_KEEP_SECONDS });
+    await Promise.all(old.map(k => env.DATA.delete(k)));
+    return json(200, { ok: true, at: t });
+  }
+  const picked = await pickedLooks(env, id), top = [...picked, ...(await mostSeen(env, id)).filter(x => !picked.some(p => p.handle === x.handle))];
+  const isDone = (x, had) => !!had && (!x.at || sameLook(had, x.pieces)); // another look chosen for it: that one is still to be drawn
   if (b.product === undefined) {
     // Every one that was made, also when its product is no longer among the most viewed.
     const names = [...new Set([...(await env.DATA.list({ prefix: `wready/${id}/` })).keys.map(k => k.name.split('/').pop()), ...top.map(x => x.handle)])];
     const kept = new Map((await Promise.all(names.map(async h => [h, await read(h)]))).filter(([, x]) => x));
     const photos = await Promise.all([...kept].map(async ([handle, x]) => ({ handle, image: x.image, cut: x.cut || 'live', state: readyState((await record(x).catch(() => ({}))).metadata, x.cut), shop: x.shop || [], ...(x.doubt ? { doubt: x.doubt } : {}) })));
-    return json(200, { products: top.map(x => ({ handle: x.handle, n: x.n, done: kept.has(x.handle) })), photos });
+    return json(200, { products: top.map(x => ({ handle: x.handle, n: x.n, done: isDone(x, kept.get(x.handle)), ...(x.at ? { at: x.at, items: x.pieces.map(p => p.handle) } : {}) })), photos });
   }
   const x = top.find(p => p.handle === b.product);
-  if (!x) return json(404, { error: 'not one of the most viewed products' });
-  if (await read(x.handle)) return json(200, { ok: true });
+  if (!x) return json(404, { error: 'not one of the chosen or most viewed products' });
+  if (b.at !== undefined && b.at !== x.at) return json(409, { error: 'another look was chosen for it' });
+  if (isDone(x, await read(x.handle))) return json(200, { ok: true });
   const r = await storeWorn(request, env, ip, { shop: id, fit: x.fit, pieces: x.pieces }, later, true);
   const j = await r.json();
   if (r.status !== 200) return json(r.status, j);

@@ -87,7 +87,16 @@
     .rv-thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .rv-thumbs button { padding: 0; aspect-ratio: 3/4; overflow: hidden; border: 2px solid transparent; border-radius: 6px; background: #eceef3; } .rv-thumbs button[aria-current=true] { border-color: var(--brand); } .rv-thumbs img { display: block; width: 100%; height: 100%; object-fit: cover; }
     .rv-foot [data-said] { flex: 1; font-size: 13px; color: var(--ink-soft); } .rv-foot [data-show] { min-height: 48px; min-width: 150px; font-size: 16px; }
     .rv-foot [data-show=yes] { background: #2f7d4f; color: #fff; border-color: #2f7d4f; } .rv-foot [data-show=no] { color: #c0392b; border-color: #c0392b; } .rv-foot [aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px currentColor; } .rv-foot [data-show=yes][aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px #2f7d4f; }
+    /* Choosing products for the prepared photos */
+    .ch-find { width: 220px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+    .ch-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 330px) minmax(0, 1fr) 250px; gap: 12px; }
+    .ch-list { overflow-y: auto; min-height: 0; padding: 3px; } .ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .ch-grid .ready-card[aria-current=true] { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); } .ch-in { color: #2f7d4f; font-weight: 600; }
+    .ch-look { min-height: 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; } .ch-look { display: flex; flex-direction: column; } .ch-why { padding: 10px 16px; background: var(--brand-soft); font-weight: 650; } .ch-why:empty { display: none; } .ch-frames { flex: 1; min-height: 0; } .ch-look iframe { display: block; width: 100%; height: 100%; border: 0; } .ch-note { padding: 24px 16px; text-align: center; }
+    .ch-one { display: flex; align-items: center; gap: 6px; margin-top: 8px; } .ch-one [data-open] { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px; text-align: left; font-size: 13px; } .ch-one img { width: 40px; height: 52px; object-fit: cover; border-radius: 4px; flex: none; } .ch-one small { display: block; color: #2f7d4f; } .ch-one [data-drop] { padding: 6px 8px; font-size: 12px; }
+    .rv-foot [data-take], .rv-foot [data-skip] { min-height: 48px; min-width: 150px; font-size: 16px; } .rv-foot [data-take] { background: #2f7d4f; color: #fff; border-color: #2f7d4f; } .rv-foot [data-skip] { color: #c0392b; border-color: #c0392b; }
     @media (max-width: 900px) {
+      .ch-find { width: 120px; } .ch-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 20%) minmax(0, 1fr) minmax(0, 15%); } .ch-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } .rv-foot [data-take], .rv-foot [data-skip] { flex: 1; min-width: 0; }
       .rv { padding: 8px; } .rv-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 55%) minmax(0, 1fr); gap: 8px; } .rv-all { grid-column: 1 / -1; }
       .rv-thumbs { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
       .rv-side header { flex-wrap: wrap; } .rv-side header > b { width: 100%; font-size: 12px; } .rv-foot { flex-wrap: wrap; } .rv-foot [data-said] { flex-basis: 100%; } .rv-foot [data-show] { flex: 1; min-width: 0; }
@@ -191,7 +200,7 @@ function drawShops() {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px;font-size:13px">
         <div>Model görseli: <b>${used(x)}</b> / ${most(x)}${x.to ? ` · ${esc(x.to)} gününe kadar` : ''}${u.ready ? ` · hazır: ${u.ready}` : ''} · ${(u.photoUsd || 0).toFixed(2)} $${u.held ? ` · kusurlu diye tutulan: ${u.held}${x.spared ? ` (${x.spared} tanesi haktan düşmedi)` : ''}` : ''}${u.near ? ` · benzeriyle, notla gösterilen: ${u.near}` : ''}${u.unchecked ? ` · <b style="color:#c0392b">kontrol cevap vermedi, gösterilmedi: ${u.unchecked}</b>` : ''}${bar(used(x), most(x))}</div>
         <div>${x.ai ? `Yapay zekâ çağrısı: <b>${u.ai || 0}</b> / ${x.ai} · kayıttan: ${u.saved || 0}${bar(u.ai || 0, x.ai)}` : ''}</div>
-      </div>${(u.faults || []).length ? `<details data-faults style="margin-top:6px;font-size:13px"><summary>Fotoğraf kontrolü ne buldu (${u.faults.length})</summary>${u.faults.map(w => `<div style="margin-top:6px">${w.held ? '<b style="color:#c0392b">Gösterilmedi</b>' : w.near ? '<b style="color:#a86a00">Notla gösterildi</b>' : '<b style="color:#2f7d4f">Onarıldı</b>'} · ${esc(String(w.at || '').slice(0, 10))} · ${esc(w.look)}<br>Bulduğu: ${esc(w.first)}${w.after ? `<br>Onarımdan sonra: ${esc(w.after)}` : ''}</div>`).join('')}</details>` : ''}${Object.values(x.models || {}).map(m => `<img src="/api/worn/m/${esc(m)}" alt="Model ${esc(m)}" title="Model ${esc(m)}" style="height:72px;border-radius:6px;margin:8px 6px 0 0">`).join('')}${x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-panel="${esc(x.id)}" data-has="${x.hasPanel ? 1 : ''}" style="padding:5px 10px">${x.hasPanel ? 'Yeni panel linki yap' : 'Mağaza paneli linki yap'}</button> <span></span></div>` : ''}${x.id !== 'demo' && x.id !== 'app' ? `<div style="margin-top:8px;font-size:13px">${x.closed ? '<b style="color:#c0392b">Kapalı</b>' : '<b style="color:#2f7d4f">Açık</b>'}${x.until ? ` · son gün ${esc(x.until)}` : ''} <button type="button" data-power="${esc(x.id)}" data-on="${x.closed ? '' : 1}" style="padding:5px 10px">${x.closed ? 'Yeniden aç' : 'Mağazayı kapat'}</button> <label>Son gün <input type="date" data-until="${esc(x.id)}" value="${esc(x.until || '')}" style="padding:4px"></label> <button type="button" data-save-until style="padding:5px 10px">Tarihi kaydet</button> <span></span></div><div style="margin-top:8px;font-size:13px"><button type="button" data-extra="${esc(x.id)}" style="padding:5px 10px">+40 fotoğraf ekle (15 €)</button> <button type="button" data-back="${esc(x.id)}" title="Müşteriye yanlış gösterilen her fotoğraf için bir kez bas. Hiç gösterilmeyenler kendiliğinden haktan düşmez." style="padding:5px 10px">1 hak geri ver (yanlış fotoğraf)</button> ${trial(x) ? `<button type="button" data-monthly="${esc(x.id)}" style="padding:5px 10px">Aylığa geçti</button> ` : ''}<span></span></div>` : ''}${x.ready && x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-ready="${esc(x.id)}" style="padding:5px 10px">Hazır fotoğraflara bak</button> <span></span></div>` : ''}</div>`;
+      </div>${(u.faults || []).length ? `<details data-faults style="margin-top:6px;font-size:13px"><summary>Fotoğraf kontrolü ne buldu (${u.faults.length})</summary>${u.faults.map(w => `<div style="margin-top:6px">${w.held ? '<b style="color:#c0392b">Gösterilmedi</b>' : w.near ? '<b style="color:#a86a00">Notla gösterildi</b>' : '<b style="color:#2f7d4f">Onarıldı</b>'} · ${esc(String(w.at || '').slice(0, 10))} · ${esc(w.look)}<br>Bulduğu: ${esc(w.first)}${w.after ? `<br>Onarımdan sonra: ${esc(w.after)}` : ''}</div>`).join('')}</details>` : ''}${Object.values(x.models || {}).map(m => `<img src="/api/worn/m/${esc(m)}" alt="Model ${esc(m)}" title="Model ${esc(m)}" style="height:72px;border-radius:6px;margin:8px 6px 0 0">`).join('')}${x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-panel="${esc(x.id)}" data-has="${x.hasPanel ? 1 : ''}" style="padding:5px 10px">${x.hasPanel ? 'Yeni panel linki yap' : 'Mağaza paneli linki yap'}</button> <span></span></div>` : ''}${x.id !== 'demo' && x.id !== 'app' ? `<div style="margin-top:8px;font-size:13px">${x.closed ? '<b style="color:#c0392b">Kapalı</b>' : '<b style="color:#2f7d4f">Açık</b>'}${x.until ? ` · son gün ${esc(x.until)}` : ''} <button type="button" data-power="${esc(x.id)}" data-on="${x.closed ? '' : 1}" style="padding:5px 10px">${x.closed ? 'Yeniden aç' : 'Mağazayı kapat'}</button> <label>Son gün <input type="date" data-until="${esc(x.id)}" value="${esc(x.until || '')}" style="padding:4px"></label> <button type="button" data-save-until style="padding:5px 10px">Tarihi kaydet</button> <span></span></div><div style="margin-top:8px;font-size:13px"><button type="button" data-extra="${esc(x.id)}" style="padding:5px 10px">+40 fotoğraf ekle (15 €)</button> <button type="button" data-back="${esc(x.id)}" title="Müşteriye yanlış gösterilen her fotoğraf için bir kez bas. Hiç gösterilmeyenler kendiliğinden haktan düşmez." style="padding:5px 10px">1 hak geri ver (yanlış fotoğraf)</button> ${trial(x) ? `<button type="button" data-monthly="${esc(x.id)}" style="padding:5px 10px">Aylığa geçti</button> ` : ''}<span></span></div>` : ''}${x.ready && x.domains ? `<div style="margin-top:8px;font-size:13px"><button type="button" data-choose="${esc(x.id)}" style="padding:5px 10px">Ürün seç</button> <button type="button" data-ready="${esc(x.id)}" style="padding:5px 10px">Hazır fotoğraflara bak</button> <span></span></div>` : ''}</div>`;
   }).join('') : '<div style="color:#6b7385">Henüz mağaza yok.</div>';
   // The invented models: who has them already, so two shops don't get the same face.
   for (const [el, who] of [['model-woman', 'woman'], ['model-man', 'man']]) {
@@ -274,10 +283,13 @@ document.addEventListener('click', async e => {
     if (!btn.todo) {
       const r = await ask(), j = await r.json().catch(() => ({}));
       if (!r.ok) { out.textContent = j.error || 'Olmadı'; return; }
-      const todo = j.products.filter(p => !p.done).map(p => p.handle);
+      // What the owner chose goes first; without a choice, what shoppers look at most.
+      const mine = j.products.filter(p => p.at), from = mine.length ? mine : j.products, todo = from.filter(p => !p.done);
+      const stale = [...(chosenNow.get(id) || [])].some(([h, x]) => (mine.find(p => p.handle === h) || {}).at !== (x ? x.at : undefined));
+      if (stale) { out.textContent = 'Seçimin yerine oturuyor. Bir dakika sonra yeniden bas.'; return; }
       showReady(out, id, j.photos || []);
-      if (!j.products.length) { out.textContent = 'Henüz bakılan ürün yok. Bölüm sitede birkaç gün çalışınca dolar.'; return; }
-      out.textContent = `En çok bakılan ${j.products.length} üründen ${j.products.length - todo.length} tanesi çizildi.`;
+      if (!j.products.length) { out.textContent = 'Henüz seçilmiş ürün yok. "Ürün seç"e basıp kendin seçebilirsin.'; return; }
+      out.textContent = `${mine.length ? 'Seçtiğin' : 'En çok bakılan'} ${from.length} üründen ${from.length - todo.length} tanesi çizildi.`;
       if (!todo.length) return;
       btn.todo = todo;
       btn.textContent = `${todo.length} fotoğrafı hazırla (yaklaşık ${(todo.length * 0.14).toFixed(2)} $, onarım çıkarsa en çok ${(todo.length * 0.24).toFixed(2)} $)`;
@@ -285,9 +297,9 @@ document.addEventListener('click', async e => {
     }
     const todo = btn.todo; btn.todo = null;
     let made = 0, held = 0;
-    for (const [i, product] of todo.entries()) {
+    for (const [i, { handle: product, at }] of todo.entries()) {
       out.textContent = `${i + 1} / ${todo.length} hazırlanıyor, bu sayfa açık kalsın`;
-      const r = await ask({ product }), j = await r.json().catch(() => ({}));
+      const r = await ask({ product, ...(at ? { at } : {}) }), j = await r.json().catch(() => ({}));
       if (r.ok && j.ok) made++;
       else if (r.status === 410 || r.status === 409) held++; // not good enough, or a piece sold out: the next one
       else { out.textContent = `Durdu, ${made} fotoğraf çizildi. Sebep: ${j.error || r.status}${j.detail ? ` (${j.detail})` : ''}`; return; }
@@ -300,6 +312,159 @@ document.addEventListener('click', async e => {
     if (!btn.todo) btn.textContent = 'Hazır fotoğraflara bak';
   }
 });
+
+// Choosing the products for those photos by hand, for a shop whose section has no visitors yet. The shop's list on one side; a press puts
+// the real widget beside it with that product, so the look is the one shoppers would get, and its own buttons change it. Nothing is paid here.
+// Nobody has to search: it offers one product after another, seven of ten from what the shop sells most and three of its newest, in season,
+// with enough photos, not twice the same model in another colour and not one kind only. The owner says Olur or Olmaz.
+const SHARE = ['best', 'best', 'new', 'best', 'best', 'new', 'best', 'best', 'best', 'new'], KINDS = { top: 6, mid: 3, outer: 5, bottom: 6, shoes: 3, accessory: 2 };
+const chosenNow = new Map(); // shop -> product -> { at, items }, or 0 once taken back: what the storage may not tell yet
+document.addEventListener('click', e => { const b = e.target.closest('[data-choose]'); if (b) chooseTable(b.dataset.choose, b); });
+function chooseTable(id, from) {
+  const d = document.createElement('dialog'); d.className = 'rv'; d.setAttribute('aria-label', 'Hazır fotoğraf için ürün seç');
+  d.innerHTML = `<div class="rv-top"><input data-find type="search" placeholder="Ürün ara" aria-label="Ürün ara" class="ch-find"><div class="rv-name"><b>Hazır fotoğraf için ürün seç</b><span data-sum></span></div><button type="button" data-close>Kapat</button></div>
+    <div class="ch-body"><div class="ch-list"><div data-list class="ch-grid"></div><button type="button" data-more hidden>Daha fazla göster</button></div>
+      <section class="ch-look"><div data-why class="ch-why"></div><div data-note role="status" class="ch-note">Sana ürün öneriyorum, ilki hazırlanıyor.</div><div data-frames class="ch-frames"></div></section>
+      <aside class="rv-all ch-mine"><b>Seçtiklerin</b><div data-mine></div></aside></div>
+    <div class="rv-foot"><span data-said role="status">Beğenmediğin parçayı "Başkası" ile, bütün kombini "Başka bir fikir" ile değiştir.</span><button type="button" data-skip disabled>Olmaz</button><button type="button" data-take disabled>Olur</button></div>`;
+  document.body.append(d);
+  const q = x => d.querySelector(x), ask = more => askReady(id, more), mine = new Map(), pages = new Map(), known = chosenNow.get(id) || chosenNow.set(id, new Map()).get(id);
+  let products = [], shown = 60, now = null, frame = null, host = '', turn = 0;
+  let labelOf = null, ahead = null, offer = null, queue = [], later = [], sold = null;
+  const pageOf = n => { if (!pages.has(n)) { const p = ask({ list: n }).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `Cevap yok (${r.status})`); host = j.host; return j.products; }); pages.set(n, p); p.catch(() => pages.delete(n)); } return pages.get(n); };
+  const low = t => String(t || '').toLocaleLowerCase('tr');
+  const sells = p => (p.images || []).length && (p.variants || []).some(v => v.available);
+  const picOf = (p, w) => esc(sized((p.images[0] || {}).src || '', w));
+  const list = () => {
+    const words = low(q('[data-find]').value).split(/\s+/).filter(Boolean), hit = products.filter(p => words.every(w => low(`${p.title} ${p.product_type} ${p.handle}`).includes(w)));
+    q('[data-list]').innerHTML = hit.slice(0, shown).map(p => `<button type="button" class="ready-card" data-open="${esc(p.handle)}" aria-current="${now === p.handle}"><span class="ready-pic"><img src="${picOf(p, 360)}" alt="" loading="lazy"></span><b>${esc(p.title)}</b>${mine.has(p.handle) ? '<span class="ch-in">Seçildi</span>' : ''}</button>`).join('') || (products.length ? 'Bu kelimeyle ürün yok.' : '');
+    q('[data-more]').hidden = hit.length <= shown;
+  };
+  const side = () => {
+    q('[data-sum]').textContent = `${mine.size} ürün seçildi, en çok 20`;
+    q('[data-mine]').innerHTML = [...mine].map(([h, x]) => { const p = products.find(y => y.handle === h); return `<div class="ch-one"><button type="button" data-open="${esc(h)}">${p && p.images.length ? `<img src="${picOf(p, 160)}" alt="">` : ''}<span>${esc(p ? p.title : h)}${x.done ? '<small>Çizildi</small>' : ''}</span></button><button type="button" data-drop="${esc(h)}" aria-label="${esc(p ? p.title : h)} seçimini geri al">Çıkar</button></div>`; }).join('') || '<p class="muted">Henüz yok.</p>';
+  };
+  const inner = f => { const h = f && f.contentDocument && f.contentDocument.querySelector('skystyle-look'); return h && h.shadowRoot; };
+  // A product's look in a frame of its own, out of sight until it is its turn. { frame, season } or null when there is no look.
+  async function lookOf(handle) {
+    const p = products.find(x => x.handle === handle), f = document.createElement('iframe'); f.title = 'Kombin'; f.hidden = true; f.dataset.of = handle; q('[data-frames]').append(f);
+    const W = f.contentWindow, D = f.contentDocument, kept = {}, J = (x, status = 200) => new W.Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json' } });
+    D.open(); D.write(`<!doctype html><html lang="tr"><meta name="viewport" content="width=device-width"><style>body{margin:0;padding:16px;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#141a2e;background:#fff}.self{display:flex;gap:12px;align-items:center;margin-bottom:16px}.self img{width:132px;border-radius:6px}</style>${p ? `<div class="self"><img src="${picOf(p, 300)}" alt=""><b>${esc(p.title)}</b></div>` : ''}<div data-skystyle></div></html>`); D.close();
+    // The widget takes the page's address for the product and its own storage for the shop's list: both are this shop's here.
+    W.history.replaceState(null, '', `/products/${encodeURIComponent(handle)}`);
+    Object.defineProperty(W, 'localStorage', { value: { getItem: k => (Object.hasOwn(kept, k) ? kept[k] : null), setItem: (k, v) => { kept[k] = String(v); }, removeItem: k => { delete kept[k]; } } });
+    const real = W.fetch.bind(W); let gone = false;
+    W.fetch = async (u, o = {}) => {
+      const url = new URL(String(u.url || u), location.origin), m = url.pathname.match(/^\/products\/(.+)\.js$/);
+      if (url.origin !== location.origin) return real(u, o); // the weather
+      if (url.pathname === '/products.json') return J({ products: await pageOf(Number(url.searchParams.get('page')) || 1) });
+      if (m) { const r = await ask({ list: 1, product: decodeURIComponent(m[1]) }), x = await r.json().catch(() => ({})); if (!r.ok || !x.available) gone = true; return J(x, r.status); }
+      if (url.pathname === '/api/worn') { f.look = JSON.parse(o.body); return J({ error: 'yalnız seçim' }, 402); } // never a drawing: this only tells the pieces
+      return url.pathname.startsWith('/api/shop/') ? J({ on: true }) : url.pathname === '/cart.js' ? J({ item_count: 0, items: [] }) : J({});
+    };
+    // A link in the look opens the product in the shop, in its own tab.
+    D.addEventListener('click', e => { const a = e.composedPath().find(x => x.tagName === 'A'); if (!a) return; e.preventDefault(); e.stopPropagation(); const u = new URL(a.href, location.origin); if (host && u.origin === location.origin) window.open(`https://${host}${u.pathname}`, '_blank', 'noopener'); }, true);
+    if ((mine.get(handle) || {}).items) W.SkyStyleConfig = { pins: { [handle]: mine.get(handle).items }, pinsAnySize: true }; // chosen before: that look comes first
+    const s = D.createElement('script'); Object.assign(s.dataset, { shop: id, lang: 'tr', taste: 'off' }); s.src = `${location.origin}/widget.js`; D.body.append(s);
+    for (let i = 0; i < 100 && !gone && f.isConnected; i++) {
+      await new Promise(r => setTimeout(r, 120));
+      if (W.SkyStyleWidget) labelOf = W.SkyStyleWidget.label;
+      if (labelOf && p && !labelOf(p, null)) break; // no clothes: no look will come
+      const root = inner(f); if (!root || !root.querySelector('li')) continue;
+      const st = D.createElement('style'); st.textContent = '.foot,.by,.add,.mine,.fitbox,.few,.sizes,.psz{display:none!important}ul{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))!important;gap:0 20px}li{grid-template-columns:116px minmax(0,1fr)!important}.pic{width:116px!important;height:145px!important}.pic img{width:100%!important;height:100%!important}'; root.append(st);
+      return { frame: f, season: !!root.querySelector('.ctx') }; // without that line no look of this product suits the weather
+    }
+    f.remove(); return null;
+  }
+  const buttons = on => { q('[data-take]').disabled = !on; q('[data-skip]').disabled = !on; };
+  const put = (handle, got, why) => {
+    if (frame && frame !== got.frame) { if (offer && offer.got.frame === frame) frame.hidden = true; else frame.remove(); } // a waiting offer keeps its look
+    now = handle; frame = got.frame; frame.hidden = false; q('[data-note]').hidden = true; q('[data-why]').textContent = why; buttons(true); list();
+  };
+  const tell = (text, why = '') => { if (frame) frame.hidden = true; q('[data-why]').textContent = why; q('[data-note]').hidden = false; q('[data-note]').textContent = text; buttons(false); };
+  async function open(handle) {
+    const my = ++turn, p = products.find(x => x.handle === handle); now = handle; list(); tell(`${p ? p.title : handle}: kombin hazırlanıyor`);
+    const got = await lookOf(handle);
+    if (my !== turn || !d.isConnected) { if (got) got.frame.remove(); return; }
+    if (got) put(handle, got, mine.has(handle) ? 'Seçtiklerinden' : 'Listeden sen açtın');
+    else { tell('Bu ürüne kombin çıkmadı: tükenmiş, kıyafet değil ya da mağaza cevap vermedi. Başka bir ürün seç ya da önerilere dön.'); q('[data-skip]').disabled = false; }
+  }
+  const NO = `veltita:olmaz:${id}`, refused = new Set((() => { try { return JSON.parse(localStorage.getItem(NO)) || []; } catch { return []; } })());
+  const plain = p => { const v = low(p.vendor).trim(), t = low(p.title).trim(); return (v && t.startsWith(v + ' ') ? t.slice(v.length + 1) : t).replace(/[^\p{L}\p{N} ]+/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 2).join(' '); };
+  function lineUp() {
+    const by = new Map(products.map(p => [p.handle, p])), best = sold.best.map(h => by.get(h)).filter(Boolean), day = p => Date.parse(p.published_at || p.created_at || 0) || 0;
+    const fresh = [...products].sort((a, b) => day(b) - day(a)), used = new Set(), out = [];
+    const from = { best: best.map((p, i) => ({ p, why: sold.from === 'sales' ? `Çok satan, ${i + 1}. sırada` : 'Mağazanın çok satanlar bölümünden' })), new: fresh.map(p => ({ p, why: Date.now() - day(p) < 90 * 864e5 ? 'Yeni geldi' : 'En son eklenenlerden' })) };
+    for (let i = 0; from.best.length || from.new.length; i++) { const k = SHARE[i % SHARE.length], l = from[k].length ? from[k] : from[k === 'best' ? 'new' : 'best'], x = l.shift(); if (!used.has(x.p.handle)) { used.add(x.p.handle); out.push(x); } else i--; }
+    return out;
+  }
+  // The next product worth asking about. What only repeats a model or a kind waits until nothing else is left.
+  async function nextUp() {
+    for (;;) {
+      const second = !queue.length, x = queue.shift() || later.shift();
+      if (!x || !d.isConnected) return null;
+      const { p } = x, chosen = [...mine.keys(), ...(offer ? [offer.p.handle] : [])].map(h => products.find(y => y.handle === h)).filter(Boolean);
+      if (mine.has(p.handle) || refused.has(p.handle) || p.images.length < 2) continue;
+      const l = labelOf && labelOf(p, null); if (labelOf && !l) continue; // a gift card, a candle
+      if (!second && (chosen.some(y => plain(y) === plain(p)) || (l && chosen.filter(y => (labelOf(y, null) || {}).slot === l.slot).length >= (KINDS[l.slot] || 20)))) { later.push(x); continue; }
+      const got = await lookOf(p.handle).catch(() => null);
+      if (got && got.season) return { ...x, got };
+      if (got) got.frame.remove();
+    }
+  }
+  async function suggest() {
+    if (mine.size >= 20) { offer = null; now = null; list(); return tell('20 ürün tamam. Kapat, "Hazır fotoğraflara bak"a bas: önce tutarı söyler.'); }
+    const my = ++turn; now = null; list(); tell('Sıradaki ürün hazırlanıyor');
+    while (!offer && d.isConnected) { const x = await (ahead = ahead || nextUp()); if (my !== turn) return; ahead = null; if (!x) break; if (mine.has(x.p.handle)) x.got.frame.remove(); else offer = x; }
+    if (my !== turn || !d.isConnected) return;
+    if (!offer) return tell('Önerecek başka uygun ürün kalmadı. Soldaki listeden kendin ekleyebilirsin.');
+    put(offer.p.handle, offer.got, offer.why);
+    ahead = ahead || nextUp(); // the one after it gets ready meanwhile
+  }
+  // Said yes or no to what is on screen: an offer is used up, a product opened by hand leaves the offer waiting.
+  const done = h => { if (offer && offer.p.handle === h) offer = null; };
+  d.onclick = async e => {
+    const b = e.target.closest('button'), said = q('[data-said]'); if (!b) return;
+    if (b.dataset.close !== undefined) return d.close();
+    if (b.dataset.more !== undefined) { shown += 60; return list(); }
+    if (b.dataset.open) { said.textContent = ''; if (offer && offer.p.handle === b.dataset.open && offer.got.frame.isConnected) { turn++; return put(offer.p.handle, offer.got, offer.why); } return open(b.dataset.open); }
+    if (b.dataset.skip !== undefined) {
+      if (offer && offer.p.handle === now) { refused.add(now); try { localStorage.setItem(NO, JSON.stringify([...refused].slice(-500))); } catch { /* then it is asked again another day */ } }
+      said.textContent = ''; done(now); return suggest();
+    }
+    if (b.dataset.drop) {
+      b.disabled = true; const h = b.dataset.drop, r = await ask({ pick: h }).catch(() => null);
+      if (r && r.ok) { mine.delete(h); known.set(h, 0); said.textContent = 'Çıkarıldı.'; } else said.textContent = 'Çıkarılamadı, tekrar bas.';
+      side(); return list();
+    }
+    if (b.dataset.take === undefined) return;
+    const root = inner(frame), h = now, go = root && root.querySelector('.model'); if (!go) return;
+    frame.look = null; go.click(); // the widget's own photo button tells which pieces are on screen
+    for (let i = 0; i < 20 && !frame.look; i++) await new Promise(r => setTimeout(r, 25));
+    const look = frame.look; if (!look) { said.textContent = 'Kombin okunamadı, tekrar bas.'; return; }
+    buttons(false); said.textContent = 'Kaydediliyor'; const my = turn;
+    const r = await ask({ pick: h, fit: look.fit, pieces: look.pieces }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {};
+    if (r && r.ok) { mine.set(h, { at: j.at, items: look.pieces.map(p => p.handle) }); known.set(h, { at: j.at, items: look.pieces.map(p => p.handle) }); done(h); said.textContent = 'Seçildi. İstediğin sayıda durabilirsin: kapat, "Hazır fotoğraflara bak"a bas, önce tutarı söyler.'; side(); list(); if (my === turn) suggest(); return; }
+    said.textContent = j.error || 'Kaydedilemedi, tekrar bas.'; if (my === turn) buttons(true);
+  };
+  q('[data-find]').oninput = () => { shown = 60; list(); };
+  d.onclose = () => { turn++; d.remove(); const b = from.parentElement.querySelector('[data-ready]'); if (b && !b.disabled) { b.todo = null; b.textContent = 'Hazır fotoğraflara bak'; } };
+  d.showModal();
+  (async () => {
+    q('[data-list]').textContent = 'Mağazanın ürünleri geliyor';
+    try {
+      const r = await ask(), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Olmadı');
+      for (const p of j.products) if (p.at && known.get(p.handle) !== 0) mine.set(p.handle, p); // 0: taken back
+      for (const [h, x] of known) if (x && (mine.get(h) || {}).at !== x.at) mine.set(h, x);
+      side();
+      for (let n = 1; n <= 12 && d.isConnected; n++) { let got; try { got = await pageOf(n); } catch (err) { if (n === 1) throw err; break; } products.push(...got.filter(sells)); list(); side(); if (got.length < 250) break; }
+      if (!products.length) { q('[data-list]').textContent = 'Mağazada satışta ürün görünmüyor.'; return tell('Önerecek ürün yok.'); }
+      sold = await ask({ best: 1 }).then(r => (r.ok ? r.json() : null)).catch(() => null) || { best: [], from: null };
+      if (!sold.best.length) q('[data-said]').textContent = 'Mağazanın çok satanlar sırası okunamadı, en son eklenen ürünlerden öneriyorum.';
+      queue = lineUp(); if (!turn) suggest();
+    } catch (err) { q('[data-list]').textContent = `${err.message}. Kapatıp yeniden aç.`; tell('Mağazanın listesi gelmedi.'); }
+  })();
+}
 
 // The owner's yes or no to every photo made beforehand. The list shows them small; a press opens the table: our drawing and the shop's
 // photo side by side, both to zoom into, and every photo of every piece to lay next to it. Until the yes nobody else sees a drawing.

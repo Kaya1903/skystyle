@@ -182,7 +182,7 @@ async function shopName() {
   if (by.length !== 8 || by.some(x => !/Veltita$/.test(x))) e.push('widget imzası: ' + by.filter(x => !/Veltita$/.test(x)).join(', ') + ` (${by.length} dil)`);
   const link = ((await get('/widget.js')).match(/class="by"><a href="([^"]*)"/) || [])[1];
   if (link !== 'https://veltita.com/') e.push('imza başka yere gidiyor: ' + link);
-  for (const f of ['panel.html', 'demo.html', 'film.html', 'stats.html', 'veltita.html']) { const x = await get('/' + f); if (/SkyStyle|SKYSTYLE/.test(x)) e.push(f + ' eski adı yazıyor'); if (!/Veltita/.test(x)) e.push(f + ' yeni adı yazmıyor'); }
+  for (const f of ['panel.html', 'demo.html', 'film.html', 'stats.html', 'veltita.html']) { const x = await get('/' + f); if (/SkyStyle|SKYSTYLE/.test(x.replace(/SkyStyle(Config|Widget)\b/g, ''))) e.push(f + ' eski adı yazıyor'); if (!/Veltita/.test(x)) e.push(f + ' yeni adı yazmıyor'); }
   // Buttons shaped like a pill (99px) must not cut the corners off the model photo.
   const round = ((await get('/widget.js')).match(/\.worn img \{[^}]*border-radius: ([^;]*);/) || [])[1] || '';
   return [['Mağazaya görünen ad her yerde Veltita', e], ['Model fotoğrafının köşesi düğme kadar yuvarlanmaz', /^min\(\$\{th\.btnRadius\}, \d\dpx\)$/.test(round) ? [] : ['köşe: ' + round]]];
@@ -796,6 +796,33 @@ async function photoServer() {
       const e = desk({ checks: [{ bad: 1, what: 'düğme' }, { bad: 1, what: 'düğme' }] }); e.env.BOARD = d.env.BOARD; e.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) }); await seen(e, 'kazak-1', 2);
       const got = await boss(e, { product: 'kazak-1' }), x = ((await (await boss(e)).json()).photos || [])[0] || {}; if (!got.ok || x.state !== 'wait' || !/düğme/.test(x.doubt || '') || (await get(e, 'kazak-1')).items) H.push('kontrolün şüphelendiği hazır fotoğraf notuyla önüme gelmiyor: ' + got.status + JSON.stringify(x));
       const f = desk({ checks: [{ dead: 'yarım' }, { dead: 'yarım' }] }); f.env.BOARD = d.env.BOARD; f.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) }); await seen(f, 'kazak-1', 2); if ((await boss(f, { product: 'kazak-1' })).ok || ((await (await boss(f)).json()).photos || []).length) H.push('kontrol edilemeyen fotoğraf onaya geliyor'); }
+    { // the owner's own choice, where nobody has looked at anything yet
+      const e = desk(); e.env.BOARD = d.env.BOARD; e.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 99 }) });
+      const look = (h, x = 'etek') => [h, x, 'bot'].map((y, i) => ({ handle: y, image: 0, slot: ['top', 'bottom', 'shoes'][i], kind: ['sweater', 'skirt', 'boot'][i] })), all = async () => (await (await boss(e)).json()).products || [];
+      if ((await e.post('admin-ready', { key: 'yanlış', id: 'butik', pick: 'kazak-1', pieces: look('kazak-1') })).status !== 401 || (await e.post('admin-ready', { key: 'yanlış', id: 'butik', list: 1 })).status !== 401) H.push('anahtarsız ürün seçilebiliyor');
+      for (const bad of [look('kazak-1').slice(0, 2), look('baska'), [...look('kazak-1').slice(0, 2), look('kazak-1')[0]], 'x']) if ((await boss(e, { pick: 'kazak-1', pieces: bad })).status !== 400) H.push('eksik ya da yanlış kombin seçiliyor');
+      const one = await (await boss(e, { pick: 'kazak-1', fit: 'women', pieces: look('kazak-1') })).json(); await seen(e, 'kazak-9', 3); let l = await all();
+      if (!one.at || l.length !== 2 || l[0].handle !== 'kazak-1' || l[0].at !== one.at || l[0].done || l[1].at || (l[0].items || []).join() !== 'kazak-1,etek,bot') H.push('seçilen ürün listenin başında değil: ' + JSON.stringify(l));
+      const two = await (await boss(e, { pick: 'kazak-1', fit: 'women', pieces: look('kazak-1', 'kot') })).json(); if (two.at <= one.at || [...e.kv.keys()].filter(k => k.startsWith('wpick/')).length !== 1) H.push('yeni seçim eskisinin yerine geçmiyor');
+      if ((await boss(e, { product: 'kazak-1', at: one.at })).status !== 409 || e.drawn.length) H.push('eski seçimin kombini çiziliyor');
+      const r1 = await boss(e, { product: 'kazak-1', at: two.at }); l = await all(); if (!r1.ok || e.drawn.length !== 1 || !l[0].done || !/"kot"/.test(e.kv.get('wready/butik/kazak-1').value)) H.push('seçilen kombin çizilmiyor: ' + r1.status);
+      await boss(e, { product: 'kazak-1', at: two.at }); if (e.drawn.length !== 1) H.push('seçilen kombin ikinci kez ödeniyor');
+      const three = await (await boss(e, { pick: 'kazak-1', fit: 'women', pieces: look('kazak-1') })).json(); if ((await all())[0].done) H.push('değişen kombin çizilmiş görünüyor'); await boss(e, { product: 'kazak-1', at: three.at }); if (e.drawn.length !== 2 || !/"etek"/.test(e.kv.get('wready/butik/kazak-1').value)) H.push('değişen kombin çizilmiyor');
+      await boss(e, { pick: 'kazak-1' }); if ((await all()).some(x => x.at)) H.push('seçim geri alınamıyor');
+      for (let i = 1; i <= 20; i++) await boss(e, { pick: 'urun-' + i, fit: 'women', pieces: look('urun-' + i) }); if ((await boss(e, { pick: 'urun-21', fit: 'women', pieces: look('urun-21') })).status !== 409 || !(await boss(e, { pick: 'urun-3', fit: 'women', pieces: look('urun-3', 'kot') })).ok) H.push('seçim 20 ile sınırlı değil');
+      const q = await boss(e, { list: 1, product: 'kazak-1' }); if (!q.ok || (await q.json()).handle !== 'kazak-1' || (await boss(e, { list: 1, product: '../x' })).status !== 404 || (await boss(e, { list: 1, product: 'silinmis' })).status !== 404) H.push('mağazanın ürünü Panoya gelmiyor');
+      if ((await boss(e, { list: 1 })).status !== 502) H.push('liste vermeyen mağaza sessiz kalıyor');
+      // What sells most: the shop's own page in that order, without the menu; else its shelf; else nothing, and no error.
+      const was = window.fetch, a = h => `<a class="c" href="/en/collections/all/products/${h}?variant=1">x</a><img src="//cdn/products/${h}_800x.jpg">`, paths = []; let way = 'page';
+      window.fetch = async (u, o) => { const x = new URL(String(u), location.href); if (x.hostname !== 'butik.example' || /products\/[^/]+\.js$/.test(x.pathname)) return was(u, o); paths.push(x.pathname + x.search); if (way === 'down') return new Response('', { status: 403 });
+        if (x.pathname === '/collections/all') return new Response(way === 'page' ? `<nav>${a('hediye')}</nav><main id="m">${(x.searchParams.get('page') === '1' ? ['b1', 'b2', 'B3', 'b2', 'b4', 'b5'] : ['b6', 'b1']).map(a).join('')}</main><footer>${a('alt')}</footer>` : '<main></main>');
+        if (x.pathname === '/collections.json') return Response.json({ collections: [{ handle: 'bestsellers-baby' }, { handle: 'new-in' }, { handle: 'best-sellers' }] });
+        return x.pathname === '/collections/best-sellers/products.json' ? Response.json({ products: [{ handle: 'r1' }, { handle: 'r2' }] }) : new Response('', { status: 404 }); };
+      const sold = async () => JSON.stringify(await (await boss(e, { best: 1 })).json());
+      let g = await sold(); if (g !== '{"best":["b1","b2","b3","b4","b5","b6"],"from":"sales"}' || !paths.some(x => /sort_by=best-selling/.test(x))) H.push('çok satan sırası yanlış okunuyor: ' + g);
+      way = 'shelf'; g = await sold(); if (g !== '{"best":["r1","r2"],"from":"shelf"}') H.push('çok satanlar bölümü okunmuyor: ' + g);
+      way = 'down'; g = await sold(); if (g !== '{"best":[],"from":null}') H.push('kapalı mağazada çok satan sorusu hata veriyor: ' + g);
+      if ((await e.post('admin-ready', { key: 'yanlış', id: 'butik', best: 1 })).status !== 401) H.push('anahtarsız çok satanlar okunuyor'); window.fetch = was; }
     d.drawn.length = 1;
     await boss(d, { product: 'kazak-7' }); if (d.drawn.length !== 1) H.push('aynı fotoğraf ikinci kez ödeniyor');
     { const x = JSON.parse(d.kv.get('shop/butik').value), was = d.kv.get('shop/butik'); d.kv.set('shop/butik', { value: JSON.stringify({ ...x, photos: 0 }) }); const f = await boss(d, { product: 'kazak-1' }); if (!f.ok) H.push('kota dolu olunca hazır fotoğraf yapılamıyor'); d.kv.set('shop/butik', was); d.drawn.length = 1; const u = [...d.kv.keys()].find(k => k.startsWith('usage/butik/')); d.kv.set(u, { value: JSON.stringify({ ...JSON.parse(d.kv.get(u).value), ready: 1 }) }); }
@@ -1030,6 +1057,64 @@ async function ownerTable() {
   }
   W.sessionStorage.clear(); f.remove();
   return [['Pano: onay masası, çizim ve mağazanın fotoğrafları yan yana, yakınlaştırılır', e]];
+}
+// Choosing what gets a photo beforehand: products offered one by one (best sellers, newest), the real widget puts the look together inside
+// the owner's page, and a yes carries exactly the pieces on screen.
+async function ownerChoice() {
+  const e = [], f = document.createElement('iframe'), sent = [], wares = makeShop(), shop = { id: 'ornek', name: 'Örnek', plan: 'demo', photos: 5, ai: 5, domains: ['ornek.example'], usage: {}, ready: true }, NO = 'veltita:olmaz:ornek';
+  const pick = t => wares.filter(p => p.handle.startsWith(t)), day = n => new Date(Date.now() - n * 864e5).toISOString();
+  wares.forEach((p, i) => { p.images = [{ src: '/icon-192.png?1' }, { src: '/icon-192.png?2' }]; p.published_at = day(300 + i); });
+  const [s1, s2] = pick('merino-sweater'), [coat] = pick('wool-coat'), [jeans, jeans2] = pick('straight-jeans'), [tee] = pick('cotton-t-shirt'), [news] = pick('silk-blouse'), [poor] = pick('poplin-shirt');
+  news.published_at = day(3); poor.images.length = 1;
+  wares.unshift({ ...s1, id: 9999, handle: 'gift-card', title: 'Gift card', product_type: 'Gift Cards', tags: [], variants: [{ ...s1.variants[0], id: 99990 }] });
+  const best = ['gift-card', 'kalkmis-urun', s1.handle, poor.handle, s2.handle, coat.handle, jeans.handle, jeans2.handle];
+  f.style.cssText = 'position:absolute;left:-3000px;width:1300px;height:800px'; f.src = '/stats.html?t=' + Date.now(); document.body.append(f);
+  await new Promise(r => { f.onload = r; });
+  localStorage.removeItem(NO); const W = f.contentWindow, D = f.contentDocument, before = JSON.stringify(Object.keys(localStorage).sort()); let chosen = [], lag = false, fail = false, blind = false;
+  W.fetch = async (u, o) => {
+    if (!/admin-ready/.test(u)) return Response.json(/api\/stats/.test(u) ? { shops: [shop], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {});
+    const { key, id, ...b } = JSON.parse(o.body); sent.push(b);
+    if (b.best) return blind ? Response.json({}, { status: 500 }) : Response.json({ best, from: 'sales' });
+    if (b.list && b.product) { const p = wares.find(x => x.handle === b.product); return p ? Response.json(asJs(p)) : Response.json({}, { status: 404 }); }
+    if (b.list) return Response.json({ host: 'ornek.example', products: wares.slice((b.list - 1) * 250, b.list * 250) });
+    if (b.pick && fail) return Response.json({ error: 'olmadı' }, { status: 500 });
+    if (b.pick) { const at = sent.length; chosen = chosen.filter(x => x.handle !== b.pick); if (b.pieces) chosen.push({ handle: b.pick, n: 0, at, done: false, items: b.pieces.map(x => x.handle) }); return Response.json({ ok: true, at }); }
+    return Response.json({ products: [...(lag ? [] : chosen), { handle: 'bakilan', n: 4, done: false }], photos: [] });
+  };
+  D.getElementById('key').value = 'deneme'; D.getElementById('login').dispatchEvent(new W.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(400);
+  const go = D.querySelector('[data-choose]'), q = x => D.querySelector('dialog.rv ' + x), until = async (ok, n = 100) => { for (let i = 0; i < n; i++) { if (ok()) return true; await wait(80); } return false; };
+  if (!go) { f.remove(); return [['Pano: ürün seçme', ['ürün seçme düğmesi yok']]]; }
+  const shown = () => D.querySelector('.rv iframe:not([hidden])'), what = () => (shown() ? shown().dataset.of : ''), root = () => shown().contentDocument.querySelector('skystyle-look').shadowRoot, on = () => [...root().querySelectorAll('li')].map(x => x.dataset.h).sort().join();
+  const ready = () => until(() => shown() && !q('[data-take]').disabled), why = () => q('[data-why]').textContent, press = async x => { const was = what(); q(x).click(); await wait(30); await until(() => what() !== was && shown() && !q('[data-take]').disabled); };
+  const same = (x, h, l) => x && x.pick === h && (x.pieces || []).map(p => p.handle).filter(y => y !== h).sort().join() === l && x.pieces.some(p => p.handle === h) && x.pieces.every(p => p.slot && p.kind) && /^(women|men|unisex)$/.test(x.fit), lastPick = () => sent.filter(x => x.pick).pop();
+  go.click();
+  if (!await ready()) e.push('öneri gelmiyor: ' + q('[data-note]').textContent); else {
+    if (what() !== s1.handle || !/^Çok satan, 2\. sırada$/.test(why())) e.push('ilk öneri en çok satan kıyafet değil: ' + what() + ' / ' + why());
+    if (['.all', '.add', '.model'].some(x => { const b = root().querySelector(x); return b && b.offsetWidth; })) e.push('seçme ekranında sepet düğmesi duruyor');
+    const was = on(); root().querySelector('.again').click(); await wait(300); if (on() === was) e.push('"Başka bir fikir" çalışmıyor'); const sw = root().querySelector('.swap'); if (sw) { const k = on(); sw.click(); await wait(400); if (on() === k) e.push('"Başkası" çalışmıyor'); }
+    const mine1 = on(); fail = true; q('[data-take]').click(); await until(() => /olmadı/.test(q('[data-said]').textContent), 20); if (what() !== s1.handle || q('[data-take]').disabled || D.querySelector('.rv .ch-one')) e.push('kaydedilmeyen seçim seçilmiş görünüyor'); fail = false;
+    await press('[data-take]'); if (!same(lastPick(), s1.handle, mine1)) e.push('ekrandaki kombin seçilmiyor: ' + JSON.stringify(lastPick()) + ' / ' + mine1);
+    if (what() !== news.handle || why() !== 'Yeni geldi') e.push('yeni gelen önerilmiyor: ' + what() + ' / ' + why());
+    // A product opened by hand, and back: the offer is still there.
+    q('[data-find]').value = poor.title; q('[data-find]').dispatchEvent(new W.Event('input')); if (D.querySelectorAll('.rv [data-list] [data-open]').length !== 1) e.push('arama daraltmıyor');
+    q(`[data-list] [data-open="${poor.handle}"]`).click(); await until(() => what() === poor.handle); if (what() !== poor.handle) e.push('listeden açılan ürün gelmiyor'); await press('[data-skip]'); if (what() !== news.handle || localStorage.getItem(NO)) e.push('elle açılan ürün önerinin yerini alıyor: ' + what());
+    await press('[data-skip]'); const old = what(); if (old !== tee.handle || why() !== 'En son eklenenlerden') e.push('tek fotoğraflı ya da aynı modelin başka rengi öneriliyor: ' + old + ' / ' + why());
+    await press('[data-skip]'); if (what() !== coat.handle || !/^Çok satan/.test(why())) e.push('sıra çok satanlara dönmüyor: ' + what());
+    q('[data-mine] [data-open]').click(); await until(() => what() === s1.handle); if (what() !== s1.handle || on() !== mine1) e.push('seçilen ürün yeniden açılınca seçtiğim kombin gelmiyor');
+    if (D.querySelectorAll('.rv [data-mine] .ch-one').length !== 1 || !/1 ürün seçildi/.test(q('[data-sum]').textContent)) e.push('seçilenler listesi yanlış');
+    if (sent.some(y => y.product && !y.list)) e.push('seçerken çizim isteniyor');
+    q('[data-close]').click(); await wait(50);
+    // What was refused is not offered again, and without the sales order the newest come first.
+    blind = true; go.click(); await ready(); if ([tee.handle, news.handle, s1.handle].includes(what())) e.push('istenmeyen ürün yeniden öneriliyor: ' + what()); if (/Çok satan/.test(why()) || !/okunamadı/.test(q('[data-said]').textContent)) e.push('çok satanlar okunamayınca söylenmiyor: ' + why()); q('[data-close]').click(); await wait(50); blind = false;
+    localStorage.removeItem(NO); if (JSON.stringify(Object.keys(localStorage).sort()) !== before) e.push('mağazanın listesi Panonun deposuna yazılıyor');
+    const b = D.querySelector('[data-ready]'), out = b.nextElementSibling; lag = true; b.click(); await wait(150); if (!/Bir dakika/.test(out.textContent) || b.todo) e.push('yerine oturmamış seçimle çizime geçiyor: ' + out.textContent);
+    lag = false; b.click(); await wait(150); if (!/^1 fotoğrafı hazırla/.test(b.textContent)) e.push('yalnız seçilen sayılmıyor: ' + b.textContent);
+    const n = sent.length; b.click(); await wait(200); const drew = sent.slice(n).filter(y => y.product); if (drew.length !== 1 || drew[0].product !== s1.handle || drew[0].at !== chosen[0].at) e.push('seçilenden başkası çiziliyor: ' + JSON.stringify(drew));
+    go.click(); await until(() => q('[data-mine] [data-drop]'), 20); q('[data-mine] [data-drop]').click(); await wait(150); if (chosen.length || D.querySelector('.rv [data-mine] .ch-one')) e.push('seçim çıkarılamıyor');
+  }
+  localStorage.removeItem(NO); W.sessionStorage.clear(); f.remove();
+  return [['Pano: hazır fotoğraf için öneri, Olur ve Olmaz, gerçek bölümle', e]];
 }
 function swapRule(src, { quick = false } = {}) {
   const { label, pickLooks, startLooks, IS } = partsOf(src);
@@ -3055,7 +3140,7 @@ const half = Q.get('half');
 if (half) list = half === 'rules' ? [] : list.filter((_, i) => i % 2 === Number(half) - 1);
 if (Q.has('swap')) { list = []; report('rules', ...swapRule(code)); }
 const exam = !!Q.get('plant');
-if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await ownerPage(), await ownerTable(), await siteGate(), await shopName()).forEach(([n, e]) => report('rules', n, e));
+if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await ownerPage(), await ownerTable(), await ownerChoice(), await siteGate(), await shopName()).forEach(([n, e]) => report('rules', n, e));
 if (!exam) await runShops(code, list, (x, e) => report('shops', x.name, e));
 if (exam) {
   const PART = Q.get('part'); // ?plant=1&part=late runs one of them by name
