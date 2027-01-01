@@ -360,7 +360,7 @@ function chooseTable(id, from) {
       if (url.pathname === '/products.json') return J({ products: await pageOf(Number(url.searchParams.get('page')) || 1) });
       if (m) { const r = await ask({ list: 1, product: decodeURIComponent(m[1]) }), x = await r.json().catch(() => ({})); if (!r.ok || !x.available) gone = true; return J(x, r.status); }
       if (url.pathname === '/api/worn') { f.look = JSON.parse(o.body); return J({ error: 'yalnız seçim' }, 402); } // never a drawing: this only tells the pieces
-      return url.pathname.startsWith('/api/shop/') ? J({ on: true }) : url.pathname === '/cart.js' ? J({ item_count: 0, items: [] }) : J({});
+      return url.pathname.startsWith('/api/shop/') ? J({ on: true }) : /^\/cart\b/.test(url.pathname) ? J({ item_count: 0, items: [] }) : J({});
     };
     // A link in the look opens the product in the shop, in its own tab.
     D.addEventListener('click', e => { const a = e.composedPath().find(x => x.tagName === 'A'); if (!a) return; e.preventDefault(); e.stopPropagation(); const u = new URL(a.href, location.origin); if (host && u.origin === location.origin) window.open(`https://${host}${u.pathname}`, '_blank', 'noopener'); }, true);

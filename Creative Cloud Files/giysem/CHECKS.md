@@ -31,6 +31,9 @@ yan yana üç sekmede açılınca hepsi birlikte tam kontroldür, daha çabuk bi
 ve hepsinin yakalanması beklenir (bir iki dakika). `check.html` değişince ya da widget'ta büyük bir
 değişiklikten sonra çalıştırılır.
 
+Göndermeden önce yayın kurulumu da bir kez denenir: `sh cloudflare/build.sh` "Published files" ile bitmeli
+(`dist/` yalnız bilgisayarda kalır). Bitmezse canlı site eski sürümde kalır.
+
 ## 3: taze göz
 
 Değişikliğin tamamı `/code-review` ile (orta seviye) incelenir. Bulunan her şey önce

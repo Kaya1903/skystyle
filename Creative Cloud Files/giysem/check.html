@@ -971,6 +971,15 @@ async function siteGate() {
   } catch (x) { e.push('durdu: ' + (x && x.message || x)); }
   return [['Site kapısı: Pano ve panel başka siteye gömülemez, widget her siteye açık', e]];
 }
+// The build stops when a page names a file that isn't published (the last lines of cloudflare/build.sh), and then nothing new goes live.
+async function buildNames() {
+  const e = [];
+  for (const f of ['stats.html', 'panel.html', 'demo.html', 'film.html', 'veltita.html', 'setup.html', 'privacy.html', 'widget.js']) {
+    const text = await (await fetch('/' + f)).text();
+    for (const m of new Set([...text.matchAll(/["'`](?:\.\/|\/)?([A-Za-z0-9_-]+\.(?:js|css))[?"'`]/g)].map(x => x[1]))) if (!(await fetch('/' + m, { method: 'HEAD' }).catch(() => ({}))).ok) e.push(`${f}: ${m} diye bir dosyamız yok, yayın durur`);
+  }
+  return [['Yayın: sayfalarda adı geçen her dosya var', e]];
+}
 // The owner's page itself, with a made-up shop: closing asks twice, a date is only saved on purpose.
 async function ownerPage() {
   const e = [], f = document.createElement('iframe'), sent = [], shop = { id: 'ornek', name: 'Örnek', plan: 'demo', photos: 5, ai: 5, domains: ['ornek.example'], usage: {} };
@@ -3140,7 +3149,7 @@ const half = Q.get('half');
 if (half) list = half === 'rules' ? [] : list.filter((_, i) => i % 2 === Number(half) - 1);
 if (Q.has('swap')) { list = []; report('rules', ...swapRule(code)); }
 const exam = !!Q.get('plant');
-if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await ownerPage(), await ownerTable(), await ownerChoice(), await siteGate(), await shopName()).forEach(([n, e]) => report('rules', n, e));
+if (!exam && !Q.get('only') && !Q.has('swap') && (!half || half === 'rules')) rules(code).concat(photoRecipe(), await photoServer(), await buildNames(), await ownerPage(), await ownerTable(), await ownerChoice(), await siteGate(), await shopName()).forEach(([n, e]) => report('rules', n, e));
 if (!exam) await runShops(code, list, (x, e) => report('shops', x.name, e));
 if (exam) {
   const PART = Q.get('part'); // ?plant=1&part=late runs one of them by name
