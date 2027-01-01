@@ -23,7 +23,7 @@
 //   exclude: product handles to keep out of looks (gift cards, samples ...)
 //   pins: { product handle: [handles] }, a look of the shop's own that comes first on that page
 //   ready: '1' for a shop with an agreement: the first look on its most viewed products has a photo
-//          made beforehand, and stays first
+//          made beforehand, and stays first. Other looks have a photo button only when live drawing is open for the shop
 //   notes: '1' for a sentence from the AI stylist above the look (paid per note, off for the first shops)
 //   waitName: the name that slowly fills in while a model photo is being made (default: the shop's)
 //   taste: 'off' to never learn from what a shopper looks at (default: only when the shop's
@@ -1334,9 +1334,13 @@
   // is still in the theme. Nobody waits long for the answer: a late "closed" takes the block away,
   // and without an answer the block simply works.
   let closed = false;
+  // A shop may show only the photos its owner has approved (data-ready): then a look without one has no button. Until the answer is there, and without one, that is what a tagged shop gets.
+  let onlyReady = !!cfg.ready;
   const power = cfg.shop ? getJSON(new URL(`api/shop/${encodeURIComponent(cfg.shop)}`, BASE).href, true).then(x => {
     closed = !!x && x.on === false;
+    onlyReady = !!x && x.prepared === true;
     if (closed && live) { live.off(); live.host.remove(); live = null; }
+    if (live && live.button) live.button();
   }, () => {}) : Promise.resolve();
   function gather() {
     const handle = (location.pathname.match(/\/products\/([^/?#]+)/) || [])[1];
@@ -1869,6 +1873,7 @@
     // The photo made beforehand, when this is its look and every piece still shows the same colour.
     const madeFor = key => made && [...made.items].sort().join('|') === key.split('|').sort().join('|')
       && made.items.every((id, i) => !cards[id] || cards[id].at == null || cards[id].at === made.images[i]);
+    const modelButton = () => { const key = looks[n].join('|'); if ($('.worn').hidden) $('.model').hidden = noModel || gone.has(key) || (onlyReady && !madeFor(key)); };
     function showWorn(make) {
       const key = looks[n].join('|');
       if (make && !wornUrls[key] && madeFor(key)) { wornUrls[key] = made.image; made = null; }
@@ -1889,7 +1894,7 @@
         showPreview(key);
         return;
       }
-      box.hidden = true; box.innerHTML = ''; btn.hidden = noModel || gone.has(key); btn.textContent = T.model;
+      box.hidden = true; box.innerHTML = ''; btn.textContent = T.model; modelButton();
     }
     function showPreview(key) {
       const mk = $('.mk'), src = making.get(key);
@@ -2393,7 +2398,8 @@
     // A theme may rebuild its product column, while it starts up or when a colour is
     // picked: then the block goes back in (see the watch below).
     const back = () => { if (host.isConnected) return; const m = findMount(current); if (m) place(m); };
-    live = { host, back, off: fitColumn(host) };
+    live = { host, back, off: fitColumn(host), button: cfg.shop ? modelButton : null };
+    if (cfg.shop) modelButton(); // the answer may have come while the block was drawn
     if (closed) { live.off(); host.remove(); live = null; return; }
     if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(back, 300), { once: true });
     syncCart(); // what is in the cart already

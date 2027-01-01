@@ -60,7 +60,7 @@ const $=id=>document.getElementById(id),q=new URLSearchParams(location.hash.slic
 /* The link carries the store's own details: v (a: outfits, b: outfits and order counting), s its id, n its name, c its city, la and lo. Nothing in it is secret, and only these shapes get through. */
 const ok=(v,re)=>re.test(v||'')?v:'',num=(v,max)=>/^-?\d{1,3}(\.\d{1,4})?$/.test(v||'')&&Math.abs(v)<=max?v:'';
 const S={id:ok(q.get('s'),/^[a-z0-9][a-z0-9-]{1,39}$/),name:ok(q.get('n'),/^[^<>"]{1,60}$/),city:ok(q.get('c'),/^[\p{L}\p{M} .'’-]{1,40}$/u),la:num(q.get('la'),90),lo:num(q.get('lo'),180),v:q.get('v')==='b'?'b':'a'};
-const line=`<script src="https://veltita.com/widget.js" data-city="${S.city}" data-lat="${S.la}" data-lon="${S.lo}" data-shop="${S.id}" defer><\/script>`;
+const line=`<script src="https://veltita.com/widget.js" data-city="${S.city}" data-lat="${S.la}" data-lon="${S.lo}" data-shop="${S.id}" data-ready="1" defer><\/script>`;
 let pixel='';if(S.v==='b')fetch('/pixel.js').then(r=>r.ok?r.text():'').then(t=>{pixel=/analytics\.subscribe/.test(t)?t:''}).catch(()=>{});
 const b=(t,n)=>`<u${n?` data-n="${n}"`:''}>${t}</u>`,l=t=>`<u class="l">${t}</u>`,dots='the three dots';
 const BIG={pixel:[1470,676],product:[1470,676],code:[1470,676]};

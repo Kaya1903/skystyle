@@ -850,6 +850,16 @@ async function photoServer() {
       way = 'shelf'; g = await sold(); if (g !== '{"best":["r1","r2"],"from":"shelf"}') H.push('çok satanlar bölümü okunmuyor: ' + g);
       way = 'down'; g = await sold(); if (g !== '{"best":[],"from":null}') H.push('kapalı mağazada çok satan sorusu hata veriyor: ' + g);
       if ((await e.post('admin-ready', { key: 'yanlış', id: 'butik', best: 1 })).status !== 401) H.push('anahtarsız çok satanlar okunuyor'); window.fetch = was; }
+    { // A shop with an agreement shows approved photos alone, until the owner opens live drawing for it.
+      const power = async x => (await (await mod.onRequestGet({ request: new Request(location.origin + '/api/shop/butik'), env: x.env, params: { path: ['shop', 'butik'] } })).json()).prepared === true, other = { shop: 'butik', fit: 'women', pieces: [{ handle: 'kazak-12', image: 0, slot: 'top', kind: 'sweater' }, { handle: 'pantolon', image: 2, slot: 'bottom', kind: 'trousers' }] };
+      const e = desk(); if (await power(e)) H.push('anlaşılmamış mağazada düğme gizleniyor'); if ((await e.post('worn', other)).status !== 200) H.push('anlaşılmamış mağazada çizim durdu');
+      await e.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo', photos: 9, ready: 'yes' }); const n = e.drawn.length, more = { ...other, pieces: [{ ...other.pieces[0], handle: 'kazak-13' }, other.pieces[1]] };
+      if (!await power(e)) H.push('anlaşılan mağaza widgeta bildirilmiyor'); const w = await e.post('worn', more); if (w.status !== 402 || e.drawn.length !== n) H.push('canlı çizimi kapalı mağazada fotoğraf çiziliyor: ' + w.status);
+      if ((await e.post('worn', other)).status !== 200) H.push('eskiden çizilmiş fotoğraf kapanıyor');
+      { const was = e.env.DATA.get; e.env.DATA.get = (k, t) => (k === 'shop/butik' ? Promise.reject(new Error('okunamadı')) : was(k, t)); const r = await mod.onRequestGet({ request: new Request(location.origin + '/api/shop/butik'), env: e.env, params: { path: ['shop', 'butik'] } }); e.env.DATA.get = was;
+        if (r.ok || !/no-store/.test(r.headers.get('Cache-Control') || '')) H.push('kaydı okunamayan mağazaya "canlı çizim açık" deniyor ve saklanıyor: ' + r.status); }
+      await e.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo', photos: 9, live: 'yes' }); await e.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo', photos: 9 });
+      if (await power(e) || (await e.post('worn', more)).status !== 200) H.push('canlı çizim açılamıyor ya da yeniden kaydedince kapanıyor'); await e.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo', live: 'no' }); if (!await power(e)) H.push('canlı çizim kapatılamıyor'); }
     d.drawn.length = 1;
     await boss(d, { product: 'kazak-7' }); if (d.drawn.length !== 1) H.push('aynı fotoğraf ikinci kez ödeniyor');
     { const x = JSON.parse(d.kv.get('shop/butik').value), was = d.kv.get('shop/butik'); d.kv.set('shop/butik', { value: JSON.stringify({ ...x, photos: 0 }) }); const f = await boss(d, { product: 'kazak-1' }); if (!f.ok) H.push('kota dolu olunca hazır fotoğraf yapılamıyor'); d.kv.set('shop/butik', was); d.drawn.length = 1; const u = [...d.kv.keys()].find(k => k.startsWith('usage/butik/')); d.kv.set(u, { value: JSON.stringify({ ...JSON.parse(d.kv.get(u).value), ready: 1 }) }); }
@@ -979,7 +989,7 @@ async function siteGate() {
         if (!/analytics\.subscribe/.test((D.getElementById('line') || {}).textContent || '')) e.push('kopyalama olmayınca sayma kodu görünmüyor');
       }
       if (n !== steps) e.push(`kılavuz (${what}) ${n} adım, ${steps} olmalı`); if (broken) e.push(`kılavuz (${what}) işaret resmin dışında`);
-      if (steps && code !== '<script src="https://veltita.com/widget.js" data-city="Den Haag" data-lat="52.08" data-lon="4.31" data-shop="ornek-butik" defer></' + 'script>') e.push(`kılavuz (${what}) yanlış kod veriyor: ` + code);
+      if (steps && code !== '<script src="https://veltita.com/widget.js" data-city="Den Haag" data-lat="52.08" data-lon="4.31" data-shop="ornek-butik" data-ready="1" defer></' + 'script>') e.push(`kılavuz (${what}) yanlış kod veriyor: ` + code);
       if (!steps && /<script/.test(D.querySelector('main').textContent)) e.push(`kılavuz (${what}) linkle kod veriyor`);
       try { for (const v of 'ab') { localStorage.removeItem('veltita:setup:ornek-butik:' + v); localStorage.removeItem('veltita:setup:ornek-butik:' + v + ':left'); } } catch { /* blocked */ } f.remove();
     }
@@ -1794,7 +1804,7 @@ async function openShop(sc, src) {
     if (o.priority === 'low' && path.startsWith('/cart')) S.errors.push('sepet isteği sıraya atılmış: ' + path);
     if (url.host.includes('open-meteo')) { if (sc.slowWeather) await wait(sc.slowWeather); if (sc.noWeather) throw new TypeError('offline'); const n = 16, a = v => Array(n).fill(v), t = sc.temp == null ? 3 : sc.temp; return J({ daily: { apparent_temperature_max: a(t), apparent_temperature_min: a(t), precipitation_probability_max: a(sc.rain == null ? 30 : sc.rain), wind_speed_10m_max: a(15), uv_index_max: a(2), weather_code: a(3) } }); }
     if (url.origin !== location.origin) { S.outside.push(url.href); throw new TypeError('blocked by the test bench'); }
-    if (path.startsWith('/api/shop/')) { S.powerAsked = (S.powerAsked || 0) + 1; if (sc.powerLate) await wait(sc.powerLate); if (sc.power === 'down') throw new TypeError('offline'); return J({ on: sc.power !== false }); }
+    if (path.startsWith('/api/shop/')) { S.powerAsked = (S.powerAsked || 0) + 1; if (sc.powerLate) await wait(sc.powerLate); if (sc.power === 'down') throw new TypeError('offline'); return J({ on: sc.power !== false, ...(sc.prepared ? { prepared: true } : {}) }); }
     if (path.startsWith('/api/ready/')) { S.readyAsked = (S.readyAsked || 0) + 1; if (sc.readyLate) await wait(sc.readyLate); return J(sc.ready ? sc.ready(S, decodeURIComponent(path.split('/').pop())) : {}); }
     if (path.startsWith('/api/')) { if (path === '/api/widget-event') { S.events.push(...(JSON.parse(o.body).events || JSON.parse(o.body).e || [])); return new W.Response(null, { status: 204 }); } if (path === '/api/worn' && sc.worn) { S.worn = (S.worn || 0) + 1; S.wornAsk = JSON.parse(o.body); const got = sc.worn(S, W); if (got.headers) return got; const [status, x] = got; return J(x, status); } return J({ error: 'off' }, 502); }
     if (path === '/products.json') { if (sc.slowCatalog) await wait(sc.slowCatalog); S.got = (S.got || 0) + 1; if (sc.catalogDown) return J({}, 429); const pg = Number(url.searchParams.get('page') || 1); if (sc.slowPages && sc.slowPages.includes(pg)) await wait(sc.pageDelay || 2500); if (pg === sc.failPage) return J({}, 429); return J({ products: products.slice((pg - 1) * 250, pg * 250) }); }
@@ -2658,6 +2668,18 @@ add('Hazır fotoğraf: yağmurda ve sıcakta da aynı kombin, cevap gecikirse sa
 add('Hazır fotoğraf: hava değişince ilk kombin değişmez', { cfg: { ready: '1' }, temp: 16, rain: 90, ready: readyOf(), worn: () => [200, { image: PIX }] }, S => (/merino-sweater.*wide-leg-trousers.*chelsea-boots/.test(rowsOf(S)) ? [] : ['ilk kombin değişti: ' + rowsOf(S)]));
 add('Hazır fotoğraf: hazır kombinin görülmesi de sayılır', { cfg: { ready: '1' }, ready: readyOf(), worn: () => [200, { image: PIX }] }, async S => { S.r.querySelector('ul').scrollIntoView(); await wait(9000); return (S.events.find(x => x.t === 'first') || {}).look ? [] : ['sayılmıyor: ürün listeden düşer, yerine yenisi ödenir']; });
 add('Hazır fotoğraf: hemen çıkan müşteri de görmüş sayılır', { cfg: { ready: '1' }, worn: () => [200, { image: PIX }], before: W => { W.Image = function () { return {}; }; } }, async S => { const sent = () => S.events.some(x => x.t === 'seen'); S.r.querySelector('ul').scrollIntoView(); await wait(1500); S.W.dispatchEvent(new S.W.Event('pagehide')); await wait(100); return sent() ? [] : ['görülme kayboldu']; });
+// The first shops open with approved photos alone: where there is none, no button that leads nowhere.
+const modelBtn = S => { const b = S.r.querySelector('.model'); return !!b && b.offsetHeight > 0; };
+add('Yalnız onaylı fotoğraf: düğme onaylı kombinde çıkar, başka fikirde çıkmaz', { cfg: { ready: '1' }, prepared: true, ready: readyOf(), worn: () => [200, { image: PIX }] }, async S => {
+  const e = [], start = rowsOf(S); if (!modelBtn(S)) e.push('onaylı fotoğrafı olan kombinde düğme yok');
+  S.r.querySelector('.again').click(); await wait(500); if (modelBtn(S)) e.push('fotoğrafı olmayan kombinde düğme var');
+  let turns = 1; for (; turns < 40 && rowsOf(S) !== start; turns++) { S.r.querySelector('.again').click(); await wait(300); if (rowsOf(S) !== start && modelBtn(S)) { e.push('fotoğrafı olmayan kombinde düğme var'); break; } }
+  if (!modelBtn(S)) e.push('ilk kombine dönünce düğme gelmiyor: ' + turns); else { S.r.querySelector('.model').click(); await wait(500); if (!S.r.querySelector('.worn img.shot')) e.push('onaylı fotoğraf açılmıyor'); }
+  if (S.worn) e.push('çizim isteniyor'); return e; });
+add('Yalnız onaylı fotoğraf: fotoğraf yoksa düğme hiç görünmez, cevap geç gelse de', { cfg: { ready: '1' }, prepared: true, powerLate: 4000, worn: () => [200, { image: PIX }] }, async S => { const e = []; for (let i = 0; i < 50; i++) { if (modelBtn(S)) { e.push('düğme bir an görünüyor'); break; } await wait(100); } return e; });
+add('Yalnız onaylı fotoğraf: mağaza satırında işaret yoksa da düğme kalkar', { prepared: true, worn: () => [200, { image: PIX }] }, async S => { await wait(600); return modelBtn(S) ? ['düğme duruyor'] : []; });
+add('Yalnız onaylı fotoğraf: sunucu cevap vermezse boş düğme çıkmaz', { cfg: { ready: '1' }, power: 'down', worn: () => [200, { image: PIX }] }, async S => { await wait(600); return modelBtn(S) ? ['düğme duruyor'] : []; });
+add('Canlı çizimi açık mağazada düğme, cevap geç gelse de çıkar', { cfg: { ready: '1' }, powerLate: 3000, worn: () => [200, { image: PIX }] }, async S => { await wait(4200); return modelBtn(S) ? [] : ['düğme çıkmıyor']; });
 add('Hazır fotoğraf: silinmişse düğme yenisini çizdirir', { cfg: { ready: '1' }, ready: readyOf(GONE), worn: () => [200, { image: PIX }] }, async S => {
   S.r.querySelector('.model').click(); await wait(400); if (!shotOf(S).btn) return ['düğme geri gelmedi'];
   S.r.querySelector('.model').click(); await wait(400); return shotOf(S).ok && S.worn === 1 ? [] : ['yenisi çizilmedi'];

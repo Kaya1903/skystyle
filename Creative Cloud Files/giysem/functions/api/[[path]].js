@@ -451,9 +451,13 @@ async function addUsage(env, id, add, fault, day = today()) {
 // the shop's theme. A shop we don't know isn't closed: the free part works without an account.
 const today = () => new Date().toISOString().slice(0, 10);
 const isOff = shop => !!shop && (shop.off === true || (!!shop.until && today() > shop.until));
+// A shop with an agreement shows only the photos made beforehand and approved by the owner, until live drawing is opened for it in Pano.
+const onlyPrepared = shop => !!shop && shop.ready === true && shop.live !== true;
 async function shopPower(env, id) {
-  const shop = env.DATA && shopIdOf(id) ? await env.DATA.get(`shop/${id}`, 'json').catch(() => null) : null;
-  return new Response(JSON.stringify({ on: !isOff(shop) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' } });
+  const shop = env.DATA && shopIdOf(id) ? await env.DATA.get(`shop/${id}`, 'json').catch(() => undefined) : null;
+  // Not read this time: no answer, and none that stays. The widget then works on, without the photo button where its tag says data-ready.
+  if (shop === undefined) return new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
+  return new Response(JSON.stringify({ on: !isOff(shop), ...(onlyPrepared(shop) ? { prepared: true } : {}) }), { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' } });
 }
 async function adminPower(request, env, ip) {
   if (overLimit('error', ip, ERROR_HOURLY_LIMIT)) return json(429, { error: 'too many tries' });
@@ -732,6 +736,7 @@ async function adminShop(request, env, ip) {
   if (Object.keys(models).length) cfg.models = models;
   if (off.size) cfg.noModel = [...off];
   if (b.ready ? b.ready === 'yes' : before && before.ready) cfg.ready = true;
+  if (b.live ? b.live === 'yes' : before && before.live) cfg.live = true;
   await env.DATA.put(`shop/${id}`, JSON.stringify(cfg));
   return json(200, { ok: true, shop: await shopView(env, id) });
 }
@@ -1118,6 +1123,7 @@ async function storeWorn(request, env, ip, body, later, early = false) {
   if (!env.OPENAI_API_KEY) return json(503, { error: 'no image service set on the server' });
   if (!kv) return json(503, { error: 'the DATA KV namespace is not set' });
   const asked = today(); // the day this photo counts for
+  if (!early && onlyPrepared(shop)) return quotaReply('photo'); // the widget then shows no button
   if (!early) { const { used, limit, unknown } = await photosOf(env, shop); if (unknown) return json(503, { error: 'the photo count can\'t be read, try again in a while' }); if (used >= limit) return quotaReply('photo'); }
   // Somebody else is having this very look made (or the same shopper, after a reload): it is
   // paid for once, and whoever asks meanwhile looks again a little later.
