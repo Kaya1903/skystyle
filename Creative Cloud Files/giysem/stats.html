@@ -288,7 +288,7 @@ document.addEventListener('click', async e => {
       const mine = j.products.filter(p => p.at), from = mine.length ? mine : j.products, todo = from.filter(p => !p.done);
       const stale = [...(chosenNow.get(id) || [])].some(([h, x]) => (mine.find(p => p.handle === h) || {}).at !== (x ? x.at : undefined));
       if (stale) { out.textContent = 'Seçimin yerine oturuyor. Bir dakika sonra yeniden bas.'; return; }
-      showReady(out, id, j.photos || []);
+      showReady(out, id, j.photos || [], j);
       if (!j.products.length) { out.textContent = 'Henüz seçilmiş ürün yok. "Ürün seç"e basıp kendin seçebilirsin.'; return; }
       out.textContent = `${mine.length ? 'Seçtiğin' : 'En çok bakılan'} ${from.length} üründen ${from.length - todo.length} tanesi çizildi.`;
       if (!todo.length) return;
@@ -307,7 +307,7 @@ document.addEventListener('click', async e => {
     }
     out.textContent = `Bitti: ${made} fotoğraf çizildi, onayını bekliyor${held ? `. ${held} tanesi olmadı (ön resmi yok, ürün tükenmiş ya da kontrol cevap vermedi)` : ''}.`;
     const last = await ask(), all = await last.json().catch(() => ({}));
-    if (last.ok) showReady(out, id, all.photos || []);
+    if (last.ok) showReady(out, id, all.photos || [], all);
   } catch { out.textContent = 'Bağlantı koptu. Tekrar bak, hazır olanlar yeniden ödenmez.'; } finally {
     btn.disabled = false;
     if (!btn.todo) btn.textContent = 'Hazır fotoğraflara bak';
@@ -473,14 +473,14 @@ const askReady = (id, more) => fetch('/api/admin-ready', { method: 'POST', heade
 const STATE = { wait: ['Onayını bekliyor', '#8a5800'], yes: ['Müşteriye açık', '#2f7d4f'], no: ['Gösterilmiyor', '#c0392b'], off: ['Mağaza kaldırdı', '#5d6578'] };
 const readyName = p => ((p.shop || [])[0] || {}).title || p.handle;
 const sized = (u, width) => { try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return u; x.searchParams.set('width', width); return x.href; } catch { return u; } };
-function showReady(out, id, photos) {
+function showReady(out, id, photos, count30 = {}) {
   let box = out.parentElement.querySelector('[data-ready-list]');
   if (!box) { box = document.createElement('div'); box.dataset.readyList = id; out.after(box); }
   const order = ['wait', 'yes', 'no', 'off'];
   photos = photos.map(p => ({ ...p })).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
   const paint = () => {
     const count = k => photos.filter(p => p.state === k).length, sum = box.querySelector('[data-ready-sum]');
-    if (sum) sum.textContent = `${count('wait')} bekliyor, ${count('yes')} müşteriye açık, ${count('no')} gösterilmiyor`;
+    if (sum) sum.textContent = `${count('wait')} bekliyor, ${count('yes')} müşteriye açık, ${count('no')} gösterilmiyor${count30.limit ? `. Mağazaya bu 30 günde verilen: ${count30.used} / ${count30.limit}` : ''}`;
     box.querySelectorAll('[data-photo]').forEach((card, i) => { const t = card.querySelector('[data-state]'), x = STATE[photos[i].state] || STATE.wait; t.textContent = x[0]; t.style.color = x[1]; });
   };
   box.innerHTML = photos.length ? `<div data-ready-sum style="margin:12px 0 8px;font-weight:600"></div><div class="ready-grid">${photos.map((p, i) => `
@@ -496,7 +496,7 @@ function showReady(out, id, photos) {
       try { card.querySelector('[data-drawn]').src = await photos[card.dataset.at].draw(); } catch { card.querySelector('.ready-pic').textContent = 'Çizim açılamadı'; }
     }
   })();
-  box.querySelectorAll('[data-photo]').forEach(card => { card.onclick = () => reviewTable(id, photos, Number(card.dataset.at), paint); });
+  box.querySelectorAll('[data-photo]').forEach(card => { card.onclick = () => reviewTable(id, photos, Number(card.dataset.at), now => { if (now && now.limit) Object.assign(count30, { used: now.used, limit: now.limit }); paint(); }); });
 }
 // A picture to look into: wheel or two fingers zoom where they point, one press goes near and back, dragging moves it.
 function zoomable(pane) {
@@ -533,7 +533,7 @@ function reviewTable(id, photos, at, changed) {
     <div class="rv-foot"><span data-said role="status">Yakınlaşmak için fotoğrafa bas, tekerleği çevir ya da iki parmağını aç. Sürükleyince gezersin.</span><button type="button" data-show="no" disabled>Gösterme</button><button type="button" data-show="yes" disabled>Göster</button></div>`;
   document.body.append(d);
   const q = x => d.querySelector(x), ours = zoomable(q('[data-side=ours] .rv-pane')), shop = zoomable(q('[data-side=shop] .rv-pane')), side = q('[data-side=shop]');
-  let p, turn = 0, all = [], picked = 0, busy = false;
+  let p, turn = 0, all = [], picked = 0, busy = false, over = null;
   const state = () => { const x = STATE[p.state] || STATE.wait; q('.rv-name [data-state]').textContent = `${at + 1} / ${photos.length} · ${x[0]}`; q('.rv-name [data-state]').style.color = x[1]; };
   const verdict = ready => d.querySelectorAll('[data-show]').forEach(b => { b.disabled = !ready; b.hidden = p.state === 'off'; b.setAttribute('aria-pressed', String(b.dataset.show === p.state)); });
   const pick = n => {
@@ -562,11 +562,12 @@ function reviewTable(id, photos, at, changed) {
     if (!b.dataset.show || busy) return;
     const was = p, show = b.dataset.show === 'yes', said = q('[data-said]');
     busy = true; verdict(false); said.textContent = 'Kaydediliyor';
-    const r = await askReady(id, { product: was.handle, cut: was.cut, show }).catch(() => null);
+    const r = await askReady(id, { product: was.handle, cut: was.cut, show, ...(show && over === was ? { over: true } : {}) }).catch(() => null), now = r ? await r.json().catch(() => ({})) : {};
+    over = r && r.status === 402 ? was : null; // full: a second press on the same photo goes over the limit on purpose
     busy = false;
-    if (r && r.ok) { was.state = show ? 'yes' : 'no'; changed(); }
+    if (r && r.ok) { was.state = show ? 'yes' : 'no'; changed(now); }
     const name = was === p ? '' : `${readyName(was)}: `;
-    said.textContent = name + (r && r.ok ? (show ? 'Tamam, birkaç dakika içinde müşteriye görünür. Fikrin değişirse "Gösterme"ye bas.' : 'Tamam, müşteri görmez. Fikrin değişirse "Göster"e bas.') : r && r.status === 409 ? 'Olmadı: çizim arada değişmiş ya da mağaza onu kaldırmış. Kapat, "Hazır fotoğraflara bak"a yeniden bas.' : 'Kaydedilemedi, tekrar bas.');
+    said.textContent = name + (r && r.ok ? (show ? 'Tamam, birkaç dakika içinde müşteriye görünür. Fikrin değişirse "Gösterme"ye bas.' : 'Tamam, müşteri görmez. Fikrin değişirse "Göster"e bas.') : r && r.status === 402 ? `Bu 30 gün için ${now.limit} fotoğraf doldu. Yine de göstermek istersen "Göster"e bir kez daha bas.` : r && r.status === 409 ? 'Olmadı: çizim arada değişmiş ya da mağaza onu kaldırmış. Kapat, "Hazır fotoğraflara bak"a yeniden bas.' : 'Kaydedilemedi, tekrar bas.');
     state(); verdict(ours.img.complete && ours.img.naturalWidth > 0);
   };
   d.onkeydown = e => { const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (n) { e.preventDefault(); pick(picked + n); } };

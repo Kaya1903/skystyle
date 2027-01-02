@@ -850,6 +850,22 @@ async function photoServer() {
       way = 'shelf'; g = await sold(); if (g !== '{"best":["r1","r2"],"from":"shelf"}') H.push('çok satanlar bölümü okunmuyor: ' + g);
       way = 'down'; g = await sold(); if (g !== '{"best":[],"from":null}') H.push('kapalı mağazada çok satan sorusu hata veriyor: ' + g);
       if ((await e.post('admin-ready', { key: 'yanlış', id: 'butik', best: 1 })).status !== 401) H.push('anahtarsız çok satanlar okunuyor'); window.fetch = was; }
+    { // Such a shop gets up to 40 approved photos in 30 days: what was handed over counts, not what was drawn.
+      const e = desk(), day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), save = more => e.kv.set('shop/butik', { value: JSON.stringify({ ...s, ready: true, photos: 2, ...more }) }), used = async () => (await (await boss(e)).json()).used; e.env.BOARD = d.env.BOARD; save({});
+      for (const h of ['a1', 'a2', 'a3']) { await boss(e, { pick: h, fit: 'women', pieces: [h, 'etek', 'bot'].map((y, i) => ({ handle: y, image: 0, slot: ['top', 'bottom', 'shoes'][i], kind: ['sweater', 'skirt', 'boot'][i] })) }); await boss(e, { product: h }); }
+      const cuts = Object.fromEntries((await (await boss(e)).json()).photos.map(x => [x.handle, x.cut])), say = (h, show, more) => boss(e, { product: h, show, cut: cuts[h], ...more });
+      if (e.drawn.length !== 3 || await used() !== 0) H.push('onay bekleyen çizim mağazaya verilmiş sayılıyor: ' + await used());
+      await say('a1', false); await say('a1', true); await say('a1', true); await say('a2', true); if (await used() !== 2) H.push('verilen fotoğraf yanlış sayılıyor: ' + await used());
+      const full = await say('a3', true); if (full.status !== 402 || (await full.json()).limit !== 2 || await used() !== 2) H.push('sınır dolunca sormadan açıyor: ' + full.status);
+      if ((await say('a2', true)).status !== 200) H.push('sınır dolunca zaten verilmiş fotoğraf yeniden açılamıyor');
+      await say('a2', false); if (await used() !== 1) H.push('geri çekilen yanlış fotoğrafın hakkı dönmüyor'); await say('a2', true);
+      if ((await say('a3', true, { over: true })).status !== 200 || await used() !== 3) H.push('sınırın üstü bilerek açılamıyor');
+      const view = await (await e.post('admin-shop', { key: 'patron', id: 'butik', plan: 'demo', photos: 2 })).json(); if (view.shop.used !== 3 || view.shop.limit !== 2) H.push('Pano verilen sayıyı göstermiyor: ' + view.shop.used + ' / ' + view.shop.limit);
+      const move = n => { for (const k of [...e.kv.keys()].filter(k => k.startsWith('wgiven/'))) { const v = e.kv.get(k), at = k.split('/'); e.kv.delete(k); at[2] = day(n); e.kv.set(at.join('/'), v); } };
+      save({ live: true }); const open = await (await boss(e)).json(), yes = await (await say('a1', true)).json(); if ('used' in open || 'used' in yes) H.push('canlı çizimi açık mağazada verilen sayısı yazıyor'); save({});
+      move(-10); save({ start: day(-5), until: day(24) }); if (await used() !== 3) H.push('açılıştan önce onaylananlar ilk döneme yazılmıyor: ' + await used());
+      move(-15); save({ start: day(-40) }); if (await used() !== 0) H.push('önceki dönemin fotoğrafı yeni dönemden düşüyor: ' + await used());
+      move(-6); save({ start: day(-2), paid: day(-2) }); if (await used() !== 0) H.push('aylığa geçince deneme ayının fotoğrafları yeniden sayılıyor: ' + await used()); }
     { // A shop with an agreement shows approved photos alone, until the owner opens live drawing for it.
       const power = async x => (await (await mod.onRequestGet({ request: new Request(location.origin + '/api/shop/butik'), env: x.env, params: { path: ['shop', 'butik'] } })).json()).prepared === true, other = { shop: 'butik', fit: 'women', pieces: [{ handle: 'kazak-12', image: 0, slot: 'top', kind: 'sweater' }, { handle: 'pantolon', image: 2, slot: 'bottom', kind: 'trousers' }] };
       const e = desk(); if (await power(e)) H.push('anlaşılmamış mağazada düğme gizleniyor'); if ((await e.post('worn', other)).status !== 200) H.push('anlaşılmamış mağazada çizim durdu');
@@ -1061,7 +1077,7 @@ async function ownerTable() {
     if (!/admin-ready/.test(u)) return Response.json(/api\/stats/.test(u) ? { shops: [shop], plans: {}, models: {}, signals: [], errors: [], examples: [], leads: [], month: '2026-12' } : {});
     const { key, id, ...b } = JSON.parse(o.body); sent.push(b);
     if (b.view) { if (b.view === 'iki' && hold) await hold; return b.view === 'bozuk' ? new Response('', { status: 404 }) : new Response(blob); }
-    return 'show' in b ? Response.json({}, { status: answer }) : Response.json({ products: [{ handle: 'bir', n: 1, done: true }], photos: [one('acik', { state: 'yes' }), one('bir', { doubt: 'düğme <i>' }), one('iki'), one('bozuk'), one('kalkti', { state: 'off' })] });
+    return 'show' in b ? Response.json(answer === 402 && !b.over ? { used: 40, limit: 40 } : { used: 21, limit: 40 }, { status: b.over ? 200 : answer }) : Response.json({ products: [{ handle: 'bir', n: 1, done: true }], used: 20, limit: 40, photos: [one('acik', { state: 'yes' }), one('bir', { doubt: 'düğme <i>' }), one('iki'), one('bozuk'), one('kalkti', { state: 'off' })] });
   };
   D.getElementById('key').value = 'deneme'; D.getElementById('login').dispatchEvent(new W.Event('submit', { bubbles: true, cancelable: true }));
   await wait(400);
@@ -1089,8 +1105,10 @@ async function ownerTable() {
     q('[data-side=ours] [data-zoom=fit]').click(); if (scale(im).a !== 1) e.push('"Sığdır" geri almıyor');
     const yes = () => q('[data-show=yes]'), shows = () => sent.filter(x => 'show' in x); if (yes().disabled) e.push('çizim görününce onaylanamıyor');
     answer = 409; yes().click(); await wait(100); if (!/Olmadı/.test(q('[data-said]').textContent) || !/3 bekliyor/.test(sum())) e.push('kaydedilmeyen onay kaydedilmiş görünüyor');
-    answer = 200; yes().click(); await wait(100);
-    if (JSON.stringify(shows()[1]) !== '{"product":"bir","cut":"k-bir","show":true}' || !/2 bekliyor, 2 müşteriye açık/.test(sum())) e.push('"Göster" yanlış gidiyor: ' + JSON.stringify(shows()[1]) + sum());
+    if (!/20 \/ 40/.test(sum())) e.push('mağazaya kaç fotoğraf verildiği yazmıyor: ' + sum());
+    answer = 402; yes().click(); await wait(100); if (!/40 fotoğraf doldu/.test(q('[data-said]').textContent) || !/3 bekliyor/.test(sum())) e.push('sınırın dolduğu söylenmiyor'); if (shows().some(x => x.over)) e.push('sınırın üstünü sormadan açıyor');
+    sent.splice(sent.findIndex(x => 'show' in x), 2); answer = 200; yes().click(); await wait(100); if (!(shows()[0] || {}).over) e.push('ikinci basış sınırın üstünü açmıyor'); if (!/21 \/ 40/.test(sum())) e.push('sayı onaydan sonra yenilenmiyor: ' + sum());
+    if (!/^\{"product":"bir","cut":"k-bir","show":true[,}]/.test(JSON.stringify(shows()[0])) || !/2 bekliyor, 2 müşteriye açık/.test(sum())) e.push('"Göster" yanlış gidiyor: ' + JSON.stringify(shows()[1]) + sum());
     q('[data-step="1"]').click(); await wait(150); if (!yes().disabled || ours.querySelector('img').src) e.push('sıradaki çizim görünmeden onaylanabiliyor');
     const n = shows().length; yes().click(); await wait(50); if (shows().length !== n) e.push('görünmeyen çizime onay gidiyor');
     free(); await wait(200); if (yes().disabled) e.push('sıradaki çizim gelince düğme açılmıyor');

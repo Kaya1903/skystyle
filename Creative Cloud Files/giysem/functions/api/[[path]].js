@@ -414,10 +414,20 @@ async function marksOf(env, id) {
   }
   return keys;
 }
+// A shop that shows approved photos alone: what counts is what it was given, not what was drawn for it.
+//   wgiven/<shop>/<day of the yes>/<product>. A product counts once per period, so a photo drawn anew because ours was wrong takes nothing
+//   more. What was approved before the opening belongs to the first period; what stays on the site later doesn't count again.
+const GIVEN_KEEP_SECONDS = 120 * 24 * 3600;
+async function givenOf(env, shop) {
+  const { from } = periodOf(shop), since = !from || (from === shop.start && !shop.paid) ? '' : from;
+  const keys = (await listAll(env.DATA, `wgiven/${shop.id}/`)).map(x => x.key).filter(k => k.split('/')[2] >= since);
+  return { keys, products: new Set(keys.map(k => k.split('/')[3])) };
+}
 async function photosOf(env, shop) {
   const p = periodOf(shop), limit = shop.photos + (shop.extra && shop.extra.at === p.at ? shop.extra.n : 0), from = p.from || `${p.at}-01`;
   const about = { limit, ...(p.from ? { from: p.from, to: p.to } : {}) };
   if (!env.DATA) return { used: 0, spared: 0, ...about };
+  if (onlyPrepared(shop)) return givenOf(env, shop).then(g => ({ used: g.products.size, spared: 0, ...about }), () => ({ used: limit, spared: 0, unknown: true, ...about }));
   const months = p.from ? [...new Set(Array.from({ length: PERIOD_DAYS }, (_, i) => plusDays(p.from, i).slice(0, 7)))] : [p.at]; // 31 January to 1 March touches three
   let known = true;
   const read = m => env.DATA.get(`usage/${shop.id}/${m}`, 'json');
@@ -1283,8 +1293,14 @@ async function adminReady(request, env, ip, later) {
     if (typeof b.show !== 'boolean') return json(400, { error: 'show: true or false' });
     const was = (await record(x)).metadata || {};
     if (b.show && readyState(was.at ? was : null, x.cut) === 'off') return json(409, { error: 'the shop took this photo away' });
+    const given = await givenOf(env, shop).catch(() => null), { limit } = await photosOf(env, shop), had = !!given && given.products.has(handle);
+    // Full: the owner hears so first, and may still go over it on purpose.
+    if (b.show && given && !had && onlyPrepared(shop) && given.products.size >= limit && b.over !== true) return json(402, { error: 'the shop has all its photos of this period', used: given.products.size, limit });
     await env.DATA.put(`wornx/${id}/${readyId(x)}`, '1', photoRecord(was.at || new Date().toISOString(), was.items || x.items, !b.show, false, b.show ? { yes: cut } : { no: 1 }));
-    return json(200, { ok: true });
+    // Taken back: a wrong photo doesn't count as given.
+    if (b.show && !had) await env.DATA.put(`wgiven/${id}/${today()}/${handle}`, '1', { expirationTtl: GIVEN_KEEP_SECONDS });
+    if (!b.show && given) await Promise.all(given.keys.filter(k => k.split('/')[3] === handle).map(k => env.DATA.delete(k)));
+    return json(200, { ok: true, ...(given && onlyPrepared(shop) ? { used: given.products.size + (b.show && !had ? 1 : !b.show && had ? -1 : 0), limit } : {}) });
   }
   if (b.list !== undefined) return shopList(shop, b);
   if (b.best !== undefined) return bestSellers(shop);
@@ -1308,7 +1324,7 @@ async function adminReady(request, env, ip, later) {
     const names = [...new Set([...(await env.DATA.list({ prefix: `wready/${id}/` })).keys.map(k => k.name.split('/').pop()), ...top.map(x => x.handle)])];
     const kept = new Map((await Promise.all(names.map(async h => [h, await read(h)]))).filter(([, x]) => x));
     const photos = await Promise.all([...kept].map(async ([handle, x]) => ({ handle, image: x.image, cut: x.cut || 'live', state: readyState((await record(x).catch(() => ({}))).metadata, x.cut), shop: x.shop || [], ...(x.doubt ? { doubt: x.doubt } : {}) })));
-    return json(200, { products: top.map(x => ({ handle: x.handle, n: x.n, done: isDone(x, kept.get(x.handle)), ...(x.at ? { at: x.at, items: x.pieces.map(p => p.handle) } : {}) })), photos });
+    return json(200, { products: top.map(x => ({ handle: x.handle, n: x.n, done: isDone(x, kept.get(x.handle)), ...(x.at ? { at: x.at, items: x.pieces.map(p => p.handle) } : {}) })), photos, ...(onlyPrepared(shop) ? (({ used, limit, unknown }) => (unknown ? {} : { used, limit }))(await photosOf(env, shop)) : {}) });
   }
   const x = top.find(p => p.handle === b.product);
   if (!x) return json(404, { error: 'not one of the chosen or most viewed products' });
